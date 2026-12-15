@@ -1,7 +1,7 @@
 # Engine
 
 The engine runs a goal. It has no UI: a CLI, web app or anything else calls it.
-The goal format is shown in [`docs/goal-template.yaml`](../docs/goal-template.yaml).
+The goal format is shown in [`docs/templates/goal.yaml`](../docs/templates/goal.yaml).
 
 | Stage | Status | Reads | Does |
 |---|---|---|---|
@@ -192,7 +192,7 @@ uses its last count and says `complete: false`. The totals in `goal_finished`, a
 token limit, leave it out.
 
 To see it all, use the wrapper in [`events/`](../events/src/main.ts), from the repo's
-root: `node events/src/main.ts docs/goals/math-test.yaml`.
+root: `node events/src/main.ts docs/examples/math-test.yaml`.
 
 ### Resuming
 

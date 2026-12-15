@@ -1,5 +1,5 @@
 // The goals/v1alpha1 file format, and how it becomes a Goal.
-// docs/goal-template.yaml shows every field.
+// docs/templates/goal.yaml shows every field.
 import { z } from "zod";
 import type { Agent, Goal, Tools } from "./goal.ts";
 
@@ -105,6 +105,9 @@ const step = z.strictObject({
   gates: z.array(gate).default([]),
 });
 
+// Required, every one: a goal can't run without limits its author chose.
+const guardrails = z.strictObject({ maxRounds: limit, maxTokens: limit, maxMinutes: limit });
+
 const file = z.strictObject({
   apiVersion: z.literal("goals/v1alpha1"),
   kind: z.literal("Goal", "must be Goal"),
@@ -116,9 +119,11 @@ const file = z.strictObject({
   plugins: z.array(text).default([]),
   agents: z.record(vendorName, agent).default({}),
   steps: z.array(step).min(1, "needs at least one step"),
-  // Required, every one: a goal can't run without limits its author chose.
-  guardrails: z.strictObject({ maxRounds: limit, maxTokens: limit, maxMinutes: limit }),
+  guardrails,
 });
+
+/** For the files a goal can be built from, so they follow the same rules. */
+export const partsV1alpha1 = { text, vendorName, gitRef, agent, step, guardrails };
 
 /** Checks a file's data and turns it into a Goal. */
 export const goalV1alpha1 = file.transform((f, ctx): Goal => {

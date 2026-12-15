@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@gol/engine";
+import { build } from "./build.ts";
 import { deleteRun, isRunning, loadRun, runFile, saveRun, type Run } from "./runs.ts";
 import { clean, indent, painter, progress, tokensText } from "./show.ts";
 
@@ -23,24 +24,34 @@ export interface Terminal {
   runners?: Record<string, Runner>;
 }
 
-const HELP = `gol: run a goal, described in a YAML file.
+const HELP = `gol: build and run goals, described in YAML files.
 
   gol run <file>        Run the goal
   gol resume <file>     Go on with a goal that stopped. Reads the file again, so you
                         can change it first; steps that passed stay passed
   gol check <file>      Check the goal, its agents and its skills, without running it
+  gol build <name>      Make a goal, <name>.yaml, in this folder
 
-Options
+Options for run, resume and check
   --workspace <folder>  Work in this repo instead of the goal's workspace.path
   --worktrees <folder>  Where worktrees go (default: ~/.gol/worktrees)
   --new                 With run: start over, forgetting how far the goal was
   --verbose             Show everything agents say, and tool errors
-  --help                Show this
+
+Options for build
+  --project <file>      The project it's for (required)
+  --objective <text>    What you want, or --objective-file <file> to read it from a file
+  --agents <file>       Use these agents instead of the project's
+  --loop <file>         Use this loop instead of the project's
+  --force               Replace <name>.yaml if it exists
 
 Ctrl+C stops a run and keeps its work, to resume later. Twice quits at once.
 
 Exit codes: 0 passed, 1 didn't pass, 2 a mistake in the command or the goal,
 3 waiting for your answer or approval, 130 stopped.`;
+
+const BUILD_OPTIONS = ["project", "agents", "loop", "objective", "objective-file", "force"];
+const RUN_OPTIONS = ["workspace", "worktrees", "new", "verbose"];
 
 const PASSED = 0;
 const NOT_PASSED = 1;
@@ -62,11 +73,18 @@ export async function gol(args: string[], terminal: Terminal): Promise<number> {
     parsed = parseArgs({
       args,
       allowPositionals: true,
+      tokens: true,
       options: {
         workspace: { type: "string" },
         worktrees: { type: "string" },
         new: { type: "boolean", default: false },
         verbose: { type: "boolean", default: false },
+        project: { type: "string" },
+        agents: { type: "string" },
+        loop: { type: "string" },
+        objective: { type: "string" },
+        "objective-file": { type: "string" },
+        force: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -79,7 +97,32 @@ export async function gol(args: string[], terminal: Terminal): Promise<number> {
     print(HELP);
     return values.help ? PASSED : MISTAKE;
   }
-  if (command !== "run" && command !== "resume" && command !== "check") return mistake(`unknown command "${command}"\nSee gol --help`);
+  if (!["run", "resume", "check", "build"].includes(command)) return mistake(`unknown command "${command}"\nSee gol --help`);
+  const others = command === "build" ? RUN_OPTIONS : BUILD_OPTIONS;
+  const misplaced = parsed.tokens.find((t) => t.kind === "option" && others.includes(t.name));
+  if (misplaced?.kind === "option") return mistake(`--${misplaced.name} isn't for gol ${command}\nSee gol --help`);
+
+  if (command === "build") {
+    if (!file || rest.length > 0) return mistake("give one name: gol build <name> --project <file> --objective <text>");
+    const { project, agents, loop, objective, "objective-file": objectiveFile, force } = values;
+    if (project === undefined) return mistake("say which project it's for: --project <file>");
+    const goalObjective = objective ?? (objectiveFile !== undefined ? { file: objectiveFile } : undefined);
+    if (goalObjective === undefined || (objective !== undefined && objectiveFile !== undefined)) return mistake("say what you want, with either --objective <text> or --objective-file <file>");
+    const built = await build(
+      {
+        name: file,
+        project,
+        objective: goalObjective,
+        force,
+        ...(agents !== undefined && { agents }),
+        ...(loop !== undefined && { loop }),
+      },
+      terminal.cwd,
+    );
+    if (!built.ok) return mistake(built.message);
+    print(`${paint("green", `Built ${built.file}`)}\n  Check it:  gol check ${built.file}\n  Run it:    gol run ${built.file}`);
+    return PASSED;
+  }
   if (!file || rest.length > 0) return mistake(`give one goal file: gol ${command} <file>`);
 
   const goalFile = path.resolve(terminal.cwd, file);

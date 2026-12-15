@@ -1,0 +1,21 @@
+{
+  "name": "@gol/builder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Builds a goal file from a project, agents and a loop.",
+  "type": "module",
+  "exports": "./src/build-goal.ts",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run --dir src",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@gol/engine": "workspace:*",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

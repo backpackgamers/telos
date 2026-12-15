@@ -1,0 +1,20 @@
+# Loop template: steps that projects can share. Every agent also gets the goal's
+# objective, so prompts only say what this step does about it.
+# goal.yaml explains the fields.
+# DRAFT: goals/v1alpha1 may still change.
+
+apiVersion: goals/v1alpha1
+kind: Loop
+
+steps:
+  - id: build
+    # A name in the project's agents file. One that isn't there is looked up in the
+    # repo (.claude/agents), or in a plugin as <plugin>:<name>.
+    agent: coder
+    prompt: Do what the objective says, with tests.
+    gates:
+      - type: check
+        command: ${test} # from the project's vars. For a plain ${test}, write $${test}
+      - type: review
+        agent: reviewer
+        prompt: Review the changes for bugs and missing tests.

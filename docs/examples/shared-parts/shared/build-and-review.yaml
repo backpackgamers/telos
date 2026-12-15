@@ -1,0 +1,13 @@
+apiVersion: goals/v1alpha1
+kind: Loop
+
+steps:
+  - id: build
+    agent: coder
+    prompt: Do what the objective says, and add to the existing tests.
+    gates:
+      - type: check
+        command: ${test}
+      - type: review
+        agent: reviewer
+        prompt: Review the changes for bugs and missing tests.

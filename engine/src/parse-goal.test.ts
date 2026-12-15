@@ -52,7 +52,7 @@ function errorsFrom(yaml: string): string[] {
 
 describe("a valid goal", () => {
   it("reads the template in docs/", () => {
-    const file = path.join(import.meta.dirname, "../../docs/goal-template.yaml");
+    const file = path.join(import.meta.dirname, "../../docs/templates/goal.yaml");
     expect(goalFrom(readFileSync(file, "utf8"))).toEqual({
       name: "login-rate-limit",
       objective: "Limit failed logins to 5 per minute per IP. Return 429 with Retry-After.",

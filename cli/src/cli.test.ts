@@ -217,6 +217,67 @@ it("doesn't run a goal twice at once", async () => {
   expect(second).toMatchObject({ code: 2, output: expect.stringContaining("running already") });
 });
 
+it("builds a goal that's ready to run", async () => {
+  write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { model: haiku, tools: [read, edit], instructions: You code. }\n");
+  write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it., gates: [{ type: approval }] }\n");
+  write(
+    "project.yaml",
+    `apiVersion: goals/v1alpha1
+kind: Project
+workspace: { path: ./app, isolation: worktree, base: main }
+runner: claude-code
+guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }
+agents: shared/agents.yaml
+`,
+  );
+  const cwd = at("goals");
+  const args = ["build", "login", "--project", "../project.yaml", "--loop", "../shared/loop.yaml"];
+  const withObjective = [...args, "--objective", "Limit logins."];
+  expect(await run(withObjective, { cwd })).toEqual({
+    code: 0,
+    output: "Built login.yaml\n  Check it:  gol check login.yaml\n  Run it:    gol run login.yaml",
+  });
+  const ran = await run(["run", "login.yaml"], { cwd, answers: ["y"] });
+  expect(ran.code, ran.output).toBe(0);
+  expect(ran.output).toContain("login: Limit logins.");
+
+  // It keeps a goal that's there, unless told otherwise.
+  write("goals/login.yaml", "mine");
+  expect(await run(withObjective, { cwd })).toMatchObject({ code: 2, output: expect.stringContaining("login.yaml exists already") });
+  expect(readFileSync(at("goals/login.yaml"), "utf8")).toBe("mine");
+  write("goals/notes.md", "From notes.\n\nMore.\n");
+  expect((await run([...args, "--objective-file", "notes.md", "--force"], { cwd })).code).toBe(0);
+  expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("objective: |-\n  From notes.\n\n  More.\n");
+
+  // But never replaces what it's built from.
+  const project = readFileSync(at("project.yaml"), "utf8");
+  write("goals/notes.yaml", "An objective.");
+  const overObjective = await run(["build", "notes", ...args.slice(2), "--objective-file", "notes.yaml", "--force"], { cwd });
+  expect(overObjective).toMatchObject({ code: 2, output: expect.stringContaining("choose another name") });
+  expect(readFileSync(at("goals/notes.yaml"), "utf8")).toBe("An objective.");
+  const replacing = await run(["build", "project", "--project", "project.yaml", "--loop", "shared/loop.yaml", "--objective", "x", "--force"]);
+  expect(replacing).toMatchObject({ code: 2, output: expect.stringContaining("choose another name") });
+  expect(readFileSync(at("project.yaml"), "utf8")).toBe(project);
+});
+
+it("explains mistakes in building", async () => {
+  write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Goal\n");
+  const project = ["--project", "project.yaml"];
+  for (const [args, message] of [
+    [["build"], "give one name"],
+    [["build", "x", "--objective", "y"], "which project"],
+    [["build", "x", ...project], "say what you want"],
+    [["build", "x", ...project, "--objective", "y", "--objective-file", "z"], "say what you want"],
+    [["build", "x", ...project, "--objective-file", "nope.md"], "couldn't read"],
+    [["build", "x", ...project, "--objective", "y", "--new"], "--new isn't for gol build"],
+    [["run", "goals/demo.yaml", "--force"], "--force isn't for gol run"],
+    [["build", "x", ...project, "--objective", "y"], "project.yaml:2  kind: must be Project"],
+  ] as const) {
+    expect(await run([...args])).toMatchObject({ code: 2, output: expect.stringContaining(message) });
+  }
+  expect(existsSync(at("x.yaml"))).toBe(false);
+});
+
 it("explains itself, and mistakes in the command", async () => {
   expect(await run(["--help"])).toMatchObject({ code: 0, output: expect.stringContaining("gol run <file>") });
   expect((await run([])).code).toBe(2);

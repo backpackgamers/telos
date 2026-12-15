@@ -3,8 +3,12 @@
 Runs goals with coding agents. A goal is a YAML file: an objective, the agents, and
 steps whose gates (a check, a review, or your approval) send work back until it passes.
 
-- [`docs/goal-template.yaml`](docs/goal-template.yaml): a goal file, with every field explained.
+- [`docs/templates/`](docs/templates): files to copy, with every field explained. Start with
+  [`goal.yaml`](docs/templates/goal.yaml).
+- [`docs/examples/`](docs/examples): small goals to run, and
+  [two projects that share parts](docs/examples/shared-parts/README.md).
 - [`engine/`](engine/README.md): runs goals. It has no UI, and everything else uses it.
+- [`builder/`](builder/README.md): builds goal files from parts that goals share.
 - `cli/`: the `gol` command.
 - `events/`: a much smaller alternative, which shows a goal's events and stats. Start from
   it to build another wrapper, such as a board.
@@ -37,6 +41,28 @@ A run shows what the agents do, asks for your approval where the goal says so, a
 you when an agent needs something only you know. It ends with the commands to see, merge and clean up the work. Nothing is merged or pushed
 for you. **Ctrl+C** stops a run and keeps its work so far. You can change the goal file
 before you resume it. Progress and worktrees are kept in `~/.gol`.
+
+### Build goals from shared parts
+
+Writing whole goal files gets repetitive. Instead, keep the parts they share in three
+files, and build each goal from them. To see it work, try the
+[example](docs/examples/shared-parts/README.md). Then copy these to start:
+
+- [`project.yaml`](docs/templates/project.yaml): the repo, limits and house rules.
+- [`agents.yaml`](docs/templates/agents.yaml): agents, for any project.
+- [`loop.yaml`](docs/templates/loop.yaml): steps and their gates, for any project.
+
+```sh
+gol build login-rate-limit --project my-app.yaml --objective "Limit failed logins to 5 per minute per IP."
+gol run login-rate-limit.yaml
+```
+
+`gol build` makes a complete goal file in the current folder, which you can edit. Later
+changes to the shared files don't reach it. `--agents` and `--loop` replace the ones the
+project names, and `--objective-file` reads a longer objective from any text
+file, such as Markdown.
+
+### See the events
 
 To see every event and the stats of each agent run instead, from this folder:
 

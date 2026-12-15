@@ -2,7 +2,7 @@
   "name": "@gol/cli",
   "version": "0.1.0",
   "private": true,
-  "description": "The gol command: runs a goal in the terminal.",
+  "description": "The gol command: builds and runs goals in the terminal.",
   "type": "module",
   "scripts": {
     "typecheck": "tsc",
@@ -13,6 +13,7 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@gol/builder": "workspace:*",
     "@gol/engine": "workspace:*"
   }
 }

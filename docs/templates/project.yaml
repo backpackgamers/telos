@@ -1,0 +1,34 @@
+# Project template: what stays the same between a project's goals. `gol build` makes
+# goals from it. Paths are absolute, or relative to this file's folder.
+# DRAFT: goals/v1alpha1 may still change.
+
+apiVersion: goals/v1alpha1
+kind: Project
+
+# As in a goal, but without a branch: each goal gets its own, goals/<name>.
+workspace:
+  path: ../my-app
+  isolation: worktree # or none
+  base: main # worktree only
+  setup: pnpm install # optional
+
+runner: claude-code
+guardrails:
+  maxRounds: 3 # for each step
+  maxTokens: 250000 # whole goal
+  maxMinutes: 30 # whole goal
+
+# Optional, as in a goal
+instructionFiles:
+  - ./house-rules.md
+plugins:
+  - ../plugins/backend
+
+# Optional: what to use when `gol build` isn't given --agents or --loop.
+agents: ./agents.yaml
+loop: ./loop.yaml
+
+# Optional: what the loop and the agents call ${test} and ${package-manager}.
+vars:
+  test: pnpm test
+  package-manager: pnpm

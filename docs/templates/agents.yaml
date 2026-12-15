@@ -1,0 +1,20 @@
+# Agents template: agents that projects can share. A built goal gets a copy of the
+# ones its loop uses. goal.yaml explains the fields.
+# DRAFT: goals/v1alpha1 may still change.
+
+apiVersion: goals/v1alpha1
+kind: Agents
+
+agents:
+  coder:
+    model: claude-sonnet-5-5
+    tools:
+      - read
+      - edit
+      - shell: ["${package-manager} *", "git diff*"] # from the project's vars
+    instructions: You are a careful engineer.
+
+  reviewer:
+    model: claude-opus-5-5
+    tools: [read]
+    instructions: You review changes for bugs, and point to the lines that cause them.

@@ -1,5 +1,6 @@
 packages:
   - engine
+  - builder
   - cli
   - events
 allowBuilds:

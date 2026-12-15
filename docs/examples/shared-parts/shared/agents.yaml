@@ -1,0 +1,25 @@
+apiVersion: goals/v1alpha1
+kind: Agents
+
+agents:
+  coder:
+    model: claude-haiku-5-5
+    tools:
+      - read
+      - edit
+      - shell: ["${test}"] # only the project's own test command
+    # Saying what it may run helps: after one refused command, an agent may think that
+    # it has no shell at all, and not run the tests.
+    instructions: |
+      You are a careful engineer. You keep changes small and match the code around them.
+      The only shell command you may run is `${test}`, on its own. Run it before you finish.
+      Look at files with your other tools.
+
+  reviewer:
+    model: claude-haiku-5-5
+    tools:
+      - read
+      - shell: ["git diff*"]
+    instructions: |
+      You review changes for bugs, and point to the lines that cause them.
+      The only shell command you may run is git diff, on its own.

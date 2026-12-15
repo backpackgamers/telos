@@ -18,8 +18,23 @@ importers:
         specifier: ^5.1.1
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
 
+  builder:
+    dependencies:
+      '@gol/engine':
+        specifier: workspace:*
+        version: link:../engine
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   cli:
     dependencies:
+      '@gol/builder':
+        specifier: workspace:*
+        version: link:../builder
       '@gol/engine':
         specifier: workspace:*
         version: link:../engine

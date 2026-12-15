@@ -1,0 +1,20 @@
+# Tested with a plain script.
+apiVersion: goals/v1alpha1
+kind: Project
+
+workspace:
+  path: ./apps/calculator
+  isolation: worktree
+  base: main
+
+runner: claude-code
+guardrails:
+  maxRounds: 2
+  maxTokens: 100000
+  maxMinutes: 5
+
+agents: ./shared/agents.yaml
+loop: ./shared/build-and-review.yaml
+
+vars:
+  test: node check.mjs
