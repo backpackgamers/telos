@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import type { GoalEvent } from "./events.ts";
 import type { Gate, Goal, Step } from "./goal.ts";
 import { resolveGoal } from "./resolve-goal.ts";
-import { runGoal, type GoalEvent, type RunGoalOptions } from "./run-goal.ts";
+import { runGoal, type RunGoalOptions } from "./run-goal.ts";
 import type { Runner, RunRequest, RunResult } from "./runner.ts";
 import type { GoalState } from "./state.ts";
 
@@ -79,7 +80,7 @@ async function run(g: Goal, acts: Record<string, Act> = {}, resume?: GoalState, 
     worktreesDir: path.join(root, "worktrees"),
     runners: { "claude-code": runner },
     save: (state) => void saved.push(JSON.parse(JSON.stringify(state))),
-    onEvent: (e) => events.push(e),
+    onEvent: (e) => void events.push(e),
     ...options,
   });
   return { result, requests, events, saved, state: saved.at(-1) as GoalState };
@@ -160,7 +161,7 @@ it("gives a step its rounds again after it used them up, with the last findings"
 
   const second = await run(g, { reviewer: (_, n) => (n === 2 ? pass : fail) }, first.state);
   expect(second.result.status).toBe("passed");
-  expect(second.events.filter((e) => e.type === "round")).toMatchObject([
+  expect(second.events.filter((e) => e.type === "round_started")).toMatchObject([
     { round: 3, maxRounds: 4 },
     { round: 4, maxRounds: 4 },
   ]);
@@ -179,16 +180,36 @@ it("keeps counting tokens, so a reached limit has to be raised", async () => {
 
 it("picks up after the program itself was killed, from any save", async () => {
   const g = goal([{ gates: [review] }, { gates: [countingCheck()] }]);
-  const { saved } = await run(g);
+  const { saved, events } = await run(g);
   expect(saved.length).toBeGreaterThan(6);
+  const numbers = new Set(events.map((e) => e.seq));
   for (const state of saved) {
     // What a killed agent could leave behind.
     writeFileSync(path.join(worktree(), "half.txt"), String(Math.random()));
-    const { result } = await run(g, {}, state);
+    const { result, events: more } = await run(g, {}, state);
     expect(result.status, JSON.stringify(state)).toBe("passed");
+    // The same run, with numbers it can't have used, even for events sent after the save.
+    expect(more[0]).toMatchObject({ type: "goal_started", resumed: true, runId: events[0]?.runId });
+    expect(more.some((e) => numbers.has(e.seq))).toBe(false);
     expect(git(worktree(), "status", "--porcelain")).toBe("");
   }
 }, 120_000);
+
+it("gives its events new numbers each time, even if it's killed right away", async () => {
+  const g = goal([{}]);
+  const first = await run(g);
+  const second = await run(g, {}, first.state);
+  const third = await run(g, {}, second.saved[0]); // the save before its first event
+  const all = [first, second, third].flatMap((r) => r.events.map((e) => e.seq));
+  expect(new Set(all).size).toBe(all.length);
+  expect(all).toEqual([...all].sort((a, b) => a - b));
+});
+
+it("takes progress saved before events had numbers", async () => {
+  const g = goal([{}]);
+  const { runId: _, seq: __, ...old } = (await run(g)).state;
+  expect((await run(g, {}, old as GoalState)).result.status).toBe("passed");
+});
 
 it("makes the worktree again if it was removed", async () => {
   const g = goal([{}, {}]);

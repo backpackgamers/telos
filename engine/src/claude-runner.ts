@@ -1,7 +1,7 @@
 // Runs an agent with the Claude Code CLI, headless.
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readdir, rm, rmdir, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { claudeTools } from "./claude-tools.ts";
@@ -11,11 +11,44 @@ import type { RunEvent, Runner, RunRequest, RunResult, Tokens } from "./runner.t
 export interface ClaudeOptions {
   /** The program and any first arguments. Tests give a fake CLI. */
   command?: [program: string, ...args: string[]];
+  /** Where Claude Code keeps its sessions. Default: where it does by itself. */
+  configDir?: string;
 }
 
-export function claudeRunner({ command = ["claude"] }: ClaudeOptions = {}): Runner {
+interface ClaudeSession {
+  id: string;
+  /** So far: Claude Code reports a reopened session's cost from its start. */
+  costUsd: number;
+}
+
+/** It ends up in an argument and a file name, and may come from a saved file. */
+const isSession = (value: unknown): value is ClaudeSession =>
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String((value as ClaudeSession | null)?.id)) && typeof (value as ClaudeSession).costUsd === "number";
+
+export function claudeRunner({
+  command = ["claude"],
+  configDir = process.env["CLAUDE_CONFIG_DIR"] ?? path.join(homedir(), ".claude"),
+}: ClaudeOptions = {}): Runner {
   return {
+    async forget(session) {
+      if (!isSession(session)) return;
+      const projects = path.join(configDir, "projects");
+      // Its folder is named after the one it ran in, in Claude Code's own way: look in all of them.
+      for (const name of await readdir(projects).catch(() => [])) {
+        const folder = path.join(projects, name);
+        const files = (await readdir(folder).catch(() => [])).filter((f) => f === `${session.id}.jsonl` || f === session.id);
+        if (files.length === 0) continue;
+        for (const file of files) await rm(path.join(folder, file), { recursive: true, force: true });
+        await rmdir(folder).catch(() => {}); // only if nothing else is in it
+      }
+    },
+
     async run(request) {
+      const { session } = request;
+      if (session !== undefined && !isSession(session)) {
+        const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, complete: true };
+        return { status: "failed", text: "", error: "that isn't a Claude Code session", sessionLost: true, tokens, denied: [] };
+      }
       const tools = claudeTools(request.agent.tools);
       // In a file, since Windows limits how long a command can be.
       const folder = await mkdtemp(path.join(tmpdir(), "goals-run-"));
@@ -26,7 +59,8 @@ export function claudeRunner({ command = ["claude"] }: ClaudeOptions = {}): Runn
           "-p",
           "--output-format=stream-json",
           "--verbose",
-          "--no-session-persistence",
+          ...(request.keepSession ? [] : ["--no-session-persistence"]),
+          ...(session ? [`--resume=${session.id}`] : []),
           `--model=${request.agent.model}`,
           `--append-system-prompt-file=${instructionsFile}`,
           // The agent gets its tools and nothing else. Restricted: no settings files,
@@ -42,7 +76,14 @@ export function claudeRunner({ command = ["claude"] }: ClaudeOptions = {}): Runn
           // Takes every argument after it, so it goes last.
           ...(tools.allowed.length > 0 ? ["--allowedTools", ...tools.allowed] : []),
         ];
-        return await runCli([...command, ...args], request, tools.available);
+        const { total, heard, id, ...result } = await runCli([...command, ...args], request, tools.available);
+        return {
+          ...result,
+          ...(total !== undefined && { costUsd: Math.max(0, total - (session?.costUsd ?? 0)) }),
+          ...(request.keepSession && id && { session: { id, costUsd: total ?? session?.costUsd ?? 0 } satisfies ClaudeSession }),
+          // Whatever it was, it's before the agent said anything, so a new session loses nothing.
+          ...(session && result.status === "failed" && !heard && { sessionLost: true }),
+        };
       } finally {
         await rm(folder, { recursive: true, force: true });
       }
@@ -63,12 +104,16 @@ function instructionsFor({ agent, instructions }: RunRequest): string {
   return [agent.instructions, ...instructions, ...skills].join("\n\n");
 }
 
-async function runCli([program = "", ...args]: string[], request: RunRequest, available: string[]): Promise<RunResult> {
+/** `total`: the session's cost. `heard`: whether the agent said or did anything. */
+type CliResult = RunResult & { total?: number; heard: boolean; id?: string };
+
+async function runCli([program = "", ...args]: string[], request: RunRequest, available: string[]): Promise<CliResult> {
   const { signal, cwd, prompt, onEvent } = request;
   const reader = new OutputReader();
   // The CLI reports only tools it has: trying one that's off is an unknown tool to it.
   const missing = () => [...reader.tried].filter((name) => !available.includes(name) && name !== ANSWER_TOOL);
-  const stopped = (): RunResult => ({ status: "stopped", text: "", tokens: reader.tokens(), denied: missing() });
+  const seen = () => ({ heard: reader.heard, ...(reader.sessionId && { id: reader.sessionId }), tokens: reader.tokens(), denied: missing() });
+  const stopped = (): CliResult => ({ status: "stopped", text: "", ...seen() });
   if (signal?.aborted) return stopped();
 
   const child = spawn(program, args, { ...OWN_GROUP, cwd, stdio: "pipe" });
@@ -89,8 +134,8 @@ async function runCli([program = "", ...args]: string[], request: RunRequest, av
     });
 
     const ending = await exited;
-    if (reader.result) return finish(reader.result, reader.tokens(), request, missing());
-    return signal?.aborted ? stopped() : { status: "failed", text: "", error: ending, tokens: reader.tokens(), denied: missing() };
+    if (reader.result) return { ...seen(), ...finish(reader.result, reader.tokens(), request, missing()) };
+    return signal?.aborted ? stopped() : { status: "failed", text: "", error: ending, ...seen() };
   } finally {
     signal?.removeEventListener("abort", onAbort);
   }
@@ -99,24 +144,35 @@ async function runCli([program = "", ...args]: string[], request: RunRequest, av
 /** What the CLI gives the agent to answer in `answerSchema`. */
 const ANSWER_TOOL = "StructuredOutput";
 
-function finish(result: any, tokens: Tokens, request: RunRequest, missing: string[]): RunResult {
+function finish(result: any, tokens: Tokens, request: RunRequest, missing: string[]): RunResult & { total?: number } {
   const text = typeof result.result === "string" ? result.result : "";
   const denials: any[] = Array.isArray(result.permission_denials) ? result.permission_denials : [];
   const denied = [...new Set([...denials.map((d) => String(d.tool_name)), ...missing])];
+  const used = {
+    tokens,
+    ...(typeof result.total_cost_usd === "number" && { total: result.total_cost_usd }),
+    ...(typeof result.num_turns === "number" && { turns: result.num_turns }),
+    denied,
+  };
   if (result.subtype !== "success" || result.is_error) {
     const errors = Array.isArray(result.errors) ? result.errors.join("; ") : "";
-    return { status: "failed", text, error: errors || text || String(result.subtype), tokens, denied };
+    return { status: "failed", text, error: errors || text || String(result.subtype), ...used };
   }
   const answer: unknown = result.structured_output;
-  return { status: "done", text, ...(request.answerSchema && answer !== undefined && { answer }), tokens, denied };
+  return { status: "done", text, ...(request.answerSchema && answer !== undefined && { answer }), ...used };
 }
 
 /** Reads the CLI's stream-json output, a line at a time. */
 class OutputReader {
   /** The last message, once it's there. */
   result: any;
+  sessionId: string | undefined;
+  /** Whether the agent said or did anything. */
+  heard = false;
   /** The tools the agent called, whether or not it could. */
   readonly tried = new Set<string>();
+  /** Its calls of ANSWER_TOOL. The caller gets that as `answer`, so it isn't shown. */
+  readonly #answers = new Set<string>();
   /** Each message's usage by its id: a message can come in several lines. */
   #usage = new Map<string, any>();
 
@@ -127,17 +183,23 @@ class OutputReader {
     } catch {
       return []; // not ours, e.g. a warning
     }
+    if (typeof message?.session_id === "string") this.sessionId = message.session_id;
+    if (message?.type === "assistant") this.heard = true;
     if (message?.type === "result") this.result = message;
     if (message?.type !== "assistant" && message?.type !== "user") return [];
     if (message.message?.usage) this.#usage.set(message.message.id, message.message.usage);
 
     const content: any[] = Array.isArray(message.message?.content) ? message.message.content : [];
-    for (const block of content) if (block.type === "tool_use") this.tried.add(block.name);
+    for (const block of content) {
+      if (block.type !== "tool_use") continue;
+      this.tried.add(block.name);
+      if (block.name === ANSWER_TOOL) this.#answers.add(block.id);
+    }
     const events = content.flatMap((block): RunEvent[] => {
+      if (this.#answers.has(block.id) || this.#answers.has(block.tool_use_id)) return [];
       if (block.type === "text" && message.type === "assistant") return [{ type: "text", text: block.text }];
-      if (block.type === "tool_use" && block.name === ANSWER_TOOL) return []; // the caller gets it as `answer`
-      if (block.type === "tool_use") return [{ type: "tool", name: block.name, input: block.input }];
-      if (block.type === "tool_result") return [{ type: "tool_result", ok: !block.is_error, text: textOf(block.content) }];
+      if (block.type === "tool_use") return [{ type: "tool", id: String(block.id), name: block.name, input: block.input }];
+      if (block.type === "tool_result") return [{ type: "tool_result", id: String(block.tool_use_id), ok: !block.is_error, text: textOf(block.content) }];
       return [];
     });
     return message.message?.usage ? [...events, { type: "tokens", tokens: this.tokens() }] : events;

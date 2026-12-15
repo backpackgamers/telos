@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -49,8 +49,8 @@ describe("claudeRunner", () => {
     const result = await run("work", { onEvent: (e) => events.push(e) });
     expect(events.filter((e) => e.type !== "tokens")).toEqual([
       { type: "text", text: "Looking." },
-      { type: "tool", name: "Read", input: { file_path: "a" } },
-      { type: "tool_result", ok: false, text: "no" },
+      { type: "tool", id: "t1", name: "Read", input: { file_path: "a" } },
+      { type: "tool_result", id: "t1", ok: false, text: "no" },
     ]);
     // Both lines were one message, so it counts once.
     expect(events.filter((e) => e.type === "tokens").at(-1)).toEqual({
@@ -61,6 +61,8 @@ describe("claudeRunner", () => {
       status: "done",
       text: "Done.",
       tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, complete: true },
+      costUsd: 0.25,
+      turns: 2,
       denied: ["Write"],
     });
   });
@@ -71,9 +73,52 @@ describe("claudeRunner", () => {
   });
 
   it("gives the answer when one was asked for, and the agent gave it", async () => {
-    expect(await run("answer", { answerSchema: {} })).toMatchObject({ status: "done", answer: { passed: false } });
+    const events: RunEvent[] = [];
+    const result = await run("answer", { answerSchema: {}, onEvent: (e) => events.push(e) });
+    expect(result).toMatchObject({ status: "done", answer: { passed: false } });
+    expect(events).toEqual([]); // how the CLI takes the answer isn't something the agent did
     expect(await run("work", { answerSchema: {} })).not.toHaveProperty("answer");
     expect(await run("answer")).not.toHaveProperty("answer");
+  });
+
+  it("keeps a session only when asked to, and reopens it", async () => {
+    expect(await run("work")).not.toHaveProperty("session");
+    expect(JSON.parse((await run("echo")).text).args).toContain("--no-session-persistence");
+
+    const { session, costUsd } = await run("work", { keepSession: true });
+    expect(costUsd).toBe(0.25);
+    const { args } = JSON.parse((await run("echo", { keepSession: true, session })).text);
+    expect(args).not.toContain("--no-session-persistence");
+    expect(args).toContain("--resume=11111111-2222-4333-8444-555555555555");
+    expect(args).toEqual(expect.arrayContaining(["--restricted", "--tools=Read,Glob,Grep,Bash"])); // the same limits
+
+    // Claude Code gives the session's cost so far, and a run's is only its own.
+    const id = (session as { id: string }).id;
+    expect(await run("work", { keepSession: true, session: { id, costUsd: 0.2 } })).toMatchObject({ costUsd: expect.closeTo(0.05), session: { id, costUsd: 0.25 } });
+  });
+
+  it("says when a session can't be reopened, but not for other failures", async () => {
+    const session = { id: "11111111-2222-4333-8444-555555555555", costUsd: 0 };
+    expect(await run("lost", { session })).toMatchObject({ status: "failed", sessionLost: true });
+    expect(await run("work", { session: { id: "../x", costUsd: 0 } })).toMatchObject({ status: "failed", sessionLost: true });
+    expect(await run("lost")).not.toHaveProperty("sessionLost");
+    expect(await run("work", { session })).not.toHaveProperty("sessionLost");
+  });
+
+  it("deletes a session, and nothing else", async () => {
+    const configDir = mkdtempSync(path.join(tmpdir(), "goals-config-"));
+    const id = "11111111-2222-4333-8444-555555555555";
+    const add = (file: string) => {
+      mkdirSync(path.dirname(path.join(configDir, file)), { recursive: true });
+      writeFileSync(path.join(configDir, file), "x");
+    };
+    for (const file of [`projects/a/${id}.jsonl`, `projects/a/${id}/tool-results/1.txt`, `projects/b/${id}.jsonl`, "projects/b/other.jsonl", "keep.jsonl"]) add(file);
+    const { forget } = claudeRunner({ configDir });
+    await forget?.({ id: "../../keep", costUsd: 0 });
+    await forget?.({ id, costUsd: 0 });
+    expect(["projects/a", `projects/b/${id}.jsonl`, "projects/b/other.jsonl", "keep.jsonl"].map((f) => existsSync(path.join(configDir, f)))).toEqual([false, false, true, true]);
+    await claudeRunner({ configDir: path.join(configDir, "none") }).forget?.({ id, costUsd: 0 });
+    rmSync(configDir, { recursive: true });
   });
 
   it("says why a run failed", async () => {

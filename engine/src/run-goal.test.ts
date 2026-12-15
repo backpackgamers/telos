@@ -3,10 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
 import type { ResolvedAgent, ResolvedGoal } from "./resolve-goal.ts";
-import { runGoal, type ApprovalRequest, type GoalEvent, type RunGoalOptions } from "./run-goal.ts";
+import { summarize } from "./summarize.ts";
+import { runGoal, type ApprovalRequest, type RunGoalOptions } from "./run-goal.ts";
 import type { Runner, RunRequest, RunResult } from "./runner.ts";
+import type { GoalState } from "./state.ts";
 
 let root: string;
 const app = () => path.join(root, "app");
@@ -68,7 +71,7 @@ function goal(steps: Partial<Step>[], changes: Partial<ResolvedGoal> = {}): Reso
 async function run(g: ResolvedGoal, acts: Record<string, Act>, options: RunGoalOptions = {}) {
   const { runner, requests } = fakeRunner(acts);
   const events: GoalEvent[] = [];
-  const result = await runGoal(g, { worktreesDir: worktrees(), runners: { fake: runner }, onEvent: (e) => events.push(e), ...options });
+  const result = await runGoal(g, { worktreesDir: worktrees(), runners: { fake: runner }, onEvent: (e) => void events.push(e), ...options });
   return { result, requests, events };
 }
 
@@ -240,7 +243,7 @@ describe("questions", () => {
     );
     expect(result.status).toBe("passed");
     expect(asked).toEqual([{ step: "s1", round: 1, agent: "coder", question: "Dash or underscore?", path: result.path }]);
-    expect(events.filter((e) => e.type === "round")).toHaveLength(2); // one per step
+    expect(events.filter((e) => e.type === "round_started")).toHaveLength(2); // one per step
     expect(log()).toEqual(["g: s1, round 1 (unfinished)", "g: s1, round 1", "g: s2, round 1"]);
 
     const [first, second, reviewer, nextStep] = requests.map((r) => r.request.prompt);
@@ -273,6 +276,114 @@ describe("questions", () => {
     expect(requests[2]?.request.prompt).toContain("The answer: (No answer. Use your own judgment.)");
   });
 
+  describe("with a vendor that can reopen sessions", () => {
+    /** Keeps its sessions by number. */
+    async function runKept(g: ResolvedGoal, acts: Record<string, Act>, options: RunGoalOptions = {}) {
+      const { runner, requests } = fakeRunner(acts);
+      const kept = new Set<number>();
+      let made = 0;
+      const fake: Runner = {
+        async run(request) {
+          const result = await runner.run(request);
+          if (result.sessionLost) return result;
+          const session = (request.session as number | undefined) ?? ++made;
+          kept.add(session);
+          return { ...result, session };
+        },
+        forget: async (session) => void kept.delete(session as number),
+      };
+      const events: GoalEvent[] = [];
+      const result = await runGoal(g, { worktreesDir: worktrees(), runners: { fake }, onEvent: (e) => void events.push(e), ...options });
+      /** What each agent run went through, e.g. `4: started paused resumed finished`. */
+      const agentRuns = new Map<number, string[]>();
+      for (const e of events) {
+        if (e.type !== "agent_started" && e.type !== "agent_paused" && e.type !== "agent_resumed" && e.type !== "agent_finished") continue;
+        agentRuns.set(e.agentRun, [...(agentRuns.get(e.agentRun) ?? []), e.type.slice("agent_".length)]);
+      }
+      const lives = [...agentRuns.values()].map((l) => l.join(" "));
+      return { result, sessions: requests.map((r) => r.request.session), prompts: requests.map((r) => r.request.prompt), kept: [...kept], lives, events };
+    }
+
+    it("go on where they were asked, for work and for reviews, and leave no session behind", async () => {
+      const { result, sessions, prompts, kept, lives, events } = await runKept(
+        goal([{ gates: [review] }]),
+        {
+          coder: async (_, n) => {
+            await new Promise((resolve) => setTimeout(resolve, 60));
+            return n === 1 || n === 2 ? ask(`Question ${n}?`) : done;
+          },
+          reviewer: (_, n) => (n === 1 ? { answer: { passed: false, findings: "", question: "Urgent?" } } : n === 2 ? fail("No.") : pass),
+        },
+        { answer: async ({ question }) => (await new Promise((resolve) => setTimeout(resolve, 2000)), `Re: ${question}`) },
+      );
+      expect(result.status).toBe("passed");
+      //                     work, its two answers, review, its answer, then round 2 is all new
+      expect(sessions).toEqual([undefined, 1, 1, undefined, 2, undefined, undefined]);
+      expect(kept).toEqual([]);
+      expect(prompts[1]).toContain("> Question 1?\n\nThe answer: Re: Question 1?");
+      expect(prompts[1]).not.toContain("# The goal");
+      expect(prompts[2]).not.toContain("Question 1"); // it remembers that one
+      expect(prompts[5]).toContain("Re: Question 1?"); // a new session needs them all
+      expect(lives).toEqual(["started paused resumed paused resumed finished", "started paused resumed finished", "started finished", "started finished"]);
+
+      // An agent run's end has all its numbers, and they add up to the goal's.
+      const first = events.find((e) => e.type === "agent_finished");
+      expect(first).toMatchObject({ model: "m", tokens: { input: 3, output: 3, cacheRead: 300, cacheWrite: 3 } });
+      expect(first?.ms).toBeGreaterThan(150); // three times 60, nearly: timers can be a bit early
+      expect(first?.ms).toBeLessThan(2000); // without the waits
+      const stats = summarize(events);
+      expect(stats).toMatchObject({ agentRuns: 4, questions: 3, tokens: result.tokens });
+      expect(stats?.agentMs).toBe(events.reduce((ms, e) => ms + (e.type === "agent_finished" ? e.ms : 0), 0));
+    }, 20_000);
+
+    it("start a new session if theirs is gone", async () => {
+      const { result, sessions, prompts, kept, lives, events } = await runKept(
+        goal([{}]),
+        { coder: (r, n) => (r.session !== undefined ? { status: "failed", error: "gone", sessionLost: true } : n === 1 ? ask("Which?") : done) },
+        { answer: async () => "This." },
+      );
+      expect(result.status).toBe("passed");
+      expect(sessions).toEqual([undefined, 1, undefined]);
+      expect(prompts[2]).toMatch(/# The goal[^]*The answer: This\.[^]*stopped partway/);
+      expect(kept).toEqual([]);
+      expect(events.flatMap((e) => (e.type === "agent_finished" ? [e.sessionLost] : []))).toEqual([true, undefined]);
+      expect(lives).toEqual(["started paused resumed finished", "started finished"]);
+      expect(JSON.stringify(events)).not.toContain('"session"');
+    });
+
+    it("say if files were changed meanwhile, and keep those changes, even in a review", async () => {
+      const { result, prompts } = await runKept(
+        goal([{ gates: [review] }]),
+        { coder: (r) => write(r, "b.txt", "x"), reviewer: (_, n) => (n === 1 ? { answer: { passed: false, findings: "", question: "Urgent?" } } : pass) },
+        { answer: async ({ path: folder }) => (writeFileSync(path.join(folder, "a.txt"), "mine"), "Yes.") },
+      );
+      expect(result.status).toBe("passed");
+      expect(prompts[2]).toContain("were changed while you waited");
+      expect(readFileSync(path.join(result.path ?? "", "a.txt"), "utf8")).toBe("mine");
+      expect(log()).toEqual(["g: s1, round 1", "g: s1, round 1, changed while waiting for an answer"]);
+    });
+
+    it("keep the session while the goal waits, unless what the agent was told has changed", async () => {
+      const saved: GoalState[] = [];
+      const save = (state: GoalState) => void saved.push(JSON.parse(JSON.stringify(state)));
+      const g = goal([{}]);
+      const paused = await runKept(g, { coder: () => ask("Which?") }, { save });
+      expect(paused.result.status).toBe("needs_input");
+      expect(paused.kept).toEqual([1]);
+
+      const workspace = { ...g.workspace, create: false } as ResolvedGoal["workspace"];
+      const resume = saved.at(-1) as GoalState;
+      const answer = async () => "This.";
+      const same = await runKept({ ...g, workspace, resume }, { coder: () => done }, { answer });
+      expect(same.sessions).toEqual([1]);
+      expect(same.lives).toEqual(["resumed finished"]);
+      expect(summarize([...paused.events, ...same.events])).toMatchObject({ agentRuns: 1, questions: 1, tokens: same.result.tokens });
+
+      const changed = { ...g, objective: "Another.", workspace, resume };
+      expect((await runKept(changed, { coder: () => done }, { answer })).sessions).toEqual([undefined]);
+    });
+  });
+
   it("end the goal as needs_input when there's nobody to ask, and so does an approval", async () => {
     expect((await run(goal([{}]), { coder: () => ask("Which?") })).result).toMatchObject({
       status: "needs_input",
@@ -281,6 +392,78 @@ describe("questions", () => {
     });
     const workspace = { path: app(), isolation: "none" } as const;
     expect((await run(goal([{ gates: [approval] }], { workspace }), {})).result).toMatchObject({ status: "needs_input", summary: "coder 1" });
+  });
+});
+
+describe("events", () => {
+  const tokens = { input: 5, output: 1, cacheRead: 0, cacheWrite: 0, complete: true };
+
+  it("tell everything that happened, in order", async () => {
+    const { result, events } = await run(
+      goal([{ gates: [check("console.log('testing')"), review, approval] }]),
+      {
+        coder: (r, n) => {
+          write(r, "b.txt", String(n));
+          r.onEvent?.({ type: "text", text: "Working." });
+          return n === 1 ? { answer: { reply: "", question: "Which?" }, tokens, costUsd: 0.1, turns: 3 } : { answer: { reply: "Done.", question: "" }, tokens };
+        },
+        reviewer: () => pass,
+      },
+      { answer: async () => "This.", approve: async () => ({ approved: true }) },
+    );
+    expect(events.map((e) => e.type)).toEqual([
+      "goal_started", "workspace_ready", "round_started",
+      "agent_started", "agent", "agent_finished", "commit", "question_asked", "question_answered",
+      "agent_started", "agent", "agent_finished", "commit",
+      "command_started", "command_output", "command_finished", "gate_finished",
+      "agent_started", "agent_finished", "gate_finished",
+      "approval_asked", "approval_given", "gate_finished",
+      "step_passed", "goal_finished",
+    ]);
+    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
+    expect(new Set(events.map((e) => e.runId)).size).toBe(1);
+    expect(events.every((e) => new Date(e.at).toISOString() === e.at)).toBe(true);
+    expect(JSON.parse(JSON.stringify(events))).toEqual(events);
+
+    expect(events[3]).toMatchObject({ agentRun: 4, agent: "coder", role: "work", model: "m", prompt: expect.stringContaining("Do it.") });
+    expect(events[4]).toMatchObject({ agentRun: 4, event: { type: "text", text: "Working." } });
+    expect(events[5]).toMatchObject({ agentRun: 4, status: "done", tokens, costUsd: 0.1, turns: 3 });
+    expect(events[10]).toMatchObject({ agentRun: 10 }); // the same agent and round, but another run
+    expect(events[14]).toMatchObject({ step: "s1", round: 1, text: expect.stringContaining("testing") });
+    expect(events[15]).toMatchObject({ exitCode: 0 });
+    expect(events[20]).toMatchObject({ summary: "Done.", changes: [expect.stringContaining("b.txt")] });
+    expect(events.at(-1)).toMatchObject({ status: "passed", tokens: result.tokens });
+
+    const { input, output, cacheRead, cacheWrite } = summarize(events)!.tokens;
+    expect({ input, output, cacheRead, cacheWrite }).toEqual(result.tokens);
+  });
+
+  it("show a setup command, and a goal that couldn't start", async () => {
+    const workspace = { path: app(), isolation: "none", setup: 'node -e "process.exit(3)"' } as const;
+    const { events } = await run(goal([{}], { workspace }), {});
+    expect(events.slice(2)).toMatchObject([
+      { type: "command_started", for: "setup" },
+      { type: "command_finished", exitCode: 3 },
+      { type: "goal_finished", status: "failed" },
+    ]);
+    const missing = { path: app(), isolation: "worktree", branch: "nope", create: false } as unknown as ResolvedGoal["workspace"];
+    expect((await run(goal([{}], { workspace: missing }), {})).events.map((e) => e.type)).toEqual(["goal_started", "goal_finished"]);
+  });
+
+  it("don't stop the goal when the listener fails", async () => {
+    const broken = [
+      () => {
+        throw new Error("no room");
+      },
+      async () => {
+        throw new Error("no room");
+      },
+    ];
+    for (const [i, onEvent] of broken.entries()) {
+      const workspace = { path: app(), isolation: "none" } as const;
+      const { result } = await run(goal([{ gates: [review] }], { workspace }), { reviewer: () => pass }, { onEvent });
+      expect(result, String(i)).toMatchObject({ status: "passed", eventError: "no room" });
+    }
   });
 });
 
@@ -328,7 +511,7 @@ describe("ending early", () => {
     const { result } = await run(goal([{ gates: [approval] }]), {}, {
       signal: stop.signal,
       approve: () => new Promise(() => {}),
-      onEvent: (e) => e.type === "waiting" && stop.abort(),
+      onEvent: (e) => void (e.type === "approval_asked" && stop.abort()),
     });
     expect(result.status).toBe("stopped");
   });
@@ -350,7 +533,7 @@ describe("ending early", () => {
     const waiting = run(goal([{ gates: [approval] }]), {}, {
       signal: stop.signal,
       approve: () => new Promise(() => {}),
-      onEvent: (e) => e.type === "waiting" && setTimeout(() => stop.abort(), 10),
+      onEvent: (e) => void (e.type === "approval_asked" && setTimeout(() => stop.abort(), 10)),
     });
     expect((await waiting).result).toMatchObject({ status: "stopped", step: "s1" });
     expect((await run(goal([{}]), {}, { signal: AbortSignal.abort() })).result).toMatchObject({ status: "stopped" });

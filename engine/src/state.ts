@@ -1,11 +1,16 @@
 // How far a goal got: what runGoal saves as it goes, and what resuming needs.
 // It's plain JSON. Where it's kept is up to the caller.
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 const count = z.number().min(0);
 
 export const goalState = z.object({
   version: z.literal(1),
+  /** On every event. These two have defaults for progress saved before there were any. */
+  runId: z.string().default(() => randomUUID()),
+  /** The last event's number when this was saved. */
+  seq: z.int().min(0).default(0),
   /** Where the goal was started. Resuming somewhere else would skip work that isn't there. */
   workspace: z.object({
     path: z.string(),
@@ -33,7 +38,33 @@ export const goalState = z.object({
       /** What the agent replied when it last finished. */
       summary: z.string(),
       /** Asked, and not answered yet. */
-      question: z.object({ agent: z.string(), text: z.string() }).optional(),
+      question: z
+        .object({
+          agent: z.string(),
+          text: z.string(),
+          /** The session it was asked in, to go on in once it's answered. */
+          session: z
+            .object({
+              runner: z.string(),
+              /** The runner's own. */
+              data: z.unknown(),
+              agentRun: z.int(),
+              /** What that agent run used so far. */
+              used: z.object({
+                tokens: z.object({ input: count, output: count, cacheRead: count, cacheWrite: count, complete: z.boolean() }),
+                costUsd: count.optional(),
+                turns: count.optional(),
+                denied: z.array(z.string()),
+                ms: count,
+              }),
+              /** What the agent was told. If that changes, the session has it wrong. */
+              told: z.string(),
+              /** The commit the agent left. */
+              head: z.string().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
       /** For this step only: like everything else an agent is told, they don't reach later steps. */
       answers: z.array(z.object({ agent: z.string(), question: z.string(), answer: z.string() })).default([]),
       /** This round's gates that passed, as they were then. */
@@ -48,3 +79,5 @@ export const goalState = z.object({
 
 export type GoalState = z.output<typeof goalState>;
 export type StepState = NonNullable<GoalState["current"]>;
+export type Question = NonNullable<StepState["question"]>;
+export type Session = NonNullable<Question["session"]>;

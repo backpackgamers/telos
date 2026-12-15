@@ -57,8 +57,8 @@ afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 /** An agent that writes a file and says something nasty. */
 function coder(request: RunRequest): Partial<RunResult> {
   writeFileSync(path.join(request.cwd, "made.txt"), request.prompt);
-  request.onEvent?.({ type: "tool", name: "Write", input: { file_path: path.join(request.cwd, "made.txt") } });
-  request.onEvent?.({ type: "tool", name: "Grep", input: { pattern: "x", path: path.dirname(request.cwd) } });
+  request.onEvent?.({ type: "tool", id: "1", name: "Write", input: { file_path: path.join(request.cwd, "made.txt") } });
+  request.onEvent?.({ type: "tool", id: "2", name: "Grep", input: { pattern: "x", path: path.dirname(request.cwd) } });
   return { text: "Built it.\u001b[2J\u0007" };
 }
 

@@ -1,12 +1,14 @@
 // Runs a goal: each step is work, then its gates in order, again until they all
 // pass. Everything happens in one worktree, and each working run is committed.
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { claudeRunner } from "./claude-runner.ts";
+import type { EventBody, GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
-import type { ResolvedGoal } from "./resolve-goal.ts";
-import type { RunEvent, Runner, RunRequest, RunResult, Tokens } from "./runner.ts";
-import type { GoalState, StepState } from "./state.ts";
+import type { ResolvedAgent, ResolvedGoal } from "./resolve-goal.ts";
+import type { Runner, RunRequest, RunResult, Tokens } from "./runner.ts";
+import type { GoalState, Session, StepState } from "./state.ts";
 import { Worktree } from "./worktree.ts";
 
 export interface RunGoalOptions {
@@ -18,7 +20,11 @@ export interface RunGoalOptions {
    */
   approve?: (request: ApprovalRequest) => Promise<Approval>;
   answer?: (request: QuestionRequest) => Promise<string>;
-  onEvent?: (event: GoalEvent) => void;
+  /**
+   * Everything that happens, as it happens: see events.ts. The goal doesn't wait for
+   * it, and goes on if it fails: see `eventError`.
+   */
+  onEvent?: (event: GoalEvent) => void | Promise<void>;
   /**
    * Keeps how far the goal is, each time that changes. Give the last one to
    * resolveGoal to go on from there. The goal waits for it, and fails if it throws.
@@ -57,17 +63,6 @@ export interface QuestionRequest {
 
 export type Approval = { approved: true } | { approved: false; feedback: string };
 
-export type GoalEvent =
-  | { type: "started"; path: string; branch?: string }
-  | { type: "round"; step: string; round: number; maxRounds: number }
-  | { type: "agent"; step: string; round: number; agent: string; role: Role; event: RunEvent }
-  | { type: "agent_done"; step: string; round: number; agent: string; role: Role; result: RunResult; reply: string }
-  | { type: "commit"; step: string; round: number; commit: string }
-  | { type: "waiting"; step: string; round: number; for: "approval" | "answer" }
-  | { type: "gate"; step: string; round: number; gate: Gate["type"]; passed: boolean; findings: string };
-
-type Role = "work" | "review";
-
 export interface GoalResult {
   /**
    * passed: every step's gates did. limit: a guardrail was reached. stopped: the
@@ -86,8 +81,10 @@ export interface GoalResult {
   path?: string;
   branch?: string;
   tokens: Omit<Tokens, "complete">;
-  /** Without waiting for approvals. */
+  /** Without waiting for a person. */
   minutes: number;
+  /** The first error from `onEvent`, if it had any: what it does with events may have missed some. */
+  eventError?: string;
 }
 
 /** What a working agent ends with. */
@@ -144,7 +141,6 @@ class GoalRun {
   readonly #goal: ResolvedGoal;
   readonly #options: RunGoalOptions;
   readonly #runners: Record<string, Runner>;
-  readonly #emit: (event: GoalEvent) => void;
   /** Stops whatever is running: an agent, a command or a wait. Its reason is an End. */
   readonly #stop = new AbortController();
   readonly #clock: Clock;
@@ -153,17 +149,21 @@ class GoalRun {
   #worktree: Worktree | undefined;
   #path = "";
   #summary = "";
+  #eventError: string | undefined;
+  /** Its question was just answered: the next run of that agent goes on in it. */
+  #answered: Session | undefined;
 
   constructor(goal: ResolvedGoal, options: RunGoalOptions, runners: Record<string, Runner>) {
     this.#goal = goal;
     this.#options = options;
     this.#runners = runners;
-    this.#emit = (event) => options.onEvent?.(event);
     const { workspace } = goal;
     this.#state = goal.resume
-      ? structuredClone(goal.resume)
+      ? { ...structuredClone(goal.resume), seq: nextBlock(goal.resume.seq) }
       : {
           version: 1,
+          runId: randomUUID(),
+          seq: 0,
           workspace: {
             path: workspace.path,
             isolation: workspace.isolation,
@@ -189,6 +189,9 @@ class GoalRun {
     let end: End | undefined;
     this.#clock.start();
     try {
+      // First, so that resuming it once more can't reuse this one's event numbers.
+      if (this.#goal.resume) await this.#save();
+      this.#emit({ type: "goal_started", goal: this.#goal.name, path: this.#goal.workspace.path, resumed: this.#goal.resume !== undefined });
       await this.#open();
       for (const step of this.#goal.steps) {
         if (this.#state.passedSteps.includes(step.id)) continue;
@@ -200,6 +203,7 @@ class GoalRun {
     } finally {
       this.#clock.stop();
       signal?.removeEventListener("abort", onAbort);
+      if (this.#answered) await this.#forget(this.#answered.runner, this.#answered.data);
     }
     try {
       await this.#save();
@@ -207,7 +211,7 @@ class GoalRun {
       // It doesn't change how the goal ended, but resuming would redo some of it.
       if (end) end.message += `\n(Its progress couldn't be saved: ${err instanceof Error ? err.message : String(err)})`;
     }
-    return {
+    const result: GoalResult = {
       status: end?.status ?? "passed",
       ...(end && { message: end.message }),
       ...(end?.limit && { limit: end.limit }),
@@ -218,6 +222,22 @@ class GoalRun {
       tokens: this.#state.tokens,
       minutes: this.#clock.minutes(),
     };
+    this.#emit({ type: "goal_finished", ...result });
+    return { ...result, ...(this.#eventError !== undefined && { eventError: this.#eventError }) };
+  }
+
+  #emit(event: EventBody): void {
+    const seq = ++this.#state.seq;
+    const failed = (err: unknown) => {
+      this.#eventError ??= err instanceof Error ? err.message : String(err);
+    };
+    try {
+      // A copy, since the goal goes on changing some of what's in it.
+      const stamped = structuredClone({ runId: this.#state.runId, seq, at: new Date().toISOString(), ...event });
+      Promise.resolve(this.#options.onEvent?.(stamped)).catch(failed);
+    } catch (err) {
+      failed(err);
+    }
   }
 
   async #open(): Promise<void> {
@@ -227,7 +247,7 @@ class GoalRun {
       this.#worktree = await Worktree.open(workspace, this.#options.worktreesDir ?? "", this.#goal.resume !== undefined);
     }
     this.#path = this.#worktree?.path ?? workspace.path;
-    this.#emit({ type: "started", path: this.#path, ...(this.#worktree && { branch: this.#worktree.branch }) });
+    this.#emit({ type: "workspace_ready", path: this.#path, ...(this.#worktree && { branch: this.#worktree.branch }) });
     await this.#save();
 
     const { current } = this.#state;
@@ -244,12 +264,12 @@ class GoalRun {
 
     if (!workspace.setup) return;
     const head = await this.#worktree?.head();
-    const { ok, output } = await this.#command(workspace.setup, head);
+    const { ok, output } = await this.#command("setup", workspace.setup, head);
     if (!ok) throw new End("failed", `the setup command failed: ${output}`);
   }
 
   async #save(): Promise<void> {
-    if (!this.#path) return; // it never got a place to work in, so there's nothing to go on with
+    if (!this.#path && !this.#goal.resume) return; // it never got a place to work in, so there's nothing to go on with
     this.#state.minutes = this.#clock.minutes();
     await this.#options.save?.(structuredClone(this.#state));
   }
@@ -285,12 +305,13 @@ class GoalRun {
     for (;;) {
       const { round } = current;
       const maxRounds = this.#goal.guardrails.maxRounds + current.extraRounds;
-      this.#emit({ type: "round", step: step.id, round, maxRounds });
+      this.#emit({ type: "round_started", step: step.id, round, maxRounds });
       if (current.stage === "work") await this.#work(step, current);
       const failed = await this.#judge(step, current);
       if (!failed) {
         this.#state.passedSteps.push(step.id);
         delete this.#state.current;
+        this.#emit({ type: "step_passed", step: step.id });
         return this.#save();
       }
 
@@ -311,13 +332,26 @@ class GoalRun {
     const { question, step, round } = current;
     if (!question) return;
     const { answer } = this.#options;
+    this.#emit({ type: "question_asked", step, round, agent: question.agent, question: question.text });
     if (!answer) throw new End("needs_input", `"${question.agent}" asks:\n${question.text}`);
-    const given = await this.#person(current, "answer", (signal) =>
+    const given = await this.#person((signal) =>
       answer({ step, round, agent: question.agent, question: question.text, path: this.#path, signal }),
     );
-    current.answers.push({ agent: question.agent, question: question.text, answer: given.trim() || "(No answer. Use your own judgment.)" });
+    const text = given.trim() || "(No answer. Use your own judgment.)";
+    this.#emit({ type: "question_answered", step, round, agent: question.agent, answer: text });
+    const commit = await this.#worktree?.commit(`${this.#goal.name}: ${step}, round ${round}, changed while waiting for an answer`);
+    if (commit) this.#emit({ type: "commit", step, round, commit });
+    current.answers.push({ agent: question.agent, question: question.text, answer: text });
+    this.#answered = question.session;
     delete current.question;
     await this.#save();
+  }
+
+  async #ask(current: StepState, agent: string, text: string, session: Session | undefined): Promise<void> {
+    const head = await this.#worktree?.head();
+    current.question = { agent, text, ...(session && { session: { ...session, ...(head && { head }) } }) };
+    await this.#save();
+    await this.#settle(current);
   }
 
   /** The step's agent works until it's done. Each run is committed. */
@@ -342,7 +376,7 @@ class GoalRun {
       ...(this.#worktree ? ["Your changes are committed for you when you finish: don't commit them or switch branches."] : []),
       "If you can't go on without a decision or information that only a person has, and a wrong guess would waste the work, stop and put it in `question`, with what they need to know to answer. First find out yourself what you can. Don't ask for permission, or whether the work is good: others check that.",
     ].join("\n\n");
-    const result = await this.#agent(step, round, "work", step.agent, { prompt, answerSchema: WORK });
+    const { result, session } = await this.#agent(current, "work", step.agent, { prompt, answerSchema: WORK }, step.prompt);
     const question = questionIn(result);
     const reply = replyIn(result);
     this.#summary = reply;
@@ -354,9 +388,7 @@ class GoalRun {
     this.#mustBeDone(result, step.agent);
 
     if (question) {
-      current.question = { agent: step.agent, text: question };
-      await this.#save();
-      await this.#settle(current);
+      await this.#ask(current, step.agent, question, session);
       return this.#work(step, current);
     }
     current.summary = reply;
@@ -378,11 +410,11 @@ class GoalRun {
       this.#stop.signal.throwIfAborted();
       const verdict =
         gate.type === "check"
-          ? await this.#check(gate.command)
+          ? await this.#check(gate.command, { step: step.id, round })
           : gate.type === "review"
             ? await this.#review(step, gate, current)
             : await this.#approval(current);
-      this.#emit({ type: "gate", step: step.id, round, gate: gate.type, ...verdict });
+      this.#emit({ type: "gate_finished", step: step.id, round, gate: gate.type, ...verdict });
       if (!verdict.passed) return { gate: gate.type, findings: verdict.findings };
 
       current.passedGates = step.gates.slice(0, i + 1);
@@ -393,13 +425,13 @@ class GoalRun {
     return undefined;
   }
 
-  async #check(command: string): Promise<Verdict> {
-    const { ok, output } = await this.#command(command, await this.#worktree?.head());
+  async #check(command: string, place: { step: string; round: number }): Promise<Verdict> {
+    const { ok, output } = await this.#command("check", command, await this.#worktree?.head(), place);
     return { passed: ok, findings: ok ? "" : `\`${command}\` failed:\n\n${output}` };
   }
 
   async #review(step: Step, gate: Extract<Gate, { type: "review" }>, current: StepState): Promise<Verdict> {
-    const { round, startCommit: start, summary } = current;
+    const { startCommit: start, summary } = current;
     const worktree = this.#worktree;
     const changes = worktree && start ? await worktree.changes(start) : [];
     const shown = changes.slice(0, MAX_CHANGES);
@@ -420,7 +452,7 @@ class GoalRun {
     ].join("\n\n");
 
     const head = await worktree?.head();
-    const result = await this.#agent(step, round, "review", gate.agent, { prompt, answerSchema: VERDICT });
+    const { result, session } = await this.#agent(current, "review", gate.agent, { prompt, answerSchema: VERDICT }, `${step.prompt}\n${gate.prompt}`);
     if (worktree && head) {
       const changed = await worktree.changedSince(head);
       await worktree.resetTo(head);
@@ -431,9 +463,7 @@ class GoalRun {
 
     const question = questionIn(result);
     if (question) {
-      current.question = { agent: gate.agent, text: question };
-      await this.#save();
-      await this.#settle(current);
+      await this.#ask(current, gate.agent, question, session);
       return this.#review(step, gate, current);
     }
     const { passed, findings } = (result.answer ?? {}) as Partial<Verdict>;
@@ -444,9 +474,11 @@ class GoalRun {
   async #approval(current: StepState): Promise<Verdict> {
     const { step, round, startCommit: start, summary } = current;
     const { approve } = this.#options;
-    if (!approve) throw new End("needs_input", `step "${step}" needs a person's approval`);
     const changes = this.#worktree && start ? await this.#worktree.changes(start) : [];
-    const answer = await this.#person(current, "approval", (signal) => approve({ step, round, path: this.#path, summary, changes, signal }));
+    this.#emit({ type: "approval_asked", step, round, summary, changes });
+    if (!approve) throw new End("needs_input", `step "${step}" needs a person's approval`);
+    const answer = await this.#person((signal) => approve({ step, round, path: this.#path, summary, changes, signal }));
+    this.#emit({ type: "approval_given", step, round, approved: answer.approved, feedback: answer.approved ? "" : answer.feedback.trim() });
 
     const commit = await this.#worktree?.commit(`${this.#goal.name}: ${step}, round ${round}, changed during approval`);
     if (commit) this.#emit({ type: "commit", step, round, commit });
@@ -455,9 +487,8 @@ class GoalRun {
   }
 
   /** Waits for a person, with the clock stopped. */
-  async #person<T>({ step, round }: StepState, what: "approval" | "answer", ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  async #person<T>(ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const { signal } = this.#stop;
-    this.#emit({ type: "waiting", step, round, for: what });
     signal.throwIfAborted(); // the listener below only hears later ones
     this.#clock.stop();
     try {
@@ -474,30 +505,96 @@ class GoalRun {
     }
   }
 
-  async #agent(step: Step, round: number, role: Role, name: string, request: Pick<RunRequest, "prompt" | "answerSchema">): Promise<RunResult> {
+  /**
+   * Runs an agent: in the session where it asked its question, if that was just
+   * answered, and otherwise in a new one. `task` is what the goal file tells it.
+   * Gives the session if the agent has a question now.
+   */
+  async #agent(
+    current: StepState,
+    role: "work" | "review",
+    name: string,
+    request: Pick<RunRequest, "prompt" | "answerSchema">,
+    task: string,
+  ): Promise<{ result: RunResult; session?: Session }> {
+    const agent = this.#goal.agents[name];
+    if (!agent) throw new Error(`there's no agent "${name}"`);
+    const { step, round, answers } = current;
+    const told = createHash("sha256")
+      .update(JSON.stringify([step, round, role, name, task, this.#goal.objective, this.#goal.instructions, agent]))
+      .digest("hex");
+
+    const earlier = this.#answered;
+    const last = answers.at(-1);
+    let run: AgentEnd | undefined;
+    if (earlier?.told === told && last) {
+      const changed = earlier.head !== undefined && earlier.head !== (await this.#worktree?.head());
+      const prompt = [
+        `A person answered your question:\n\n${quote(last.question)}\n\nThe answer: ${last.answer}`,
+        ...(changed ? ["Files in this folder were changed while you waited, so look again at those you rely on."] : []),
+        "Where the answer differs from the task, it wins. Go on from where you were, and finish as you were told to.",
+      ].join("\n\n");
+      run = await this.#runAgent(current, role, name, agent, { ...request, prompt }, earlier);
+      this.#answered = undefined;
+      if (run.result.sessionLost) {
+        await this.#forget(agent.runner, earlier.data);
+        run = undefined;
+      }
+    }
+    const { result, paused } = run ?? (await this.#runAgent(current, role, name, agent, request));
+    if (paused) return { result, session: { ...paused, runner: agent.runner, data: result.session, told } };
+    if (result.session !== undefined) await this.#forget(agent.runner, result.session);
+    return { result };
+  }
+
+  /** Only tidying up, so it doesn't matter to the goal if it fails. */
+  async #forget(runner: string, session: unknown): Promise<void> {
+    await this.#runners[runner]?.forget?.(session).catch(() => {});
+  }
+
+  async #runAgent(
+    { step, round }: StepState,
+    role: "work" | "review",
+    name: string,
+    agent: ResolvedAgent,
+    request: Pick<RunRequest, "prompt" | "answerSchema">,
+    earlier?: Session,
+  ): Promise<AgentEnd> {
     const { maxTokens } = this.#goal.guardrails;
     const tooMany = () => new End("limit", `reached the limit of ${maxTokens} uncached tokens`, "tokens");
     if (counted(this.#state.tokens) >= maxTokens) this.#stop.abort(tooMany());
     this.#stop.signal.throwIfAborted();
 
-    const agent = this.#goal.agents[name];
-    const runner = agent && this.#runners[agent.runner];
-    if (!runner) throw new Error(`there's no agent "${name}"`);
+    const runner = this.#runners[agent.runner];
+    if (!runner) throw new Error(`there's no runner "${agent.runner}"`);
+    const run = { step, round, agentRun: earlier?.agentRun ?? this.#state.seq + 1, agent: name, role };
+    const { prompt } = request;
+    this.#emit(earlier ? { type: "agent_resumed", ...run, prompt } : { type: "agent_started", ...run, model: agent.model, prompt });
+    const startedAt = performance.now();
     const result = await runner.run({
       ...request,
+      ...(earlier && { session: earlier.data }),
       agent,
       instructions: this.#goal.instructions,
       cwd: this.#path,
+      keepSession: true, // it may ask something: there's no telling before it does
       signal: this.#stop.signal,
       onEvent: (event) => {
-        this.#emit({ type: "agent", step: step.id, round, agent: name, role, event });
+        const tokens = event.type === "tokens" ? { ...event, tokens: addTokens(event.tokens, earlier?.used.tokens) } : event;
+        this.#emit({ type: "agent", ...run, event: tokens });
         // Mid-run, so one long run can't go far over.
         if (event.type === "tokens" && counted(this.#state.tokens) + counted(event.tokens) >= maxTokens) this.#stop.abort(tooMany());
       },
     });
     for (const key of ["input", "output", "cacheRead", "cacheWrite"] as const) this.#state.tokens[key] += result.tokens[key];
-    this.#emit({ type: "agent_done", step: step.id, round, agent: name, role, result, reply: role === "work" ? replyIn(result) : "" });
-    return result;
+    const used = addUsed(result, Math.round(performance.now() - startedAt), earlier?.used);
+    if (result.status === "done" && questionIn(result) && result.session !== undefined) {
+      this.#emit({ type: "agent_paused", ...run, ...used });
+      return { result, paused: { agentRun: run.agentRun, used } };
+    }
+    const { text: _, answer: __, session: ___, ...ending } = result;
+    this.#emit({ type: "agent_finished", ...run, model: agent.model, ...ending, ...used, reply: role === "work" ? replyIn(result) : "" });
+    return { result };
   }
 
   #mustBeDone(result: RunResult, agent: string): void {
@@ -507,12 +604,50 @@ class GoalRun {
   }
 
   /** What it writes, such as a report, isn't part of the work: the worktree goes back to `head`. */
-  async #command(command: string, head: string | undefined): Promise<{ ok: boolean; output: string }> {
-    const result = await runCommand(command, this.#path, this.#stop.signal);
+  async #command(
+    what: "setup" | "check",
+    command: string,
+    head: string | undefined,
+    place: { step?: string; round?: number } = {},
+  ): Promise<{ ok: boolean; output: string }> {
+    this.#emit({ type: "command_started", ...place, for: what, command });
+    const result = await runCommand(command, this.#path, this.#stop.signal, (text) => this.#emit({ type: "command_output", ...place, text }));
+    this.#emit({ type: "command_finished", ...place, exitCode: result.exitCode });
     if (head) await this.#worktree?.resetTo(head);
     this.#stop.signal.throwIfAborted();
     return result;
   }
+}
+
+/** `paused`: it has a question, and its session can be reopened. */
+interface AgentEnd {
+  result: RunResult;
+  paused?: Pick<Session, "agentRun" | "used">;
+}
+
+const addTokens = (a: Tokens, b?: Tokens): Tokens =>
+  b
+    ? {
+        input: a.input + b.input,
+        output: a.output + b.output,
+        cacheRead: a.cacheRead + b.cacheRead,
+        cacheWrite: a.cacheWrite + b.cacheWrite,
+        complete: a.complete && b.complete,
+      }
+    : a;
+
+/** An agent run's numbers, with those from before its question. */
+function addUsed({ tokens, costUsd, turns, denied }: RunResult, ms: number, before?: Session["used"]): Session["used"] {
+  const cost = [costUsd, before?.costUsd].filter((n) => n !== undefined);
+  const allTurns = [turns, before?.turns].filter((n) => n !== undefined);
+  const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
+  return {
+    tokens: addTokens(tokens, before?.tokens),
+    ...(cost.length > 0 && { costUsd: sum(cost) }),
+    ...(allTurns.length > 0 && { turns: sum(allTurns) }),
+    denied: [...new Set([...(before?.denied ?? []), ...denied])],
+    ms: ms + (before?.ms ?? 0),
+  };
 }
 
 interface Verdict {
@@ -545,6 +680,12 @@ const replyIn = (result: RunResult) => field(result, "reply") || result.text;
 const quote = (text: string) => (text.trim() || "(It said nothing.)").replace(/^/gm, "> ");
 
 const MAX_CHANGES = 200;
+
+/**
+ * Where a resumed run's events go on from. The program may have been killed after
+ * sending events it never got to save, so this skips past any number it can have used.
+ */
+const nextBlock = (seq: number) => (Math.floor(seq / 1_000_000) + 1) * 1_000_000;
 
 /**
  * What counts towards maxTokens. Not cache reads: each turn reads the whole

@@ -22,9 +22,14 @@ export function killTree(child: ChildProcess): void {
 const MAX_OUTPUT = 4000;
 
 /** Runs a command line in the system's shell. `output` is the end of what it printed. */
-export function runCommand(command: string, cwd: string, signal: AbortSignal): Promise<{ ok: boolean; output: string }> {
+export function runCommand(
+  command: string,
+  cwd: string,
+  signal: AbortSignal,
+  onOutput: (text: string) => void = () => {},
+): Promise<{ ok: boolean; exitCode: number | null; output: string }> {
   return new Promise((resolve) => {
-    if (signal.aborted) return resolve({ ok: false, output: "" });
+    if (signal.aborted) return resolve({ ok: false, exitCode: null, output: "" });
     const child = spawn(command, { ...OWN_GROUP, cwd, shell: true, stdio: ["ignore", "pipe", "pipe"] });
     const onAbort = () => killTree(child);
     signal.addEventListener("abort", onAbort);
@@ -32,6 +37,7 @@ export function runCommand(command: string, cwd: string, signal: AbortSignal): P
     let output = "";
     let cut = false;
     const add = (text: string) => {
+      onOutput(text);
       output += text;
       if (output.length > MAX_OUTPUT * 4) [output, cut] = [output.slice(-MAX_OUTPUT * 2), true];
     };
@@ -42,7 +48,7 @@ export function runCommand(command: string, cwd: string, signal: AbortSignal): P
       signal.removeEventListener("abort", onAbort);
       const text = stripVTControlCharacters(output + error).trim();
       const tail = text.length > MAX_OUTPUT || cut ? `(start left out)\n${text.slice(-MAX_OUTPUT)}` : text;
-      resolve({ ok: code === 0, output: code === 0 || code === null ? tail : `${tail}\n(exit code ${code})`.trim() });
+      resolve({ ok: code === 0, exitCode: code, output: code === 0 || code === null ? tail : `${tail}\n(exit code ${code})`.trim() });
     };
     child.on("error", (err) => end(null, err.message));
     child.on("close", (code) => end(code));

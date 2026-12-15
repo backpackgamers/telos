@@ -149,6 +149,7 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
   // Progress shows only its first line, and this often says what went wrong.
   if (result.status !== "passed" && result.summary) print(`\nThe agent's last words:\n\n${indent(clean(result.summary))}\n`);
   print(`${tokensText(result.tokens)}\n${result.minutes.toFixed(1)} minutes`);
+  if (result.eventError) print(`\nSome of what happened couldn't be shown: ${clean(result.eventError)}`);
   const next = whatNext(goal, result);
   if (next) print(`\n${next}`);
   if (result.status !== "passed" && last) {

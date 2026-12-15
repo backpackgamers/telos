@@ -11,7 +11,7 @@ The goal format is shown in [`docs/goal-template.yaml`](../docs/goal-template.ya
 | `runGoal(resolved, options)` | Built | The resolved goal | Runs the steps and gates, in one worktree. |
 
 ```ts
-import { parseGoal, resolveGoal, runGoal } from "@goals/engine";
+import { parseGoal, resolveGoal, runGoal, summarize } from "@goals/engine";
 
 const parsed = parseGoal(text);
 if (!parsed.ok) return parsed.errors; // [{ line: 18, path: "steps[0].prompt", message: "is required" }]
@@ -23,10 +23,11 @@ const result = await runGoal(resolved.goal, {
   worktreesDir, // absolute, outside the repo
   approve: async ({ step, summary, changes }) => ({ approved: false, feedback: "Shorter." }),
   answer: async ({ agent, question }) => "Underscore.",
-  onEvent: (event) => {}, // what's happening, for a person to see
+  onEvent: (event) => {}, // everything that happens: the log
   save: async (state) => {}, // how far it is: keep the last one to resume
   signal, // stops the goal
 });
+summarize(events); // stats, from the events you kept
 result.status; // passed | limit | stopped | needs_input | failed
 ```
 
@@ -130,9 +131,23 @@ put back, and a review that changes files isn't noticed.
 ### Questions
 
 An agent doing the work can stop and ask for what only a person has, such as a decision
-or a phone number. So can a reviewer that can't judge without it. A new run then goes on
-in the same round, with the answer and the files so far.
+or a phone number. So can a reviewer that can't judge without it. Its program ends there,
+so nothing has to stay running while you think. Once there's an answer, the agent goes on
+in the same round.
 
+- **In the same session**, so it remembers what it read and did. With eight files read
+  first (50,000 tokens), that took a third of the time and a twelfth of the cost of a new
+  session (Sonnet, answered within seconds). After a long wait, the cache has expired, so
+  expect to save less.
+- **Or in a new one**, with the answer and the files so far, if the session can't be
+  reopened, the vendor can't do that, or the goal file now tells the agent something else.
+- **Only for questions.** Every step, every round and every reviewer starts a new session,
+  also when a person sends work back from an approval.
+- **Sessions are on disk until they're no longer needed:** Claude Code keeps them in
+  `~/.claude/projects`, with everything the agent read. The engine deletes each when its
+  agent is done, and one with a question once that's answered. One is left behind if the
+  program is killed, or if you start a goal over instead of answering.
+- **Changes you make while it waits** are committed, and the agent is told to look again.
 - **Answers stay in the step**, for all its rounds and its reviewers. Like the rest of
   a step's context, they don't reach later steps. If one matters there, it belongs in
   the goal's `objective`, or in a file.
@@ -148,6 +163,36 @@ in the same round, with the answer and the files so far.
 - **Tokens:** input, output and cache writes of every run, checked during runs too.
   Not cache reads: every turn rereads the conversation, so they'd swamp the rest.
 - **Minutes:** everything except waiting for a person.
+
+### Events: logs and stats
+
+`onEvent` gets everything that happens, as it happens. The engine keeps none of it: to
+show a run later, keep its events. They're plain JSON, listed in `src/events.ts`.
+
+- **Every event stands by itself:** it has the run (`runId`), its order (`seq`) and its
+  time (`at`). After a lost connection, a page can ask for everything after a `seq`.
+- **A goal's timeline** is all but the `agent` and `command_output` events.
+- **An agent's terminal** is the `agent` events with one `agentRun`: what it said, the
+  tools it used and their results. A question pauses an agent run (`agent_paused`) and the
+  answer resumes it (`agent_resumed`), so it's one run, and its numbers are for all of it.
+- **One agent run's stats** are in its `agent_finished`: model, tokens, estimated cost,
+  turns and working time. Don't add up `agent_paused` or `tokens` events: they're totals
+  so far. A run that never finished has only those.
+- **A goal's stats** are `summarize(events)`: tokens, estimated cost, turns and time, in total and
+  by step, agent and round. It also works while the goal runs.
+- **Resuming continues the same run**, with another `goal_started`. `seq` then skips
+  ahead, so it can't reuse the number of an event sent just before the program was killed.
+- **If `onEvent` fails, the goal goes on**, and the result has an `eventError`. The goal
+  doesn't wait for it either, so one that's async has to keep events in order itself.
+- **Nothing is shortened or hidden.** Tool results can be long, and can hold secrets an
+  agent read. Think about that before keeping or showing them.
+
+An agent cut off when the program is killed has no `agent_finished`. `summarize` then
+uses its last count and says `complete: false`. The totals in `goal_finished`, and the
+token limit, leave it out.
+
+To see it all, use the wrapper in [`events/`](../events/src/main.ts), from the repo's
+root: `node events/src/main.ts docs/goals/math-test.yaml`.
 
 ### Resuming
 

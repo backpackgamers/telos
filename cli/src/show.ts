@@ -36,17 +36,20 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
   let folder = "";
   return (event) => {
     switch (event.type) {
-      case "started":
+      case "workspace_ready":
         folder = event.path;
         return print(`\nWorking in ${folder}`);
-      case "round":
+      case "round_started":
         return print(`\n${paint("bold", event.step)} · round ${event.round} of ${event.maxRounds}`);
       case "agent": {
         const text = agentText(event.event, folder, verbose);
         return text ? print(paint("dim", indent(`${event.agent}: ${text}`))) : undefined;
       }
-      case "agent_done": {
-        const { status, tokens, denied } = event.result;
+      case "agent_paused":
+        return print(`  ${event.agent} has a question (${tokensText(event.tokens)} so far)`);
+      case "agent_finished": {
+        const { status, tokens, denied } = event;
+        if (event.sessionLost) return print(`  ${event.agent} couldn't go on in its earlier session, so it starts a new one`);
         const refused = denied.length > 0 ? `; refused some use of ${denied.join(", ")}` : "";
         // A reviewer's verdict is shown as the gate's.
         if (event.reply && status === "done") print(paint("dim", indent(`${event.agent}: ${verbose ? clean(event.reply) : oneLine(event.reply)}`)));
@@ -54,11 +57,9 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
       }
       case "commit":
         return print(`  committed ${event.commit.slice(0, 10)}`);
-      case "gate":
+      case "gate_finished":
         if (event.passed) return print(paint("green", `  ✓ ${event.gate} passed`));
         return print(`${paint("red", `  ✗ ${event.gate} sent it back`)}\n${indent(indent(clean(event.findings)))}`);
-      case "waiting":
-        return; // the question says so
     }
   };
 }

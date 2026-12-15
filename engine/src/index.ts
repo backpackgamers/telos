@@ -1,4 +1,5 @@
 export { claudeRunner, type ClaudeOptions } from "./claude-runner.ts";
+export type { GoalEvent } from "./events.ts";
 export type * from "./goal.ts";
 export { parseGoal, type GoalError, type ParseResult } from "./parse-goal.ts";
 export {
@@ -12,5 +13,6 @@ export {
   type ResolveResult,
 } from "./resolve-goal.ts";
 export type * from "./runner.ts";
-export { runGoal, type Approval, type ApprovalRequest, type GoalEvent, type GoalResult, type QuestionRequest, type RunGoalOptions } from "./run-goal.ts";
+export { runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type RunGoalOptions } from "./run-goal.ts";
 export type { GoalState } from "./state.ts";
+export { summarize, type AgentStats, type GoalStats, type RoundStats, type StepStats, type Usage } from "./summarize.ts";

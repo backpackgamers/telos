@@ -4,6 +4,8 @@ import type { ResolvedAgent } from "./resolve-goal.ts";
 
 export interface Runner {
   run(request: RunRequest): Promise<RunResult>;
+  /** Deletes a session that was kept. For vendors that can reopen one. */
+  forget?(session: unknown): Promise<void>;
 }
 
 export interface RunRequest {
@@ -15,6 +17,10 @@ export interface RunRequest {
   cwd: string;
   /** A JSON schema the agent has to answer in, e.g. a review's verdict. */
   answerSchema?: object;
+  /** Keep the session, so it can be reopened: its result then has `session`. */
+  keepSession?: boolean;
+  /** Reopen this one, from an earlier result: the agent remembers it, and `prompt` is its next message. */
+  session?: unknown;
   /** Stops the run, and everything it started. */
   signal?: AbortSignal;
   onEvent?: (event: RunEvent) => void;
@@ -23,9 +29,10 @@ export interface RunRequest {
 /** What the agent is doing, for showing to a person. */
 export type RunEvent =
   | { type: "text"; text: string }
-  | { type: "tool"; name: string; input: unknown }
-  | { type: "tool_result"; ok: boolean; text: string }
-  /** The run's tokens so far. Can be low until the run ends. */
+  | { type: "tool"; id: string; name: string; input: unknown }
+  /** `id` is of the tool call it's from: several can be going at once. */
+  | { type: "tool_result"; id: string; ok: boolean; text: string }
+  /** All of the run's tokens so far. Can be low until the run ends. */
   | { type: "tokens"; tokens: Tokens };
 
 export interface RunResult {
@@ -37,7 +44,15 @@ export interface RunResult {
   answer?: unknown;
   /** Why it failed. */
   error?: string;
+  /** What `forget` and the next request need. It's the vendor's own, as plain JSON. Missing if the vendor can't reopen sessions. */
+  session?: unknown;
+  /** It failed because the session to reopen couldn't be: nothing was done yet. */
+  sessionLost?: boolean;
   tokens: Tokens;
+  /** An estimate, if the vendor gives one. */
+  costUsd?: number;
+  /** How many times the model was called, if the vendor says. */
+  turns?: number;
   /** Tools the agent tried to use and wasn't allowed to. */
   denied: string[];
 }

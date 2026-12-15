@@ -1,5 +1,6 @@
 packages:
   - engine
   - cli
+  - events
 allowBuilds:
   esbuild: true

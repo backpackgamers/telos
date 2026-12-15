@@ -40,7 +40,7 @@ agents:
 # Steps run in order. Each is a loop: the agent works, then the gates judge in
 # order. The first gate that fails sends its findings back for another round.
 steps:
-  - id: build
+  - id: learn
     agent: student
     prompt: Answer the math problem.
     gates:

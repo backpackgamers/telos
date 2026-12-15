@@ -1,11 +1,11 @@
 // Runs a whole goal file with the real Claude Code CLI: text → parseGoal →
 // resolveGoal → runGoal. Part of `pnpm test:real`.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { parseGoal, resolveGoal, runGoal, type GoalEvent, type GoalState } from "../src/index.ts";
+import { parseGoal, resolveGoal, runGoal, summarize, type GoalEvent, type GoalState } from "../src/index.ts";
 
 let root: string;
 const write = (file: string, text: string) => {
@@ -79,10 +79,12 @@ it("asks for what only a person knows, and goes on with the answer", async () =>
 
   // Nobody's there, so it pauses. Then someone resumes it.
   let state: GoalState | undefined;
-  const options = { worktreesDir: path.join(root, "worktrees"), save: (s: GoalState) => void (state = s) };
+  const events: GoalEvent[] = [];
+  const options = { worktreesDir: path.join(root, "worktrees"), save: (s: GoalState) => void (state = s), onEvent: (e: GoalEvent) => void events.push(e) };
   const paused = await runGoal(resolved.goal, options);
   expect(paused, JSON.stringify(paused)).toMatchObject({ status: "needs_input" });
 
+  const asking = state as GoalState | undefined;
   const again = await resolveGoal(parsed.goal, { ...start, ...(state && { resume: state }) });
   if (!again.ok) throw new Error(JSON.stringify(again.errors));
   const asked: string[] = [];
@@ -90,6 +92,15 @@ it("asks for what only a person knows, and goes on with the answer", async () =>
   expect(result.status, JSON.stringify({ result, asked })).toBe("passed");
   expect(asked).toHaveLength(1); // the reviewer saw the answer, so it didn't ask again
   expect(readFileSync(path.join(result.path ?? "", "phone.txt"), "utf8")).toContain("555-0142");
+
+  // In the session it asked in, which is gone afterwards.
+  expect(events.filter((e) => e.type === "agent_resumed"), JSON.stringify(events)).toHaveLength(1);
+  expect(summarize(events), JSON.stringify(events)).toMatchObject({ agentRuns: 2, questions: 1, tokens: { ...result.tokens, complete: true } });
+  expect(events.filter((e) => e.type === "agent_finished" && e.sessionLost)).toEqual([]);
+  const session = asking?.current?.question?.session;
+  const { id } = session?.data as { id: string };
+  const projects = path.join(process.env["CLAUDE_CONFIG_DIR"] ?? path.join(homedir(), ".claude"), "projects");
+  expect(readdirSync(projects).filter((folder) => existsSync(path.join(projects, folder, `${id}.jsonl`)))).toEqual([]);
 });
 
 it("takes a goal from its file to a finished branch", async () => {
@@ -99,7 +110,7 @@ it("takes a goal from its file to a finished branch", async () => {
   if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors));
 
   const events: GoalEvent[] = [];
-  const result = await runGoal(resolved.goal, { worktreesDir: path.join(root, "worktrees"), onEvent: (e) => events.push(e) });
+  const result = await runGoal(resolved.goal, { worktreesDir: path.join(root, "worktrees"), onEvent: (e) => void events.push(e) });
   const log = JSON.stringify({ result, events }, null, 1);
 
   expect(result.status, log).toBe("passed");
@@ -109,5 +120,12 @@ it("takes a goal from its file to a finished branch", async () => {
   expect(readFileSync(path.join(root, "app/add.mjs"), "utf8")).toContain("a - b"); // the repo's folder is untouched
   const commits = execFileSync("git", ["log", "--format=%s", "main..goals/add"], { cwd: path.join(root, "app"), encoding: "utf8" });
   expect(commits.trim().split("\n").at(-1), log).toBe("add: fix, round 1");
+  // What Claude reports for a run, and what it did: if the CLI changes these, stats go missing.
+  const stats = summarize(events);
+  expect(stats, log).toMatchObject({ status: "passed", tokens: { ...result.tokens, complete: true }, costUsd: expect.any(Number), turns: expect.any(Number) });
+  const tools = events.flatMap((e) => (e.type === "agent" && e.event.type === "tool" ? [e.event.id] : []));
+  const results = events.flatMap((e) => (e.type === "agent" && e.event.type === "tool_result" ? [e.event.id] : []));
+  expect(tools.length, log).toBeGreaterThan(0);
+  expect(results.toSorted(), log).toEqual(tools.toSorted());
   console.log(`tokens: ${JSON.stringify(result.tokens)}, minutes: ${result.minutes.toFixed(2)}`);
 });
