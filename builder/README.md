@@ -28,7 +28,9 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **Agents are roles:** a loop says `coder`, and the agents file says who that is. The goal
   gets only the agents its loop uses. One that isn't in the file is left for the engine to
   find, in the repo or a plugin.
-- **Paths** in the project start from the project's folder, and are rewritten to start from
+- **Plugins** can be listed by the project, the agents file or both. The goal gets them all,
+  so a shared agents file can bring the plugins its agents need.
+- **Paths** start from the folder of the file they're in, and are rewritten to start from
   `goalDir`. Absolute ones stay as they are.
 - **The branch** is `goals/<name>`. To use another, change it in the built goal.
 - **Comments** in the shared files aren't copied.

@@ -38,6 +38,7 @@ const project = z.strictObject({
 const agents = z.strictObject({
   apiVersion,
   kind: z.literal("Agents", "must be Agents"),
+  plugins: z.array(text).optional(),
   agents: z.record(vendorName, agent),
 });
 
@@ -54,5 +55,5 @@ export const LOOP = versions(loop);
 
 // As written in the files, which is what goes in the goal.
 export type ProjectFile = z.input<typeof project>;
-export type AgentsFile = { agents: Record<string, unknown> };
+export type AgentsFile = { plugins?: string[]; agents: Record<string, unknown> };
 export type LoopFile = z.input<typeof loop>;

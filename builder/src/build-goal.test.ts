@@ -135,6 +135,23 @@ it("uses other agents and another loop when told to", async () => {
   expect(result).toMatchObject({ ok: true, text: expect.stringMatching(/model: opus[^]*id: other/) });
 });
 
+it("combines the plugins of the project and the agents file", async () => {
+  const plugins = `plugins: [../plugins/backend, ./mine, ${JSON.stringify(at("plugins/far"))}]\n`;
+  write("shared/agents.yaml", AGENTS.replace("agents:\n", `${plugins}agents:\n`));
+  const goalPlugins = async () => {
+    const result = await build();
+    const parsed = result.ok && parseGoal(result.text);
+    return { plugins: parsed && parsed.ok && parsed.goal.plugins, sources: result.ok && result.sources };
+  };
+  // The first is the project's too, from another folder.
+  const all = ["../../plugins/backend", "../../shared/mine", at("plugins/far")];
+  expect((await goalPlugins()).plugins).toEqual(all);
+
+  write("projects/app.yaml", PROJECT.replace("plugins: [../plugins/backend]\n", ""));
+  write("shared/loop.yaml", LOOP.replace("agent: coder", "agent: backend:coder"));
+  expect(await goalPlugins()).toEqual({ plugins: all, sources: expect.arrayContaining([at("shared/agents.yaml")]) });
+});
+
 it("works without agents, worktree or vars", async () => {
   write("projects/app.yaml", PROJECT.replace("  isolation: worktree\n  base: main", "  isolation: none").replace("path: ../app", "path: .").replace("agents: ../shared/agents.yaml\n", "").replace(/vars:[^]*/, ""));
   write("shared/loop.yaml", LOOP.replace(/\$\{test\}.*/, "make"));

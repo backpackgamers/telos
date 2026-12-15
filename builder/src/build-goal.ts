@@ -99,32 +99,37 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const used = new Set(steps.flatMap((s) => [s.agent, ...(s.gates ?? []).flatMap((g) => (g.type === "review" ? [g.agent] : []))]));
   const goalAgents = agents && Object.entries(agents.data.agents).filter(([agent]) => used.has(agent));
 
-  /** The same place, from the goal's folder. */
-  const move = (written: string) => {
+  /** The same place, from the goal's folder. `dir` is where the file that says it is. */
+  const move = (written: string, dir = projectDir) => {
     if (path.isAbsolute(written)) return written;
-    const moved = path.relative(goalDir, path.resolve(projectDir, written)).replaceAll(path.sep, "/");
+    const moved = path.relative(goalDir, path.resolve(dir, written)).replaceAll(path.sep, "/");
     // Still absolute when it's on another drive.
     return moved === "" ? "." : moved.startsWith("../") || moved === ".." || path.isAbsolute(moved) ? moved : `./${moved}`;
   };
 
   const { workspace, runner, instructionFiles, plugins, guardrails } = project.data;
   const { path: workspacePath, isolation, ...rest } = workspace;
+  const allPlugins = [
+    ...(plugins ?? []).map((written) => move(written)),
+    ...(agents?.data.plugins ?? []).map((written) => move(written, path.dirname(agents!.file))),
+    // Both files can list the same one. path.relative knows that Windows ignores case.
+  ].filter((plugin, i, all) => all.findIndex((p) => path.relative(path.resolve(goalDir, p), path.resolve(goalDir, plugin)) === "") === i);
   const goal = {
     apiVersion: "goals/v1alpha1",
     kind: "Goal",
     metadata: { name },
     objective: objective.trim(),
-    ...(instructionFiles?.length && { instructionFiles: instructionFiles.map(move) }),
+    ...(instructionFiles?.length && { instructionFiles: instructionFiles.map((written) => move(written)) }),
     workspace: { path: move(workspacePath), isolation, ...(isolation === "worktree" && { branch: `goals/${name}` }), ...rest },
     runner,
-    ...(plugins?.length && { plugins: plugins.map(move) }),
+    ...(allPlugins.length > 0 && { plugins: allPlugins }),
     ...(agents && goalAgents?.length && { agents: Object.fromEntries(goalAgents.map(([key, agent]) => [key, fill(agents, agent, ["agents", key])])) }),
     steps,
     guardrails,
   };
   if (errors.length > 0) return { ok: false, errors };
 
-  const sources = [project.file, ...(goalAgents?.length && agents ? [agents.file] : []), loop.file, ...(objectiveFile !== undefined ? [objectiveFile] : [])];
+  const sources = [project.file, ...(agents && (goalAgents?.length || agents.data.plugins?.length) ? [agents.file] : []), loop.file, ...(objectiveFile !== undefined ? [objectiveFile] : [])];
   const text = print(goal, sources.map((file) => path.basename(file)));
 
   // What can only be wrong now: the name, the objective, or how the parts fit together.

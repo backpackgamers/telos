@@ -5,6 +5,11 @@
 apiVersion: goals/v1alpha1
 kind: Agents
 
+# Optional: plugins that agents here come from, beside the project's own. Absolute, or
+# relative to this file's folder.
+plugins:
+  - ../plugins/backend
+
 agents:
   coder:
     model: claude-sonnet-5-5
@@ -18,3 +23,9 @@ agents:
     model: claude-opus-5-5
     tools: [read]
     instructions: You review changes for bugs, and point to the lines that cause them.
+
+  # An agent that's defined somewhere else. A loop can also name one directly, as
+  # code-reviewer or backend:security-reviewer. The goal gets only what its loop uses.
+  security:
+    use: backend:security-reviewer # from a plugin; a plain name is from the repo's .claude/agents
+    # tools: [read] # model and tools only if the agent's own file doesn't set them
