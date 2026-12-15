@@ -1,0 +1,18 @@
+{
+  "name": "@goals/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The goals command: runs a goal in the terminal.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run --dir src",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@goals/engine": "workspace:*"
+  }
+}

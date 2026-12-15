@@ -1,0 +1,178 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import type { Runner, RunRequest, RunResult } from "@goals/engine";
+import { goals, type Terminal } from "./cli.ts";
+
+let root: string;
+const at = (file: string) => path.join(root, file);
+const write = (file: string, text: string) => {
+  mkdirSync(path.dirname(at(file)), { recursive: true });
+  writeFileSync(at(file), text);
+};
+
+const GOAL = `apiVersion: goals/v1alpha1
+kind: Goal
+metadata:
+  name: demo
+objective: Make it work.
+workspace:
+  path: ../app
+  isolation: worktree
+  branch: goals/demo
+  base: main
+runner: claude-code
+agents:
+  coder:
+    model: haiku
+    tools: [read, edit]
+    instructions: You code.
+steps:
+  - id: build
+    agent: coder
+    prompt: Build it.
+    gates:
+      - type: approval
+guardrails:
+  maxRounds: 2
+  maxTokens: 1000
+  maxMinutes: 5
+`;
+
+beforeEach(() => {
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "goals-cli-")));
+  write("goals/demo.yaml", GOAL);
+  write("app/a.txt", "a");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: at("app"), stdio: "pipe" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "t");
+  git("config", "user.email", "t@example.com");
+  git("add", ".");
+  git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "first");
+});
+afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+
+/** An agent that writes a file and says something nasty. */
+function coder(request: RunRequest): Partial<RunResult> {
+  writeFileSync(path.join(request.cwd, "made.txt"), request.prompt);
+  request.onEvent?.({ type: "tool", name: "Write", input: { file_path: path.join(request.cwd, "made.txt") } });
+  request.onEvent?.({ type: "tool", name: "Grep", input: { pattern: "x", path: path.dirname(request.cwd) } });
+  return { text: "Built it.\u001b[2J\u0007" };
+}
+
+async function run(args: string[], { answers, act = coder, ...options }: Partial<Terminal> & { answers?: string[]; act?: typeof coder } = {}) {
+  const printed: string[] = [];
+  const runner: Runner = {
+    run: async (request) => ({
+      status: "done",
+      text: "",
+      tokens: { input: 1000 / 10, output: 20, cacheRead: 5000, cacheWrite: 3, complete: true },
+      denied: [],
+      ...act(request),
+    }),
+  };
+  const code = await goals(args, {
+    cwd: root,
+    print: (text) => printed.push(text),
+    color: false,
+    signal: new AbortController().signal,
+    worktreesDir: at("worktrees"),
+    runners: { "claude-code": runner },
+    ...(answers && {
+      ask: async (question) => {
+        const answer = answers.shift();
+        if (answer === undefined) throw new Error(`nobody answers: ${question}`);
+        printed.push(question + answer);
+        return answer;
+      },
+    }),
+    ...options,
+  });
+  return { code, output: printed.join("\n") };
+}
+
+it("runs a goal, with a person sending it back once", async () => {
+  const { code, output } = await run(["run", "goals/demo.yaml"], { answers: ["what?", "n", "", "Shorter.", "y"] });
+  expect(code, output).toBe(0);
+  expect(output).toContain("demo: Make it work.");
+  expect(output).toContain("build · round 2 of 2");
+  expect(output).toContain(`  coder: Write made.txt\n  coder: Grep x in ${at("worktrees")}\n  coder finished (123 tokens)`);
+  expect(output).toContain("The agent says:\n\n  Built it.\n");
+  expect(output).toContain("  A\tmade.txt");
+  expect(output).toContain("✗ approval sent it back\n    Shorter.");
+  expect(output).toContain("✓ The goal passed\n246 tokens");
+  expect(output).toContain("merge goals/demo");
+  expect(output).not.toMatch(/[\u001b\u0007]/);
+});
+
+it("checks a goal without running it", async () => {
+  const { code, output } = await run(["check", "goals/demo.yaml"]);
+  expect(code, output).toBe(0);
+  expect(output).toContain("build: coder (haiku) → approval, up to 2 rounds");
+  expect(output).toContain("ready to run");
+  expect(existsSync(at("worktrees"))).toBe(false);
+});
+
+it("says where the mistakes in a goal are", async () => {
+  write("goals/demo.yaml", GOAL.replace("type: approval", "type: aproval").replace("maxRounds: 2", "maxRounds: 0"));
+  expect(await run(["run", "goals/demo.yaml"])).toEqual({
+    code: 2,
+    output: "goals/demo.yaml:22  steps[0].gates[0].type: must be check, review or approval\ngoals/demo.yaml:24  guardrails.maxRounds: must be at least 1",
+  });
+  write("goals/demo.yaml", GOAL.replace("../app", "../nope"));
+  expect(await run(["check", "goals/demo.yaml"])).toEqual({ code: 2, output: `goals/demo.yaml  workspace.path: ${at("nope")} isn't a folder` });
+});
+
+it("takes another workspace and worktrees folder, from where it's run", async () => {
+  write("goals/demo.yaml", GOAL.replace("../app", "../nope"));
+  const { code, output } = await run(["run", "demo.yaml", "--workspace", "../app", "--worktrees", "../trees"], { cwd: at("goals"), answers: ["y"] });
+  expect(code, output).toBe(0);
+  expect(existsSync(at("trees/app-goals-demo/made.txt"))).toBe(true);
+});
+
+it("doesn't start a goal that needs approval when nobody can answer", async () => {
+  const { code, output } = await run(["run", "goals/demo.yaml"]);
+  expect(code).toBe(2);
+  expect(output).toContain("run it in a terminal");
+  expect(existsSync(at("worktrees"))).toBe(false);
+});
+
+it("says why a goal didn't pass", async () => {
+  const { code, output } = await run(["run", "goals/demo.yaml"], { answers: [], act: () => ({ status: "failed", text: "The task and the check disagree.", error: "overloaded" }) });
+  expect(code).toBe(1);
+  expect(output).toContain('✗ Failed in step "build"\n  the agent "coder" failed: overloaded');
+  expect(output).toContain("The agent's last words:\n\n  The task and the check disagree.");
+  expect(output).not.toContain("Merge it");
+});
+
+it("stops on Ctrl+C while asking", async () => {
+  const stop = new AbortController();
+  const { code, output } = await run(["run", "goals/demo.yaml"], {
+    signal: stop.signal,
+    // Like readline: it rejects with its own error.
+    ask: (_, signal) =>
+      new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("The operation was aborted")));
+        stop.abort();
+      }),
+  });
+  expect(code, output).toBe(130);
+  expect(output).toContain('✗ Stopped in step "build"');
+});
+
+it("explains itself, and mistakes in the command", async () => {
+  expect(await run(["--help"])).toMatchObject({ code: 0, output: expect.stringContaining("goals run <file>") });
+  expect((await run([])).code).toBe(2);
+  expect(await run(["fly"])).toMatchObject({ code: 2, output: expect.stringContaining('unknown command "fly"') });
+  expect(await run(["run"])).toMatchObject({ code: 2, output: expect.stringContaining("give one goal file") });
+  expect(await run(["run", "x.yaml", "--fast"])).toMatchObject({ code: 2, output: expect.stringContaining("--fast") });
+  expect(await run(["run", "x.yaml"])).toMatchObject({ code: 2, output: expect.stringContaining("couldn't read") });
+});
+
+it("starts from another folder, through its command file", () => {
+  const command = path.join(import.meta.dirname, "../bin", process.platform === "win32" ? "goals.cmd" : "goals");
+  const result = spawnSync(`"${command}" check goals/demo.yaml`, { cwd: root, encoding: "utf8", shell: true });
+  expect(result, result.stderr).toMatchObject({ status: 0, stderr: "", stdout: expect.stringContaining("ready to run") });
+});

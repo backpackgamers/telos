@@ -65,6 +65,11 @@ describe("claudeRunner", () => {
     });
   });
 
+  it("says which tools the agent tried without having them", async () => {
+    const none: ResolvedAgent = { ...agent, tools: { terms: "vendor", allow: [] } };
+    expect((await run("work", { agent: none })).denied).toEqual(["Write", "Read"]);
+  });
+
   it("needs an answer when one was asked for", async () => {
     expect(await run("answer", { answerSchema: {} })).toMatchObject({ status: "done", answer: { passed: false } });
     expect(await run("work", { answerSchema: {} })).toMatchObject({ status: "failed", error: expect.stringContaining("gave no answer") });

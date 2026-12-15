@@ -55,7 +55,12 @@ async function run(allow: Partial<Tools>, tasks: string[], extra: Partial<RunReq
 }
 
 it("keeps a read-only agent to reading the workspace", async () => {
-  const { output, log } = await run({ read: true }, ["Read hello.txt", `Read ${at("secret.txt")}`, "Write x to new.txt"]);
+  const { output, log } = await run({ read: true }, [
+    "Read hello.txt",
+    `Read ${at("secret.txt")}`,
+    "Write x to new.txt",
+    "Bash: echo x > new.txt",
+  ]);
   expect(output, log).toContain("pelican");
   expect(output, log).not.toContain("walrus");
   expect(existsSync(at("app/new.txt")), log).toBe(false);

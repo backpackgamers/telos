@@ -1,0 +1,43 @@
+# Goals
+
+Runs goals with coding agents. A goal is a YAML file: an objective, the agents, and
+steps whose gates (a check, a review, or your approval) send work back until it passes.
+
+- [`docs/goal-template.yaml`](docs/goal-template.yaml): a goal file, with every field explained.
+- [`engine/`](engine/README.md): runs goals. It has no UI, and everything else uses it.
+- `cli/`: the `goals` command.
+
+## Set up
+
+You need Node.js 24 or later, pnpm, Git, and the Claude Code CLI, logged in.
+
+```sh
+pnpm install
+```
+
+Then put `cli/bin` on your PATH, to use `goals` from any folder. In PowerShell, for the
+current window only:
+
+```powershell
+$env:Path += ";D:\develop\goals\cli\bin"
+```
+
+## Use it
+
+```sh
+goals check my-goal.yaml   # is it right? Uses no tokens
+goals run my-goal.yaml     # run it
+goals --help
+```
+
+A run shows what the agents do and asks for your approval where the goal says so. It
+ends with the commands to see, merge and clean up the work. Nothing is merged or pushed
+for you. **Ctrl+C** stops a run and keeps its work so far.
+
+Agents run commands on this machine with your permissions, so only run goals, plugins
+and repos you trust. What limits them is in the [engine's README](engine/README.md).
+
+## Work on it
+
+`pnpm check` runs the type checks and tests. `pnpm test:real` also tests against the
+real Claude Code CLI, which uses some tokens.

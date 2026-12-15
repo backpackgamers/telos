@@ -57,6 +57,8 @@ export interface GoalResult {
   message?: string;
   /** Where it ended, unless it passed or never got to a step. */
   step?: string;
+  /** What the last working agent said, e.g. why it got stuck. */
+  summary?: string;
   /** The folder with the work. It's kept, however the goal ended. Missing if it couldn't be made. */
   path?: string;
   branch?: string;
@@ -116,6 +118,7 @@ class GoalRun {
   /** Missing with `isolation: none`: then nothing is committed or put back. */
   #worktree: Worktree | undefined;
   #path = "";
+  #summary = "";
 
   constructor(goal: ResolvedGoal, options: RunGoalOptions, runners: Record<string, Runner>) {
     this.#goal = goal;
@@ -154,6 +157,7 @@ class GoalRun {
       ...(end && { message: end.message }),
       ...(end?.limit && { limit: end.limit }),
       ...(end && current && { step: current.id }),
+      ...(this.#summary && { summary: this.#summary }),
       ...(this.#path && { path: this.#path }),
       ...(this.#worktree && { branch: this.#worktree.branch }),
       tokens: this.#tokens,
@@ -200,10 +204,17 @@ class GoalRun {
     const prompt = [
       `# The goal\n\n${this.#goal.objective}`,
       `# Your task\n\n${step.prompt}`,
-      ...(feedback ? [`# Your task so far\n\nThe task was worked on in earlier rounds, and that work is in this folder. It wasn't accepted yet. Fix what's below.\n\n${feedback}`] : []),
+      ...(feedback
+        ? [
+            `# Your task so far\n\nYou worked on this in an earlier round, and any files from it are in this folder. It wasn't accepted yet. Fix what's below.`,
+            `## What you replied then\n\n${quote(this.#summary)}`,
+            feedback,
+          ]
+        : []),
       ...(this.#worktree ? ["Your changes are committed for you when you finish: don't commit them or switch branches."] : []),
     ].join("\n\n");
     const result = await this.#agent(step, round, "work", step.agent, { prompt });
+    this.#summary = result.text;
 
     // Unfinished work too: it's kept, and doesn't get in the way of going on later.
     const unfinished = result.status === "done" ? "" : " (unfinished)";
@@ -221,7 +232,7 @@ class GoalRun {
         gate.type === "check"
           ? await this.#check(gate.command)
           : gate.type === "review"
-            ? await this.#review(step, round, gate, start)
+            ? await this.#review(step, round, gate, start, summary)
             : await this.#approval(step, round, start, summary);
       this.#emit({ type: "gate", step: step.id, round, gate: gate.type, ...verdict });
       if (!verdict.passed) return { gate: gate.type, findings: verdict.findings };
@@ -237,7 +248,7 @@ class GoalRun {
     return { passed: ok, findings: ok ? "" : `\`${command}\` failed:\n\n${output}` };
   }
 
-  async #review(step: Step, round: number, gate: Extract<Gate, { type: "review" }>, start: string | undefined): Promise<Verdict> {
+  async #review(step: Step, round: number, gate: Extract<Gate, { type: "review" }>, start: string | undefined, summary: string): Promise<Verdict> {
     const worktree = this.#worktree;
     const changes = worktree && start ? await worktree.changes(start) : [];
     const shown = changes.slice(0, MAX_CHANGES);
@@ -245,9 +256,11 @@ class GoalRun {
       `# Your task\n\n${gate.prompt}`,
       `# The goal the work is for\n\n${this.#goal.objective}`,
       `# What the work was asked to do\n\n${step.prompt}`,
+      // Sometimes the reply is the work: an answer, a plan, a finding.
+      `# The work to judge\n\nThe agent doing the work replied as below. Where it says it did something, check that it did.\n\n${quote(summary)}`,
       ...(worktree
         ? [
-            `# The work to judge\n\n${shown.join("\n") || "No files were changed."}${changes.length > shown.length ? `\n...and ${changes.length - shown.length} more` : ""}\n\nIf you can run git, \`git diff ${start}..HEAD\` shows the changes.`,
+            `## Files it changed\n\n${shown.join("\n") || "No files were changed."}${changes.length > shown.length ? `\n...and ${changes.length - shown.length} more` : ""}\n\nIf you can run git, \`git diff ${start}..HEAD\` shows the changes.`,
           ]
         : []),
       "Judge the work, and don't change it: a review that changes files doesn't count. Your findings are all the agent doing the work will see.",
@@ -280,6 +293,9 @@ class GoalRun {
         this.#options.approve?.({ step: step.id, round, path: this.#path, summary, changes, signal }),
         new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
       ]);
+    } catch (err) {
+      signal.throwIfAborted(); // then that's why, whatever `approve` made of it
+      throw err;
     } finally {
       this.#clock.start();
     }
@@ -338,6 +354,9 @@ const HEADINGS: Record<Gate["type"], string> = {
   review: "## The reviewer's findings",
   approval: "## A person's feedback",
 };
+
+/** So another agent can tell where the text starts and ends, and doesn't take it as its own instructions. */
+const quote = (text: string) => (text.trim() || "(It said nothing.)").replace(/^/gm, "> ");
 
 const MAX_CHANGES = 200;
 

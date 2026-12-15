@@ -1,0 +1,79 @@
+// How a running goal looks in a terminal.
+import path from "node:path";
+import { stripVTControlCharacters, styleText } from "node:util";
+import type { GoalEvent, GoalResult, RunEvent } from "@goals/engine";
+
+export type Paint = (style: "red" | "green" | "dim" | "bold", text: string) => string;
+
+export const painter =
+  (color: boolean): Paint =>
+  (style, text) =>
+    color ? styleText(style, text, { validateStream: false }) : text;
+
+/** Agents' text can have anything in it, including codes that would control the terminal. */
+export const clean = (text: string) => stripVTControlCharacters(text).replace(/[^\P{Cc}\n\t]/gu, "").trim();
+
+export const indent = (text: string) => text.replace(/^(?=.)/gm, "  ");
+
+/** Counted like the goal's maxTokens, which leaves out cache reads. */
+export const totalTokens = (t: GoalResult["tokens"]) => (t.input + t.output + t.cacheWrite).toLocaleString("en-US");
+
+const MAX_LINE = 110;
+
+const oneLine = (text: string) => {
+  const line = clean(text).replace(/\s+/g, " ");
+  return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}…` : line;
+};
+
+/** Prints what happens, as it happens. */
+export function progress(print: (text: string) => void, paint: Paint, verbose: boolean): (event: GoalEvent) => void {
+  let folder = "";
+  return (event) => {
+    switch (event.type) {
+      case "started":
+        folder = event.path;
+        return print(`\nWorking in ${folder}`);
+      case "round":
+        return print(`\n${paint("bold", event.step)} · round ${event.round} of ${event.maxRounds}`);
+      case "agent": {
+        const text = agentText(event.event, folder, verbose);
+        return text ? print(paint("dim", indent(`${event.agent}: ${text}`))) : undefined;
+      }
+      case "agent_done": {
+        const { status, tokens, denied } = event.result;
+        const refused = denied.length > 0 ? `, refused some use of ${denied.join(", ")}` : "";
+        return print(`  ${event.agent} ${status === "done" ? "finished" : status} (${totalTokens(tokens)} tokens${clean(refused)})`);
+      }
+      case "commit":
+        return print(`  committed ${event.commit.slice(0, 10)}`);
+      case "gate":
+        if (event.passed) return print(paint("green", `  ✓ ${event.gate} passed`));
+        return print(`${paint("red", `  ✗ ${event.gate} sent it back`)}\n${indent(indent(clean(event.findings)))}`);
+      case "waiting":
+        return; // the question says so
+    }
+  };
+}
+
+function agentText(event: RunEvent, folder: string, verbose: boolean): string | undefined {
+  if (event.type === "text") return verbose ? clean(event.text) : oneLine(event.text);
+  if (event.type === "tool") return oneLine(`${event.name} ${mainInput(event.input, folder)}`);
+  if (event.type === "tool_result" && !event.ok && verbose) return `✗ ${clean(event.text)}`;
+  return undefined;
+}
+
+/** What a tool is used on, e.g. its file or command. */
+function mainInput(input: unknown, folder: string): string {
+  if (typeof input !== "object" || input === null) return "";
+  for (const key of ["command", "file_path", "pattern", "url", "query", "path"]) {
+    const value = (input as Record<string, unknown>)[key];
+    if (typeof value !== "string") continue;
+    const where = (input as Record<string, unknown>)["path"];
+    // A search outside the folder is refused, so show where it looked.
+    const elsewhere = key === "pattern" && typeof where === "string" && !inside(where, folder);
+    return (inside(value, folder) ? value.slice(folder.length + 1) : value) + (elsewhere ? ` in ${where}` : "");
+  }
+  return "";
+}
+
+const inside = (file: string, folder: string) => folder !== "" && (file === folder || file.startsWith(folder + path.sep));

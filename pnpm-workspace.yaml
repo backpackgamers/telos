@@ -1,2 +1,5 @@
+packages:
+  - engine
+  - cli
 allowBuilds:
   esbuild: true

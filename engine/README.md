@@ -103,8 +103,10 @@ written. `resolveGoal` refuses any the runner couldn't enforce, such as MCP tool
 
 Each step is a loop: its agent works, then the gates judge in order. The first that
 fails ends the round, and its findings go to the next round's work. When all pass, the
-next step starts. Each run is a new session: it gets the objective, its prompt and the
-last findings, and finds earlier work in the files.
+next step starts. Each run is a new session: it gets the objective, its prompt and, in
+a later round, its last reply and the findings. Reviewers get the agent's reply too, so
+work can be just an answer. **A later step gets only the files**, not earlier steps'
+replies: have an agent write down what the next step needs.
 
 ### One worktree
 

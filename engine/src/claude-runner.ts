@@ -42,7 +42,7 @@ export function claudeRunner({ command = ["claude"] }: ClaudeOptions = {}): Runn
           // Takes every argument after it, so it goes last.
           ...(tools.allowed.length > 0 ? ["--allowedTools", ...tools.allowed] : []),
         ];
-        return await runCli([...command, ...args], request);
+        return await runCli([...command, ...args], request, tools.available);
       } finally {
         await rm(folder, { recursive: true, force: true });
       }
@@ -63,10 +63,12 @@ function instructionsFor({ agent, instructions }: RunRequest): string {
   return [agent.instructions, ...instructions, ...skills].join("\n\n");
 }
 
-async function runCli([program = "", ...args]: string[], request: RunRequest): Promise<RunResult> {
+async function runCli([program = "", ...args]: string[], request: RunRequest, available: string[]): Promise<RunResult> {
   const { signal, cwd, prompt, onEvent } = request;
   const reader = new OutputReader();
-  const stopped = (): RunResult => ({ status: "stopped", text: "", tokens: reader.tokens(), denied: [] });
+  // The CLI reports only tools it has: trying one that's off is an unknown tool to it.
+  const missing = () => [...reader.tried].filter((name) => !available.includes(name) && name !== ANSWER_TOOL);
+  const stopped = (): RunResult => ({ status: "stopped", text: "", tokens: reader.tokens(), denied: missing() });
   if (signal?.aborted) return stopped();
 
   const child = spawn(program, args, { ...OWN_GROUP, cwd, stdio: "pipe" });
@@ -87,17 +89,20 @@ async function runCli([program = "", ...args]: string[], request: RunRequest): P
     });
 
     const ending = await exited;
-    if (reader.result) return finish(reader.result, reader.tokens(), request);
-    return signal?.aborted ? stopped() : { status: "failed", text: "", error: ending, tokens: reader.tokens(), denied: [] };
+    if (reader.result) return finish(reader.result, reader.tokens(), request, missing());
+    return signal?.aborted ? stopped() : { status: "failed", text: "", error: ending, tokens: reader.tokens(), denied: missing() };
   } finally {
     signal?.removeEventListener("abort", onAbort);
   }
 }
 
-function finish(result: any, tokens: Tokens, request: RunRequest): RunResult {
+/** What the CLI gives the agent to answer in `answerSchema`. */
+const ANSWER_TOOL = "StructuredOutput";
+
+function finish(result: any, tokens: Tokens, request: RunRequest, missing: string[]): RunResult {
   const text = typeof result.result === "string" ? result.result : "";
   const denials: any[] = Array.isArray(result.permission_denials) ? result.permission_denials : [];
-  const denied = [...new Set(denials.map((d) => String(d.tool_name)))];
+  const denied = [...new Set([...denials.map((d) => String(d.tool_name)), ...missing])];
   if (result.subtype !== "success" || result.is_error) {
     const errors = Array.isArray(result.errors) ? result.errors.join("; ") : "";
     return { status: "failed", text, error: errors || text || String(result.subtype), tokens, denied };
@@ -112,6 +117,8 @@ function finish(result: any, tokens: Tokens, request: RunRequest): RunResult {
 class OutputReader {
   /** The last message, once it's there. */
   result: any;
+  /** The tools the agent called, whether or not it could. */
+  readonly tried = new Set<string>();
   /** Each message's usage by its id: a message can come in several lines. */
   #usage = new Map<string, any>();
 
@@ -127,6 +134,7 @@ class OutputReader {
     if (message.message?.usage) this.#usage.set(message.message.id, message.message.usage);
 
     const content: any[] = Array.isArray(message.message?.content) ? message.message.content : [];
+    for (const block of content) if (block.type === "tool_use") this.tried.add(block.name);
     const events = content.flatMap((block): RunEvent[] => {
       if (block.type === "text" && message.type === "assistant") return [{ type: "text", text: block.text }];
       if (block.type === "tool_use") return [{ type: "tool", name: block.name, input: block.input }];

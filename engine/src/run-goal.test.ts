@@ -171,6 +171,17 @@ describe("gates", () => {
     expect(prompts[4]).not.toContain("1.txt\n"); // an earlier step's
   });
 
+  it("give a reviewer the agent's reply, and the agent its own in the next round", async () => {
+    const g = goal([{ gates: [review] }], { workspace: { path: app(), isolation: "none" } });
+    const { result, requests } = await run(g, {
+      coder: (_, n) => ({ text: n === 1 ? "8 x 9 = 71\n\nDone." : "8 x 9 = 72" }),
+      reviewer: (r) => (r.prompt.includes("> 8 x 9 = 72") ? pass : fail("Count again.")),
+    });
+    expect(result.status).toBe("passed");
+    expect(requests[1]?.request.prompt).toContain("> 8 x 9 = 71\n> \n> Done.");
+    expect(requests[2]?.request.prompt).toMatch(/What you replied then\n\n> 8 x 9 = 71[^]*Count again\./);
+  });
+
   it("don't count a review that changed the work, and undo it", async () => {
     const { result } = await run(goal([{ gates: [review] }]), {
       reviewer: (r) => {
@@ -216,7 +227,7 @@ describe("gates", () => {
 describe("ending early", () => {
   it("after the last round, with the last findings", async () => {
     const { result, requests } = await run(goal([{ gates: [review], maxRounds: 2 }, {}]), { reviewer: () => fail("Still wrong.") });
-    expect(result).toMatchObject({ status: "limit", limit: "rounds", step: "s1", message: expect.stringContaining("Still wrong.") });
+    expect(result).toMatchObject({ status: "limit", limit: "rounds", step: "s1", summary: "coder 2", message: expect.stringContaining("Still wrong.") });
     expect(requests).toHaveLength(4);
   });
 

@@ -1,0 +1,56 @@
+# Goal template. Copy it, then delete the parts you don't need.
+# DRAFT: goals/v1alpha1 may still change.
+# How the engine finds workspaces, agents, skills and plugins: engine/README.md
+
+apiVersion: goals/v1alpha1
+kind: Goal
+metadata:
+  name: math-test
+
+# What you want. Every agent run gets this.
+objective: |
+  Calculate the answer: 8 x 9.
+
+# Where the work happens. The whole goal shares one worktree, and each working run
+# is committed to the branch.
+workspace:
+  path: .
+  isolation: none # worktree: a separate checkout | none: the repo folder as it is
+
+# The vendor to use, unless an agent says otherwise. It also decides where repo
+# agents and skills are found. Only claude-code works for now.
+runner: claude-code
+
+# Optional: agents written for this goal only. One that already exists in the repo
+# (.claude/agents) or a plugin needs no entry here: steps just name it.
+agents:
+  student:
+    model: claude-sonnet-5-5 # must be a model the runner has
+    tools:
+      - read
+    # All this agent may use. Neutral names; each runner translates them, and
+    # refuses to start if it can't enforce them.
+    instructions: You are a math student.
+  teacher:
+    model: claude-opus-5-5
+    tools:
+          - read
+    instructions: You are the teacher.
+
+# Steps run in order. Each is a loop: the agent works, then the gates judge in
+# order. The first gate that fails sends its findings back for another round.
+steps:
+  - id: build
+    agent: student
+    prompt: Answer the math problem.
+    maxRounds: 5 # overrides guardrails.maxRounds
+    gates:
+      - type: review # another agent gives a pass or fail; no verdict is never a pass
+        agent: teacher # not defined above, so it comes from .claude/agents
+        prompt: Grade the student's answer
+
+# When a limit is reached, the engine stops and reports which one.
+guardrails:
+  maxRounds: 1 # per step
+  maxTokens: 250000 # whole goal; cache reads don't count
+  maxMinutes: 5 # whole goal; waiting for an approval doesn't count
