@@ -1,0 +1,317 @@
+// Goal → ResolvedGoal: finds the workspace, instruction files, plugins, agents
+// and skills a goal names. Only reads; runGoal makes the branch and worktree.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { commitFiles, folderFiles, git, isFolder, type Files } from "./files.ts";
+import type { FileAgent, Goal, Guardrails, Step, Tools } from "./goal.ts";
+import { loadPlugin, type Plugin } from "./plugin.ts";
+import { FRONTMATTER, VENDORS, type AgentFile, type Vendor } from "./vendors.ts";
+
+export interface ResolveOptions {
+  /** The folder the goal file is in: relative paths start here. Absolute. */
+  goalDir?: string;
+  /** Used instead of the goal's workspace.path. Absolute. */
+  workspacePath?: string;
+}
+
+/** Everything a run needs, with nothing left to look up. */
+export interface ResolvedGoal {
+  name: string;
+  objective: string;
+  /** The instruction files' text, in the goal's order. */
+  instructions: string[];
+  workspace: ResolvedWorkspace;
+  agents: Record<string, ResolvedAgent>;
+  steps: Step[];
+  guardrails: Guardrails;
+}
+
+/** `path` is absolute. */
+export type ResolvedWorkspace = { path: string; setup?: string } & (
+  | { isolation: "none" }
+  /** `startCommit` is where the work starts; `create` says whether the branch is new. */
+  | { isolation: "worktree"; branch: string; create: boolean; startCommit: string }
+);
+
+export interface ResolvedAgent {
+  runner: string;
+  model: string;
+  instructions: string;
+  /** From the goal, in neutral names; or from an agent file, in its vendor's. */
+  tools: { terms: "neutral"; allow: Tools } | { terms: "vendor"; allow: string[] };
+  skills: ResolvedSkill[];
+}
+
+/** Its text goes in the agent's instructions, rather than the CLI loading it: a skill can have hooks and permissions of its own. */
+export interface ResolvedSkill {
+  /** Its name in the repo, or `<plugin>:<name>`. */
+  name: string;
+  instructions: string;
+  /** Where its other files are, from the workspace's root. Missing if it has none. */
+  dir?: string;
+}
+
+export interface ResolveError {
+  /** Where in the goal, e.g. `steps[1].gates[0].agent`. */
+  path: string;
+  message: string;
+}
+
+export type ResolveResult = { ok: true; goal: ResolvedGoal } | { ok: false; errors: ResolveError[] };
+
+type Fail = (at: string, message: string) => undefined;
+type Locate = (at: string, written: string) => string | undefined;
+
+export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Promise<ResolveResult> {
+  for (const key of ["goalDir", "workspacePath"] as const) {
+    const value = options[key];
+    // A relative one would depend on where the program was started.
+    if (value !== undefined && !path.isAbsolute(value)) throw new Error(`${key} must be an absolute path: ${value}`);
+  }
+
+  const errors: ResolveError[] = [];
+  const fail: Fail = (at, message) => void errors.push({ path: at, message });
+
+  /** The absolute path, or undefined (reported). */
+  const locate: Locate = (at, written) => {
+    if (path.isAbsolute(written)) return path.normalize(written);
+    if (options.goalDir) return path.resolve(options.goalDir, written);
+    return fail(at, `"${written}" is relative to the goal file's folder, and this goal didn't come from a file`);
+  };
+
+  const instructions: string[] = [];
+  for (const [i, written] of goal.instructionFiles.entries()) {
+    const at = `instructionFiles[${i}]`;
+    const file = locate(at, written);
+    if (!file) continue;
+    try {
+      const text = (await readFile(file, "utf8")).trim();
+      if (text) instructions.push(text);
+      else fail(at, `${file} is empty`);
+    } catch (err) {
+      fail(at, `couldn't read ${file}: ${messageOf(err)}`);
+    }
+  }
+
+  const plugins = new Map<string, Plugin>();
+  for (const [i, written] of goal.plugins.entries()) {
+    const at = `plugins[${i}]`;
+    const dir = locate(at, written);
+    if (!dir) continue;
+    if (!(await isFolder(dir))) {
+      fail(at, `${dir} isn't a folder`);
+      continue;
+    }
+    try {
+      const plugin = await loadPlugin(dir);
+      if (plugins.has(plugin.name)) fail(at, `another plugin is also named "${plugin.name}"`);
+      else plugins.set(plugin.name, plugin);
+    } catch (err) {
+      fail(at, `${dir} ${messageOf(err)}`);
+    }
+  }
+  const pluginFailed = errors.some((e) => e.path.startsWith("plugins["));
+
+  const found = await resolveWorkspace(goal, options, locate, fail);
+
+  /**
+   * Where a name is looked up: a plugin's files or the repo's. Undefined if
+   * that place itself has a problem, which is reported once.
+   */
+  const placeOf = (at: string, name: string, vendor: Vendor): Place | undefined => {
+    const colon = name.indexOf(":");
+    if (colon === -1) {
+      if (!found) return undefined;
+      const { files, uncommitted } = found;
+      return { files, uncommitted, agentsDir: vendor.agentsDir, skillsDir: vendor.skillsDir, prefix: "", rest: name };
+    }
+    const plugin = plugins.get(name.slice(0, colon));
+    if (!plugin) return pluginFailed ? undefined : fail(at, `no plugin is named "${name.slice(0, colon)}"`);
+    return { files: plugin.files, agentsDir: "agents", skillsDir: "skills", prefix: `${plugin.name}:`, rest: name.slice(colon + 1) };
+  };
+
+  const readSkill = async (at: string, name: string, vendor: Vendor): Promise<ResolvedSkill | undefined> => {
+    const place = placeOf(at, name, vendor);
+    if (!place) return undefined;
+    const dir = `${place.skillsDir}/${place.rest}`;
+    const file = `${dir}/SKILL.md`;
+    if (place.rest.includes(":") || !(await place.files.exists(file))) {
+      const uncommitted = await place.uncommitted?.exists(file);
+      return fail(at, `skill "${name}" isn't in ${place.prefix ? "the plugin" : "the repo"} (${file})${uncommitted ? UNCOMMITTED : ""}`);
+    }
+    const content = await place.files.read(file);
+    const text = (FRONTMATTER.exec(content)?.[2] ?? content).trim();
+    if (!text) return fail(at, `skill "${name}" is empty (${file})`);
+    if ((await place.files.list(dir)).length === 1) return { name, instructions: text };
+    // Agents can only read the workspace, and a plugin is outside it.
+    if (place.prefix) return fail(at, `skill "${name}" has files besides SKILL.md, which isn't supported in a plugin yet`);
+    return { name, instructions: text, dir };
+  };
+
+  const readAgent = async (at: string, agent: FileAgent, vendor: Vendor): Promise<ResolvedAgent | undefined> => {
+    const place = placeOf(at, agent.use, vendor);
+    if (!place) return undefined;
+    const [match, second] = await findAgents(place.files, place, vendor);
+    if (!match) {
+      const uncommitted = place.uncommitted && (await findAgents(place.uncommitted, place, vendor)).length > 0;
+      return fail(at, `agent "${agent.use}" isn't in ${place.prefix ? "the plugin's" : "the repo's"} ${place.agentsDir}${uncommitted ? UNCOMMITTED : ""}`);
+    }
+    if (second) return fail(at, `agent "${agent.use}" is in both ${match.file} and ${second.file}`);
+    if ("error" in match) return fail(at, `${match.file} ${match.error}`);
+
+    const { definition, file } = match;
+    const before = errors.length;
+    for (const key of ["model", "tools"] as const) {
+      if (agent[key] && definition[key]) fail(`${at}.${key}`, `${file} already sets ${key}; remove one of them`);
+      if (!agent[key] && !definition[key]) fail(at, `${file} doesn't set ${key}; set it there, or next to "use: ${agent.use}" in the goal's agents`);
+    }
+
+    const skills: ResolvedSkill[] = [];
+    for (const name of definition.skills) {
+      // A plugin's agent can name its own plugin's skills without the prefix.
+      const own = place.prefix !== "" && SKILL_NAME.test(place.prefix + name) && (await place.files.exists(`${place.skillsDir}/${name}/SKILL.md`));
+      const skill = own ? place.prefix + name : name;
+      if (!SKILL_NAME.test(skill)) fail(at, `${file} lists the skill "${name}", which isn't a valid name`);
+      const read = SKILL_NAME.test(skill) && (await readSkill(at, skill, vendor));
+      if (read) skills.push(read);
+    }
+
+    const model = agent.model ?? definition.model;
+    const tools: ResolvedAgent["tools"] | undefined = agent.tools
+      ? { terms: "neutral", allow: agent.tools }
+      : definition.tools && { terms: "vendor", allow: definition.tools };
+    if (errors.length > before || !model || !tools) return undefined;
+    return { runner: agent.runner, model, instructions: definition.instructions, tools, skills };
+  };
+
+  const agents: Record<string, ResolvedAgent> = {};
+  for (const [name, agent] of Object.entries(goal.agents)) {
+    // One that only a step names has no entry in the file: point at the step.
+    const implied = agent.source === "file" && agent.use === name && !agent.model && !agent.tools;
+    const at = implied ? firstUse(goal.steps, name) : `agents.${name}`;
+    const vendor = VENDORS.get(agent.runner);
+    if (!vendor) {
+      fail(at, `runner "${agent.runner}" isn't supported yet; use ${[...VENDORS.keys()].join(", ")}`);
+    } else if (agent.source === "goal") {
+      const skills: ResolvedSkill[] = [];
+      for (const [i, name] of agent.skills.entries()) {
+        const skill = await readSkill(`${at}.skills[${i}]`, name, vendor);
+        if (skill) skills.push(skill);
+      }
+      const { runner, model, instructions, tools } = agent;
+      agents[name] = { runner, model, instructions, tools: { terms: "neutral", allow: tools }, skills };
+    } else {
+      const resolved = await readAgent(at, agent, vendor);
+      if (resolved) agents[name] = resolved;
+    }
+    const tools = agents[name]?.tools;
+    if (!vendor || !tools) continue;
+    try {
+      vendor.checkTools(tools);
+    } catch (err) {
+      fail(at, messageOf(err));
+    }
+  }
+
+  if (errors.length > 0 || !found) return { ok: false, errors };
+  return {
+    ok: true,
+    goal: {
+      name: goal.name,
+      objective: goal.objective,
+      instructions,
+      workspace: found.workspace,
+      agents,
+      steps: goal.steps,
+      guardrails: goal.guardrails,
+    },
+  };
+}
+
+const UNCOMMITTED = "; it's in the folder, but not in the commit the work starts from";
+const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*(:[A-Za-z0-9][A-Za-z0-9_-]*)?$/;
+
+interface Place {
+  files: Files;
+  /** The repo's folder, when `files` is a commit: to say why something isn't found. */
+  uncommitted?: Files;
+  agentsDir: string;
+  skillsDir: string;
+  /** `<plugin>:`, or empty for the repo. */
+  prefix: string;
+  /** The name without the prefix. */
+  rest: string;
+}
+
+type Match = { file: string } & ({ definition: AgentFile } | { error: string });
+
+/** The agent files for `place.rest`. One that can't be read goes by its file name. */
+async function findAgents(files: Files, place: Place, vendor: Vendor): Promise<Match[]> {
+  const matches: Match[] = [];
+  for (const relative of await files.list(place.agentsDir)) {
+    if (!relative.endsWith(vendor.agentExtension)) continue;
+    const file = `${place.agentsDir}/${relative}`;
+    const folders = relative.split("/");
+    let name = (folders.pop() ?? "").slice(0, -vendor.agentExtension.length);
+    let match: Match;
+    try {
+      const definition = vendor.parseAgent(await files.read(file));
+      name = definition.name ?? name;
+      match = { file, definition };
+    } catch (err) {
+      match = { file, error: messageOf(err) };
+    }
+    // In a plugin, Claude Code makes a subfolder part of the name.
+    if ((place.prefix ? [...folders, name].join(":") : name) === place.rest) matches.push(match);
+  }
+  return matches;
+}
+
+async function resolveWorkspace(
+  { workspace }: Goal,
+  options: ResolveOptions,
+  locate: Locate,
+  fail: Fail,
+): Promise<{ workspace: ResolvedWorkspace; files: Files; uncommitted?: Files } | undefined> {
+  const at = "workspace.path";
+  const written = options.workspacePath ?? workspace.path;
+  if (!written) return fail(at, "is required, unless the caller gives a workspace");
+  const root = locate(at, written);
+  if (!root) return undefined;
+  if (!(await isFolder(root))) return fail(at, `${root} isn't a folder`);
+
+  const common = { path: root, ...(workspace.setup && { setup: workspace.setup }) };
+  if (workspace.isolation === "none") return { workspace: { ...common, isolation: "none" }, files: folderFiles(root) };
+
+  // Prints "true", then the path from the repo's root: nothing when this is the root.
+  const position = await git(root, ["rev-parse", "--is-inside-work-tree", "--show-prefix"]);
+  if (position?.trim() !== "true") return fail(at, `${root} isn't the root of a git repo, which a worktree needs`);
+
+  const { branch, base } = workspace;
+  const commitOf = async (ref: string) => (await git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]))?.trim();
+  const existing = await commitOf(`refs/heads/${branch}`);
+  if (base && existing) return fail("workspace.branch", `branch "${branch}" already exists; leave out base to continue it`);
+  if (!base && !existing) return fail("workspace.branch", `branch "${branch}" doesn't exist; set base to create it`);
+  const startCommit = base ? await commitOf(base) : existing;
+  if (!startCommit) return fail("workspace.base", `"${base}" isn't a branch, tag or commit in ${root}`);
+
+  return {
+    workspace: { ...common, isolation: "worktree", branch, create: base !== undefined, startCommit },
+    files: commitFiles(root, startCommit),
+    uncommitted: folderFiles(root),
+  };
+}
+
+/** The first place in the steps that names this agent. */
+function firstUse(steps: Step[], name: string): string {
+  for (const [i, step] of steps.entries()) {
+    if (step.agent === name) return `steps[${i}].agent`;
+    const j = step.gates.findIndex((g) => g.type === "review" && g.agent === name);
+    if (j !== -1) return `steps[${i}].gates[${j}].agent`;
+  }
+  return `agents.${name}`;
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

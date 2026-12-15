@@ -1,0 +1,81 @@
+# Goal template. Copy it, then delete the parts you don't need.
+# DRAFT: goals/v1alpha1 may still change.
+# How the engine finds workspaces, agents, skills and plugins: engine/README.md
+
+apiVersion: goals/v1alpha1
+kind: Goal
+metadata:
+  name: login-rate-limit # lowercase letters, digits and "-"
+
+# What you want. Every agent run gets this.
+objective: |
+  Limit failed logins to 5 per minute per IP. Return 429 with Retry-After.
+
+# Optional: files added to every agent run, e.g. house rules. Absolute, or relative
+# to this file's folder. Every run pays for their tokens, so keep them short.
+instructionFiles:
+  - ./house-rules.md
+
+# Where the work happens. The whole goal shares one worktree, and each working run
+# is committed to the branch.
+workspace:
+  path: ../my-app # the repo: absolute, or relative to this file's folder
+  isolation: worktree # worktree: a separate checkout | none: the repo folder as it is
+  branch: goals/login-rate-limit # worktree only
+  base: main # create the branch from here; leave out to continue an existing branch
+  setup: pnpm install # optional: runs once, before the first step
+
+# The vendor to use, unless an agent says otherwise. It also decides where repo
+# agents and skills are found. Only claude-code works for now.
+runner: claude-code
+
+# Optional: more places to find agents and skills, beside the repo. Each is a Claude
+# Code plugin folder: absolute, or relative to this file's folder. Steps use what's
+# in one directly, as <plugin>:<name> (e.g. agent: backend:reviewer).
+plugins:
+  - ../plugins/backend
+
+# Optional: agents written for this goal only. One that already exists in the repo
+# (.claude/agents) or a plugin needs no entry here: steps just name it.
+agents:
+  coder:
+    model: claude-sonnet-5-5 # must be a model the runner has
+    # All this agent may use. Neutral names; each runner translates them, and
+    # refuses to start if it can't enforce them.
+    tools:
+      - read # read and search files
+      - edit # create and change files
+      - shell: ["pnpm *", "git diff*"] # these, and harmless ones like cat; plain "shell" allows any
+      # - web: ["hono.dev"] # only these sites; plain "web" allows any
+    skills: [test-runner, backend:api-style] # from .claude/skills, and from a plugin; in full in every run
+    instructions: You are a careful backend engineer.
+  # To use an agent file under another name, or fill in what it leaves out:
+  # reviewer:
+  #   use: backend:code-reviewer # or a name in .claude/agents
+  #   tools: [read] # only if the agent's own file doesn't set them
+
+# Steps run in order. Each is a loop: the agent works, then the gates judge in
+# order. The first gate that fails sends its findings back for another round.
+steps:
+  - id: plan
+    agent: coder
+    prompt: Write a short implementation plan to docs/plan.md. Change nothing else.
+    gates:
+      - type: approval # a person approves, or sends it back with feedback
+
+  - id: build
+    agent: coder
+    prompt: Implement docs/plan.md, with tests.
+    maxRounds: 5 # overrides guardrails.maxRounds
+    gates:
+      - type: check # passes when the command exits 0
+        command: pnpm test
+      - type: review # another agent gives a pass or fail; no verdict is never a pass
+        agent: reviewer # not defined above, so it comes from .claude/agents
+        prompt: Review the changes for bugs and missing tests.
+
+# When a limit is reached, the engine stops and reports which one.
+guardrails:
+  maxRounds: 3 # per step
+  maxTokens: 250000 # whole goal; cache reads don't count
+  maxMinutes: 30 # whole goal; waiting for an approval doesn't count

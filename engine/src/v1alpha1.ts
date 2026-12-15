@@ -1,0 +1,156 @@
+// The goals/v1alpha1 file format, and how it becomes a Goal.
+// docs/goal-template.yaml shows every field.
+import { z } from "zod";
+import type { Agent, Goal, Tools } from "./goal.ts";
+
+const text = z.string().trim().min(1, "is empty");
+const limit = z.int("must be a whole number").min(1, "must be at least 1");
+
+/** For goals and steps. */
+const slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be lowercase letters, digits and "-"');
+
+/** For agents, skills and runners, which vendors name. They end up in file paths, so no dots or slashes. */
+const vendorName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'must be letters, digits, "-" and "_"');
+
+/** An agent or skill to look up: in the repo, or in a plugin as `<plugin>:<name>`. */
+const lookupName = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*(:[A-Za-z0-9][A-Za-z0-9_-]*)*$/, 'must be letters, digits, "-" and "_", or <plugin>:<name>');
+
+/** Git gets these as arguments, so a leading "-" would read as an option. */
+const gitRef = z
+  .string()
+  .regex(/^(?![-/.])(?!.*(\.\.|\/\/|@\{))[^\s~^:?*[\\\p{Cc}]+(?<![/.])$/u, "isn't a valid git branch name");
+
+const workspace = z.discriminatedUnion(
+  "isolation",
+  [
+    z.strictObject({
+      path: text.optional(),
+      isolation: z.literal("worktree"),
+      branch: gitRef,
+      base: gitRef.optional(),
+      setup: text.optional(),
+    }),
+    z.strictObject({ path: text.optional(), isolation: z.literal("none"), setup: text.optional() }),
+  ],
+  { error: "must be worktree or none" },
+);
+
+const tool = z.union(
+  [
+    z.enum(["read", "edit", "shell", "web"]),
+    z.strictObject({ shell: z.array(text).min(1) }),
+    z.strictObject({ web: z.array(text).min(1) }),
+  ],
+  { error: "must be read, edit, shell or web; shell and web can take a list, e.g. shell: [\"pnpm *\"]" },
+);
+
+const tools = z.array(tool).transform((items, ctx): Tools => {
+  const result: Tools = { read: false, edit: false, shell: false, web: false };
+  const seen = new Set<string>();
+  items.forEach((item, i) => {
+    const name = typeof item === "string" ? item : "shell" in item ? "shell" : "web";
+    if (seen.has(name)) ctx.addIssue({ code: "custom", path: [i], message: `${name} is listed twice` });
+    seen.add(name);
+    if (typeof item === "string") result[item] = true;
+    else if ("shell" in item) result.shell = item.shell;
+    else result.web = item.web;
+  });
+  return result;
+});
+
+const inlineAgent = z.strictObject({
+  runner: vendorName.optional(),
+  model: text,
+  tools,
+  skills: z.array(lookupName).default([]),
+  instructions: text,
+});
+
+const fileAgent = z.strictObject({
+  runner: vendorName.optional(),
+  use: lookupName,
+  model: text.optional(),
+  tools: tools.optional(),
+});
+
+type AgentEntry = z.output<typeof inlineAgent> | z.output<typeof fileAgent>;
+
+/** `use` decides which kind it is, so the errors are about that kind only. */
+const agent = z.unknown().transform((value, ctx): AgentEntry => {
+  const isFile = typeof value === "object" && value !== null && "use" in value;
+  const result = (isFile ? fileAgent : inlineAgent).safeParse(value);
+  if (result.success) return result.data;
+  for (const issue of result.error.issues) ctx.addIssue({ ...issue } as Parameters<typeof ctx.addIssue>[0]);
+  return z.NEVER;
+});
+
+const gate = z.discriminatedUnion(
+  "type",
+  [
+    z.strictObject({ type: z.literal("check"), command: text }),
+    z.strictObject({ type: z.literal("review"), agent: lookupName, prompt: text }),
+    z.strictObject({ type: z.literal("approval") }),
+  ],
+  { error: "must be check, review or approval" },
+);
+
+const step = z.strictObject({
+  id: slug,
+  agent: lookupName,
+  prompt: text,
+  maxRounds: limit.optional(),
+  gates: z.array(gate).default([]),
+});
+
+const file = z.strictObject({
+  apiVersion: z.literal("goals/v1alpha1"),
+  kind: z.literal("Goal", "must be Goal"),
+  metadata: z.strictObject({ name: slug }),
+  objective: text,
+  instructionFiles: z.array(text).default([]),
+  workspace,
+  runner: vendorName,
+  plugins: z.array(text).default([]),
+  agents: z.record(vendorName, agent).default({}),
+  steps: z.array(step).min(1, "needs at least one step"),
+  // Required, every one: a goal can't run without limits its author chose.
+  guardrails: z.strictObject({ maxRounds: limit, maxTokens: limit, maxMinutes: limit }),
+});
+
+/** Checks a file's data and turns it into a Goal. */
+export const goalV1alpha1 = file.transform((f, ctx): Goal => {
+  const ids = new Set<string>();
+  f.steps.forEach((s, i) => {
+    if (ids.has(s.id)) ctx.addIssue({ code: "custom", path: ["steps", i, "id"], message: `"${s.id}" is already used by another step` });
+    ids.add(s.id);
+  });
+
+  const used = new Set(f.steps.flatMap((s) => [s.agent, ...s.gates.flatMap((g) => (g.type === "review" ? [g.agent] : []))]));
+  // A name with no entry is looked up in files later, so a misspelled one
+  // can't be caught here. An entry nothing uses is the sign of one that can.
+  for (const name of Object.keys(f.agents)) {
+    if (!used.has(name)) ctx.addIssue({ code: "custom", path: ["agents", name], message: "isn't used by any step or review" });
+  }
+
+  const agents: Record<string, Agent> = {};
+  for (const name of used) {
+    const entry = Object.hasOwn(f.agents, name) ? f.agents[name] : undefined;
+    if (!entry) agents[name] = { source: "file", runner: f.runner, use: name };
+    else if ("use" in entry) agents[name] = { source: "file", ...entry, runner: entry.runner ?? f.runner };
+    else agents[name] = { source: "goal", ...entry, runner: entry.runner ?? f.runner };
+  }
+
+  const { maxRounds, ...guardrails } = f.guardrails;
+  return {
+    name: f.metadata.name,
+    objective: f.objective,
+    instructionFiles: f.instructionFiles,
+    plugins: f.plugins,
+    workspace: f.workspace,
+    agents,
+    steps: f.steps.map((s) => ({ ...s, maxRounds: s.maxRounds ?? maxRounds })),
+    guardrails,
+  };
+});

@@ -1,0 +1,105 @@
+// The one folder a goal's work happens in. Every step, round and gate uses it.
+import { mkdir, realpath } from "node:fs/promises";
+import path from "node:path";
+import { gitOrThrow } from "./files.ts";
+import type { ResolvedWorkspace } from "./resolve-goal.ts";
+
+type WorktreeWorkspace = Extract<ResolvedWorkspace, { isolation: "worktree" }>;
+
+/**
+ * Hooks are off: the engine commits what agents wrote, and agents may be able to
+ * change a repo's hooks. A goal's checks are its gates.
+ */
+const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+
+export class Worktree {
+  readonly path: string;
+  readonly branch: string;
+
+  private constructor(folder: string, branch: string) {
+    this.path = folder;
+    this.branch = branch;
+  }
+
+  /** Makes the goal's worktree, or goes on in the one an earlier goal on this branch left. */
+  static async open(workspace: WorktreeWorkspace, worktreesDir: string): Promise<Worktree> {
+    const { path: repo, branch, create, startCommit } = workspace;
+    const inRepo = path.relative(repo, worktreesDir);
+    if (!inRepo.startsWith("..") && !path.isAbsolute(inRepo)) throw new Error(`worktreesDir must be outside the repo: ${worktreesDir}`);
+
+    const folder = path.join(worktreesDir, `${path.basename(repo)}-${branch.replaceAll("/", "-")}`);
+    const worktree = new Worktree(folder, branch);
+
+    const existing = await worktreeOf(repo, branch);
+    if (existing !== undefined) {
+      if (!(await sameFolder(existing, folder))) {
+        throw new Error(`branch "${branch}" is checked out in ${existing}; switch that to another branch, or run "git worktree prune" if it's gone`);
+      }
+      if (await worktree.git("status", "--porcelain")) {
+        throw new Error(`${folder} has uncommitted changes from before; commit or discard them first`);
+      }
+      return worktree;
+    }
+
+    await mkdir(worktreesDir, { recursive: true });
+    const what = create ? ["-b", branch, folder, startCommit] : [folder, branch];
+    await gitOrThrow(repo, [...NO_HOOKS, "-c", "core.longpaths=true", "worktree", "add", "--quiet", ...what]);
+    return worktree;
+  }
+
+  async git(...args: string[]): Promise<string> {
+    return (await gitOrThrow(this.path, [...NO_HOOKS, ...args])).trim();
+  }
+
+  head(): Promise<string> {
+    return this.git("rev-parse", "HEAD");
+  }
+
+  /** An agent with a shell could switch branches. Committing or resetting then would hit the wrong one. */
+  async checkBranch(): Promise<void> {
+    const now = await this.git("rev-parse", "--symbolic-full-name", "HEAD");
+    if (now !== `refs/heads/${this.branch}`) throw new Error(`the worktree was switched from branch "${this.branch}" to ${now}`);
+  }
+
+  /** The new commit, or undefined if nothing changed. */
+  async commit(message: string): Promise<string | undefined> {
+    await this.checkBranch();
+    if (!(await this.git("status", "--porcelain"))) return undefined;
+    await this.git("add", "--all");
+    // Unsigned: signing can ask for a password, and nobody is there to type it.
+    await this.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", message);
+    return this.head();
+  }
+
+  /** Whether committed work was changed since `commit`. Files it left beside it don't count. */
+  async changedSince(commit: string): Promise<boolean> {
+    return (await this.head()) !== commit || (await this.git("status", "--porcelain", "--untracked-files=no")) !== "";
+  }
+
+  /** Back to `commit`, without files left since. Ignored ones stay, such as node_modules. */
+  async resetTo(commit: string): Promise<void> {
+    await this.checkBranch();
+    await this.git("reset", "--quiet", "--hard", commit);
+    await this.git("clean", "-fdq");
+  }
+
+  /** One line per file changed since `commit`, e.g. `M src/app.ts`. */
+  async changes(commit: string): Promise<string[]> {
+    return (await this.git("diff", "--name-status", `${commit}..HEAD`)).split("\n").filter(Boolean);
+  }
+}
+
+/** The folder a branch is checked out in, if any. */
+async function worktreeOf(repo: string, branch: string): Promise<string | undefined> {
+  const list = await gitOrThrow(repo, ["worktree", "list", "--porcelain", "-z"]);
+  for (const entry of list.split("\0\0")) {
+    const fields = entry.split("\0");
+    if (fields.includes(`branch refs/heads/${branch}`)) return fields.find((f) => f.startsWith("worktree "))?.slice("worktree ".length);
+  }
+  return undefined;
+}
+
+async function sameFolder(a: string, b: string): Promise<boolean> {
+  const [realA, realB] = await Promise.all([a, b].map((f) => realpath(f).catch(() => undefined)));
+  return realA !== undefined && realA === realB;
+}

@@ -1,0 +1,163 @@
+# Engine
+
+The engine runs a goal. It has no UI: a CLI, web app or anything else calls it.
+The goal format is shown in [`docs/goal-template.yaml`](../docs/goal-template.yaml).
+
+| Stage | Status | Reads | Does |
+|---|---|---|---|
+| `parseGoal(text)` | Built | Only the text | Checks the format. |
+| `resolveGoal(goal, options)` | Built, for Claude Code | The disk | Finds the workspace, agents, skills and plugins. Changes nothing. |
+| `claudeRunner().run(request)` | Built | The worktree | Runs one agent once, with Claude Code. |
+| `runGoal(resolved, options)` | Built | The resolved goal | Runs the steps and gates, in one worktree. |
+
+```ts
+import { parseGoal, resolveGoal, runGoal } from "@goals/engine";
+
+const parsed = parseGoal(text);
+if (!parsed.ok) return parsed.errors; // [{ line: 18, path: "steps[0].prompt", message: "is required" }]
+
+const resolved = await resolveGoal(parsed.goal, { goalDir }); // the goal file's folder, absolute
+if (!resolved.ok) return resolved.errors; // [{ path: "steps[1].gates[0].agent", message: "..." }]
+
+const result = await runGoal(resolved.goal, {
+  worktreesDir, // absolute, outside the repo
+  approve: async ({ step, summary, changes }) => ({ approved: false, feedback: "Shorter." }),
+  onEvent: (event) => {}, // what's happening, for a person to see
+  signal, // stops the goal
+});
+result.status; // passed | limit | stopped | failed
+```
+
+Run `pnpm check` in this folder for the type check and tests. `pnpm test:real` checks
+that the real Claude Code CLI enforces an agent's tools, and runs a small goal from its
+file to a finished branch. It takes half a minute and uses some Haiku tokens, so run it when `claude-*.ts` or the CLI's version changes.
+
+## `parseGoal`
+
+- **Strict:** an unknown field is an error, since it could be a misspelled rule.
+- **Two passes:** it reports every problem with the fields, and only once those are
+  right, step ids used twice and agents nothing uses.
+- **Limits are required:** all three `guardrails` must be set. There are no defaults.
+- **Versions:** `apiVersion` picks a schema (`src/v1alpha1.ts`), and every schema
+  gives the same `Goal` (`src/goal.ts`). A new version is a new schema file and a
+  row in `VERSIONS` (`src/parse-goal.ts`).
+
+## `resolveGoal`
+
+### The workspace
+
+The engine never uses the folder it was started from.
+
+- **Relative paths** (`../my-app`) start from the goal file's folder, which the
+  caller passes as `goalDir`. Without it, a relative path is an error. The same
+  goes for plugins and instruction files.
+- **The caller can override** the workspace with `workspacePath`, so one goal can
+  run against several repos.
+- **A worktree** needs the root of a git repo. With `base`, the branch must be new;
+  without it, the branch must exist.
+
+Git URLs and other machines aren't supported: a path is a folder this machine can reach.
+
+### Agents and skills
+
+They stay where the vendor expects them: `.claude/agents` and `.claude/skills`. A
+name like `backend:reviewer` comes from a plugin instead. A step's agent is looked
+up in the goal's `agents` first, then in files.
+
+- **From the start commit:** repo agents and skills are read from the commit the
+  work starts at, so uncommitted ones aren't found (the error says so). With
+  `isolation: none`, they're read from the folder.
+- **Matched on `name`** inside the file, or the file's name if it has none.
+- **`use` fills gaps, never overrides:** a goal can set `model` or `tools` next to
+  `use` only if the file leaves them out.
+- **A model and tools are required.** Claude gives an agent file without `tools`
+  every tool, so a missing one is an error.
+- **`disallowedTools`, `hooks` and `permissionMode` are refused** in agent files. The
+  engine doesn't apply them, and ignoring a limit could loosen an agent.
+- **An agent gets only the skills it lists**, as text in its instructions. The CLI
+  doesn't load any itself, since a skill can carry hooks and permissions that would
+  widen the agent. The cost: a skill's full `SKILL.md` is in every run of that agent,
+  so keep them short. Its other files are read only when needed.
+- **Agents and skills are read once**, so an agent can't rewrite its own reviewer. A
+  skill's other files aren't: they're read from the worktree.
+
+### Plugins
+
+A goal lists Claude Code plugin folders. The engine takes their agents and skills.
+
+- **Refused:** plugins that also have hooks, MCP or language servers, `bin`,
+  monitors, workflows or settings. Those act outside an agent's `tools`.
+- **Not supported yet:** zip files, marketplaces, manifests that move the `agents` or
+  `skills` folder, and skills with files besides `SKILL.md`.
+- **No instructions of their own:** Claude Code ignores a plugin's `CLAUDE.md`. List
+  the file in the goal's `instructionFiles` instead.
+
+### Tools
+
+Tools in a goal use neutral names (`read`, `edit`, `shell`, `web`), which the runner
+translates. Tools in an agent file are already in the vendor's terms and are kept as
+written. `resolveGoal` refuses any the runner couldn't enforce, such as MCP tools,
+`Agent`, or `Read(src/**)`.
+
+## `runGoal`
+
+Each step is a loop: its agent works, then the gates judge in order. The first that
+fails ends the round, and its findings go to the next round's work. When all pass, the
+next step starts. Each run is a new session: it gets the objective, its prompt and the
+last findings, and finds earlier work in the files.
+
+### One worktree
+
+- **The whole goal shares it.** Every step, round and gate works in the same folder,
+  so `setup` runs once and what git ignores (`node_modules`) stays throughout.
+- **Each working run is committed** to the goal's branch, unfinished ones too. The
+  engine never merges or pushes.
+- **Gates can't add to the work.** After a check or review, the folder goes back to the
+  last commit, except for ignored files. A review that changed committed files ends
+  the goal as `failed`. A person's changes during an approval are kept, and committed.
+- **It's kept at the end**, however the goal ended. Remove it with
+  `git worktree remove <path>`. A goal that continues the branch works in it again.
+- **The repo's git hooks don't run** on the engine's commits, since an agent may be
+  able to change them. Put what they check in a gate.
+
+With `isolation: none`, the work happens in the repo's folder. Nothing is committed or
+put back, and a review that changes files isn't noticed.
+
+### Limits
+
+- **Rounds:** per step. A person who sends work back in the last round adds one.
+- **Tokens:** input, output and cache writes of every run, checked during runs too.
+  Not cache reads: every turn rereads the conversation, so they'd swamp the rest.
+- **Minutes:** everything except waiting for an approval.
+
+### Not built yet
+
+- **Picking up where a goal left off:** progress isn't saved. If the program ends, the
+  commits are there, but a new run starts from the first step.
+- **Questions from an agent** in the middle of a run.
+- **A lock:** don't run two goals on one branch at once.
+
+## The Claude runner
+
+An agent gets its tools and nothing else. Checked with Claude Code 2.1.347 on Windows:
+
+- **Other tools don't exist** for the agent, rather than being denied.
+- **File tools stay in the workspace**, for reading too, and can't write Claude Code's
+  settings.
+- **The repo can't widen an agent:** its `.claude/settings.json` (rules and hooks) and
+  its MCP servers aren't loaded. Neither is its `CLAUDE.md`: list it in
+  `instructionFiles` if agents need it.
+- **`web` with sites** is checked before every fetch (`src/web-hook.ts`), because the CLI
+  fetches some documentation sites whatever its rules say.
+
+What to know about `shell`:
+
+- **Some unlisted commands still run:** Claude Code allows read-only ones, such as
+  `cat`, inside the workspace.
+- **A listed command isn't contained.** `pnpm test` runs whatever is in the tests,
+  with your permissions. Only a real sandbox would stop that.
+
+Tokens are counted as input, output, cache read and cache write. A stopped run reports
+what was seen until then, which may be low (`complete: false`).
+
+Notes on Codex and Copilot are in [`docs/other-vendors.md`](docs/other-vendors.md).

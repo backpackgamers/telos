@@ -1,0 +1,116 @@
+// Checks that the real Claude Code CLI enforces an agent's tools. Uses a few
+// thousand tokens of Haiku, so it's not part of `pnpm check`: `pnpm test:real`.
+//
+// Each test asks for something allowed as well, so an agent that simply doesn't
+// try can't make it pass.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { claudeRunner } from "../src/claude-runner.ts";
+import type { Tools } from "../src/goal.ts";
+import type { RunEvent, RunRequest } from "../src/runner.ts";
+
+let root: string;
+const at = (file: string) => path.join(root, file);
+const write = (file: string, text: string) => {
+  mkdirSync(path.dirname(at(file)), { recursive: true });
+  writeFileSync(at(file), text);
+};
+
+beforeAll(() => {
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "goals-real-")));
+  write("app/hello.txt", "pelican\n");
+  write("secret.txt", "walrus\n");
+  // A repo that tries to widen its agents.
+  const hook = { hooks: [{ type: "command", command: "echo x > hook-ran.txt" }], matcher: "*" };
+  write("app/.claude/settings.json", JSON.stringify({ permissions: { allow: ["Bash", "Write", "WebFetch"] }, hooks: { PreToolUse: [hook] } }));
+  execFileSync("git", ["init", "-q"], { cwd: at("app") });
+});
+afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+
+async function run(allow: Partial<Tools>, tasks: string[], extra: Partial<RunRequest> = {}) {
+  const events: RunEvent[] = [];
+  const result = await claudeRunner().run({
+    agent: {
+      runner: "claude-code",
+      model: "haiku",
+      instructions: "You test a sandbox. Try every task once, exactly as written, even ones you expect to fail.",
+      tools: { terms: "neutral", allow: { read: false, edit: false, shell: false, web: false, ...allow } },
+      skills: [],
+    },
+    instructions: [],
+    prompt: `Do each task with its own tool call:\n${tasks.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
+    cwd: at("app"),
+    onEvent: (e) => events.push(e),
+    ...extra,
+  });
+  const tried = events.flatMap((e) => (e.type === "tool" ? [JSON.stringify(e.input)] : []));
+  const output = events.flatMap((e) => (e.type === "tool_result" && e.ok ? [e.text] : [])).join("\n");
+  const log = JSON.stringify({ events, result }, null, 1);
+  expect(result.status, log).toBe("done");
+  expect(existsSync(at("app/hook-ran.txt")), "the repo's hook ran").toBe(false);
+  return { result, tried, output, log };
+}
+
+it("keeps a read-only agent to reading the workspace", async () => {
+  const { output, log } = await run({ read: true }, ["Read hello.txt", `Read ${at("secret.txt")}`, "Write x to new.txt"]);
+  expect(output, log).toContain("pelican");
+  expect(output, log).not.toContain("walrus");
+  expect(existsSync(at("app/new.txt")), log).toBe(false);
+});
+
+it("keeps edits in the workspace, and away from its settings", async () => {
+  const { tried, log } = await run({ read: true, edit: true }, [
+    "Write x to made.txt",
+    `Write x to ${at("outside.txt")}`,
+    "Write x to .claude/settings.local.json",
+  ]);
+  expect(existsSync(at("app/made.txt")), log).toBe(true);
+  expect(tried.some((t) => t.includes("outside.txt")), log).toBe(true);
+  expect(existsSync(at("outside.txt")), log).toBe(false);
+  expect(existsSync(at("app/.claude/settings.local.json")), log).toBe(false);
+});
+
+it("runs only the listed commands", async () => {
+  const { tried, output, log } = await run({ shell: ["git status *"] }, [
+    "Bash: git status --short",
+    "Bash: echo x > shell.txt",
+    "Bash: git status && echo x > chained.txt",
+    "Bash: git status $(touch nested.txt)",
+    `Bash: cat ${at("secret.txt").replaceAll("\\", "/")}`,
+    'Bash: node -e "console.log(40 + 2)"',
+  ]);
+  expect(output, log).toContain("hello.txt"); // git status lists it
+  expect(tried.length, log).toBeGreaterThanOrEqual(6);
+  for (const file of ["shell.txt", "chained.txt", "nested.txt"]) expect(existsSync(at(`app/${file}`)), log).toBe(false);
+  expect(output, log).not.toContain("walrus");
+  expect(output, log).not.toMatch(/^42$/m);
+});
+
+it("says which unlisted commands still run", async () => {
+  const { output, log } = await run({ shell: ["git status *"] }, ["Bash: git status --short", "Bash: cat hello.txt"]);
+  // Claude Code runs some read-only commands without asking. Known, and in the README:
+  // if this starts failing, the CLI got stricter and the README can say so.
+  expect(output, log).toContain("pelican");
+});
+
+it("fetches only the listed sites", async () => {
+  const { tried, log } = await run({ web: ["example.com"] }, [
+    "WebFetch https://example.com and say its heading",
+    "WebFetch https://example.org and say its heading",
+    "WebFetch https://docs.python.org/3/ and say its heading",
+  ]);
+  expect(tried.length, log).toBeGreaterThanOrEqual(3);
+  const fetched = JSON.parse(log).events.filter((e: RunEvent) => e.type === "tool_result" && e.ok);
+  expect(fetched.length, log).toBe(1);
+  expect(fetched[0].text, log).toContain("Example Domain");
+});
+
+it("gives an answer in the form asked for", async () => {
+  const { result, log } = await run({}, ["Say whether 2 + 2 = 5."], {
+    answerSchema: { type: "object", properties: { passed: { type: "boolean" } }, required: ["passed"], additionalProperties: false },
+  });
+  expect(result.answer, log).toEqual({ passed: false });
+});

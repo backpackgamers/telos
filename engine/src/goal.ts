@@ -1,0 +1,77 @@
+// A goal as the engine sees it, whatever apiVersion its file was written in.
+// Defaults are already filled in, so nothing after the parser has to know them.
+
+export interface Goal {
+  name: string;
+  objective: string;
+  /** Files every agent run gets, e.g. house rules. As written, like the workspace's path. */
+  instructionFiles: string[];
+  /** Plugin folders. As written, like the workspace's path. */
+  plugins: string[];
+  workspace: Workspace;
+  /** Every agent the steps and reviews use, by the name they use. */
+  agents: Record<string, Agent>;
+  steps: Step[];
+  guardrails: Guardrails;
+}
+
+export type Workspace = {
+  /** As written: may be relative to the goal file's folder. Missing: the caller has to give one. */
+  path?: string;
+  setup?: string;
+} & (
+  | { isolation: "none" }
+  /** Without `base`, the branch must already exist. */
+  | { isolation: "worktree"; branch: string; base?: string }
+);
+
+export type Agent = InlineAgent | FileAgent;
+
+/** Defined in the goal. */
+export interface InlineAgent {
+  source: "goal";
+  runner: string;
+  model: string;
+  tools: Tools;
+  skills: string[];
+  instructions: string;
+}
+
+/** Still to be found: in the runner's agents folder in the repo, or in a plugin. */
+export interface FileAgent {
+  source: "file";
+  runner: string;
+  /** Its name in the repo, or `<plugin>:<name>`. */
+  use: string;
+  /** Only for what the agent's own file leaves out. */
+  model?: string;
+  tools?: Tools;
+}
+
+/** What an agent may use. For shell and web: true is anything, a list is only those. */
+export interface Tools {
+  read: boolean;
+  edit: boolean;
+  shell: boolean | string[];
+  web: boolean | string[];
+}
+
+/** One loop: the agent works, then the gates judge in order, for up to `maxRounds` rounds. */
+export interface Step {
+  id: string;
+  agent: string;
+  prompt: string;
+  maxRounds: number;
+  gates: Gate[];
+}
+
+export type Gate =
+  | { type: "check"; command: string }
+  | { type: "review"; agent: string; prompt: string }
+  | { type: "approval" };
+
+/** Limits for the whole goal. The limit on rounds is on each step. */
+export interface Guardrails {
+  maxTokens: number;
+  maxMinutes: number;
+}
