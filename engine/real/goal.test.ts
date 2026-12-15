@@ -50,7 +50,7 @@ guardrails:
 `;
 
 beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "goals-e2e-")));
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "gol-e2e-")));
   write("goals/add.yaml", GOAL);
   write("app/add.mjs", "export const add = (a, b) => a - b;\n");
   write("app/check.mjs", 'import { add } from "./add.mjs";\nif (add(2, 3) !== 5) throw new Error("add(2, 3) should be 5");\n');

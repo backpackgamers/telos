@@ -51,7 +51,7 @@ export function claudeRunner({
       }
       const tools = claudeTools(request.agent.tools);
       // In a file, since Windows limits how long a command can be.
-      const folder = await mkdtemp(path.join(tmpdir(), "goals-run-"));
+      const folder = await mkdtemp(path.join(tmpdir(), "gol-run-"));
       try {
         const instructionsFile = path.join(folder, "instructions.md");
         await writeFile(instructionsFile, instructionsFor(request));

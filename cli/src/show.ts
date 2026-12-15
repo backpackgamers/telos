@@ -1,7 +1,7 @@
 // How a running goal looks in a terminal.
 import path from "node:path";
 import { stripVTControlCharacters, styleText } from "node:util";
-import type { GoalEvent, GoalResult, RunEvent } from "@goals/engine";
+import type { GoalEvent, GoalResult, RunEvent } from "@gol/engine";
 
 export type Paint = (style: "red" | "green" | "dim" | "bold", text: string) => string;
 

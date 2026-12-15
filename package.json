@@ -1,10 +1,10 @@
 {
-  "name": "goals",
+  "name": "gol",
   "private": true,
   "type": "module",
   "scripts": {
     "check": "pnpm --recursive run check",
-    "test:real": "pnpm --filter @goals/engine test:real"
+    "test:real": "pnpm --filter @gol/engine test:real"
   },
   "engines": {
     "node": ">=24"

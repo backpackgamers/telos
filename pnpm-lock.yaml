@@ -20,7 +20,7 @@ importers:
 
   cli:
     dependencies:
-      '@goals/engine':
+      '@gol/engine':
         specifier: workspace:*
         version: link:../engine
 
@@ -35,7 +35,7 @@ importers:
 
   events:
     dependencies:
-      '@goals/engine':
+      '@gol/engine':
         specifier: workspace:*
         version: link:../engine
 

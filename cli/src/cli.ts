@@ -1,8 +1,8 @@
-// The `goals` command, apart from the real terminal (main.ts), so tests can run it.
+// The `gol` command, apart from the real terminal (main.ts), so tests can run it.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@goals/engine";
+import { parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@gol/engine";
 import { deleteRun, isRunning, loadRun, runFile, saveRun, type Run } from "./runs.ts";
 import { clean, indent, painter, progress, tokensText } from "./show.ts";
 
@@ -17,22 +17,22 @@ export interface Terminal {
   signal: AbortSignal;
   /** Where worktrees go unless --worktrees says otherwise. */
   worktreesDir: string;
-  /** Where progress is kept, for `goals resume`. */
+  /** Where progress is kept, for `gol resume`. */
   runsDir: string;
   /** For tests: instead of the real Claude Code CLI. */
   runners?: Record<string, Runner>;
 }
 
-const HELP = `goals: run a goal, described in a YAML file.
+const HELP = `gol: run a goal, described in a YAML file.
 
-  goals run <file>      Run the goal
-  goals resume <file>   Go on with a goal that stopped. Reads the file again, so you
+  gol run <file>        Run the goal
+  gol resume <file>     Go on with a goal that stopped. Reads the file again, so you
                         can change it first; steps that passed stay passed
-  goals check <file>    Check the goal, its agents and its skills, without running it
+  gol check <file>      Check the goal, its agents and its skills, without running it
 
 Options
   --workspace <folder>  Work in this repo instead of the goal's workspace.path
-  --worktrees <folder>  Where worktrees go (default: ~/.goals/worktrees)
+  --worktrees <folder>  Where worktrees go (default: ~/.gol/worktrees)
   --new                 With run: start over, forgetting how far the goal was
   --verbose             Show everything agents say, and tool errors
   --help                Show this
@@ -49,7 +49,7 @@ const WAITING = 3;
 const STOPPED = 130;
 
 /** Returns the exit code. */
-export async function goals(args: string[], terminal: Terminal): Promise<number> {
+export async function gol(args: string[], terminal: Terminal): Promise<number> {
   const { print } = terminal;
   const paint = painter(terminal.color);
   const mistake = (message: string) => {
@@ -71,7 +71,7 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
       },
     });
   } catch (err) {
-    return mistake(`${messageOf(err)}\nSee goals --help`);
+    return mistake(`${messageOf(err)}\nSee gol --help`);
   }
   const { values, positionals } = parsed;
   const [command, file, ...rest] = positionals;
@@ -79,8 +79,8 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
     print(HELP);
     return values.help ? PASSED : MISTAKE;
   }
-  if (command !== "run" && command !== "resume" && command !== "check") return mistake(`unknown command "${command}"\nSee goals --help`);
-  if (!file || rest.length > 0) return mistake(`give one goal file: goals ${command} <file>`);
+  if (command !== "run" && command !== "resume" && command !== "check") return mistake(`unknown command "${command}"\nSee gol --help`);
+  if (!file || rest.length > 0) return mistake(`give one goal file: gol ${command} <file>`);
 
   const goalFile = path.resolve(terminal.cwd, file);
   let text: string;
@@ -102,16 +102,16 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
   try {
     before = await loadRun(savedIn);
   } catch (err) {
-    if (!values.new) return mistake(`couldn't read how far this goal was: ${messageOf(err)}\nStart over with: goals run ${again} --new`);
+    if (!values.new) return mistake(`couldn't read how far this goal was: ${messageOf(err)}\nStart over with: gol run ${again} --new`);
   }
   if (before && command !== "check" && isRunning(before)) {
     return mistake(`This goal is running already, in process ${before.pid}. Wait for it, or stop it first.`);
   }
   if (command === "run" && before && !values.new) {
     const { current } = before.state;
-    return mistake(`This goal was started before, and stopped${current ? ` in step "${current.step}"` : ""}.\n  Go on:       goals resume ${again}\n  Start over:  goals run ${again} --new`);
+    return mistake(`This goal was started before, and stopped${current ? ` in step "${current.step}"` : ""}.\n  Go on:       gol resume ${again}\n  Start over:  gol run ${again} --new`);
   }
-  if (command === "resume" && !before) return mistake(`There's nothing to resume: this goal isn't partway. Use: goals run ${again}`);
+  if (command === "resume" && !before) return mistake(`There's nothing to resume: this goal isn't partway. Use: gol run ${again}`);
   const resume = command === "run" ? undefined : before?.state;
 
   const resolved = await resolveGoal(parsedGoal.goal, {
@@ -154,7 +154,7 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
   if (next) print(`\n${next}`);
   if (result.status !== "passed" && last) {
     const raise = result.limit === "tokens" ? " (raise maxTokens in the goal file first)" : result.limit === "minutes" ? " (raise maxMinutes in the goal file first)" : "";
-    print(`${next ? "" : "\n"}  Go on:     goals resume ${again}${raise}`);
+    print(`${next ? "" : "\n"}  Go on:     gol resume ${again}${raise}`);
   }
   return EXIT_CODES[result.status];
 }

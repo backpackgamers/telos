@@ -106,7 +106,7 @@ describe("claudeRunner", () => {
   });
 
   it("deletes a session, and nothing else", async () => {
-    const configDir = mkdtempSync(path.join(tmpdir(), "goals-config-"));
+    const configDir = mkdtempSync(path.join(tmpdir(), "gol-config-"));
     const id = "11111111-2222-4333-8444-555555555555";
     const add = (file: string) => {
       mkdirSync(path.dirname(path.join(configDir, file)), { recursive: true });
@@ -129,7 +129,7 @@ describe("claudeRunner", () => {
   });
 
   it("stops the CLI and the commands it started", async () => {
-    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "goals-stop-")));
+    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "gol-stop-")));
     const file = path.join(folder, "pid");
     const stop = new AbortController();
     const result = await run(`hang ${file}`, { signal: stop.signal, onEvent: () => stop.abort() });

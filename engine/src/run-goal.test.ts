@@ -18,7 +18,7 @@ const git = (...args: string[]) => execFileSync("git", args, { cwd: app(), encod
 const log = () => git("log", "--format=%s", "main..goals/g").split("\n").filter(Boolean).reverse();
 
 beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "goals-run-")));
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "gol-run-")));
   mkdirSync(app());
   writeFileSync(path.join(app(), "a.txt"), "a");
   writeFileSync(path.join(app(), ".gitignore"), "ignored.txt\n");

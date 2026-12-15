@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import type { Runner, RunRequest, RunResult } from "@goals/engine";
-import { goals, type Terminal } from "./cli.ts";
+import type { Runner, RunRequest, RunResult } from "@gol/engine";
+import { gol, type Terminal } from "./cli.ts";
 
 let root: string;
 const at = (file: string) => path.join(root, file);
@@ -42,7 +42,7 @@ guardrails:
 `;
 
 beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "goals-cli-")));
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "gol-cli-")));
   write("goals/demo.yaml", GOAL);
   write("app/a.txt", "a");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: at("app"), stdio: "pipe" });
@@ -73,7 +73,7 @@ async function run(args: string[], { answers, act = coder, ...options }: Partial
       ...act(request),
     }),
   };
-  const code = await goals(args, {
+  const code = await gol(args, {
     cwd: root,
     print: (text) => printed.push(text),
     color: false,
@@ -139,7 +139,7 @@ it("pauses when nobody can answer, and asks on resuming", async () => {
   const paused = await run(["run", "goals/demo.yaml"], { act: asking });
   expect(paused.code, paused.output).toBe(3);
   expect(paused.output).toContain('Waiting for you in step "build"\n  "coder" asks:\n  Dash or underscore?');
-  expect(paused.output).toContain("goals resume goals/demo.yaml");
+  expect(paused.output).toContain("gol resume goals/demo.yaml");
 
   const approving = await run(["resume", "goals/demo.yaml"], { answers: ["", "underscore", "y"] });
   expect(approving.code, approving.output).toBe(0);
@@ -179,12 +179,12 @@ it("stops on Ctrl+C while asking", async () => {
 
 it("resumes a goal that failed, after its file was changed", async () => {
   const failed = await run(["run", "goals/demo.yaml", "--worktrees", "trees"], { answers: [], act: () => ({ status: "failed", error: "overloaded" }) });
-  expect(failed.output).toContain("  Go on:     goals resume goals/demo.yaml");
+  expect(failed.output).toContain("  Go on:     gol resume goals/demo.yaml");
 
   expect(await run(["run", "goals/demo.yaml"])).toEqual({
     code: 2,
     output:
-      'This goal was started before, and stopped in step "build".\n  Go on:       goals resume goals/demo.yaml\n  Start over:  goals run goals/demo.yaml --new',
+      'This goal was started before, and stopped in step "build".\n  Go on:       gol resume goals/demo.yaml\n  Start over:  gol run goals/demo.yaml --new',
   });
   expect((await run(["check", "goals/demo.yaml"])).output).toContain("ready to resume");
 
@@ -218,7 +218,7 @@ it("doesn't run a goal twice at once", async () => {
 });
 
 it("explains itself, and mistakes in the command", async () => {
-  expect(await run(["--help"])).toMatchObject({ code: 0, output: expect.stringContaining("goals run <file>") });
+  expect(await run(["--help"])).toMatchObject({ code: 0, output: expect.stringContaining("gol run <file>") });
   expect((await run([])).code).toBe(2);
   expect(await run(["fly"])).toMatchObject({ code: 2, output: expect.stringContaining('unknown command "fly"') });
   expect(await run(["run"])).toMatchObject({ code: 2, output: expect.stringContaining("give one goal file") });
@@ -227,7 +227,7 @@ it("explains itself, and mistakes in the command", async () => {
 });
 
 it("starts from another folder, through its command file", () => {
-  const command = path.join(import.meta.dirname, "../bin", process.platform === "win32" ? "goals.cmd" : "goals");
+  const command = path.join(import.meta.dirname, "../bin", process.platform === "win32" ? "gol.cmd" : "gol");
   const result = spawnSync(`"${command}" check goals/demo.yaml`, { cwd: root, encoding: "utf8", shell: true });
   expect(result, result.stderr).toMatchObject({ status: 0, stderr: "", stdout: expect.stringContaining("ready to run") });
 });

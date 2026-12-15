@@ -1,8 +1,8 @@
 {
-  "name": "@goals/cli",
+  "name": "@gol/cli",
   "version": "0.1.0",
   "private": true,
-  "description": "The goals command: runs a goal in the terminal.",
+  "description": "The gol command: runs a goal in the terminal.",
   "type": "module",
   "scripts": {
     "typecheck": "tsc",
@@ -13,6 +13,6 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@goals/engine": "workspace:*"
+    "@gol/engine": "workspace:*"
   }
 }

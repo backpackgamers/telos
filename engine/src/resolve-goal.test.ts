@@ -26,7 +26,7 @@ const agentFile = (fields: string) => `---\n${fields}\n---\nYou review.\n`;
 const REVIEWER = agentFile("name: reviewer\ndescription: d\nmodel: opus\ntools: Read, Bash(git diff *, git log *)");
 
 beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "goals-")));
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "gol-")));
   mkdirSync(at("goals"));
   write("app/.claude/agents/reviewer.md", REVIEWER);
   write("app/.claude/skills/test-runner/SKILL.md", "Run the tests.");

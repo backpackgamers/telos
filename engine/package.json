@@ -1,5 +1,5 @@
 {
-  "name": "@goals/engine",
+  "name": "@gol/engine",
   "version": "0.1.0",
   "private": true,
   "description": "Runs goals: agent loops with gates, described in a YAML file. No UI.",

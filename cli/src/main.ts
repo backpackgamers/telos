@@ -1,8 +1,8 @@
-// Connects the `goals` command to the real terminal.
+// Connects the `gol` command to the real terminal.
 import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
-import { goals } from "./cli.ts";
+import { gol } from "./cli.ts";
 
 const { stdin, stdout } = process;
 const stop = new AbortController();
@@ -25,12 +25,12 @@ async function ask(question: string, signal: AbortSignal): Promise<string> {
   }
 }
 
-process.exitCode = await goals(process.argv.slice(2), {
+process.exitCode = await gol(process.argv.slice(2), {
   cwd: process.cwd(),
   print: (text) => console.log(text),
   ...(stdin.isTTY && stdout.isTTY && { ask }),
   color: stdout.isTTY === true && !process.env["NO_COLOR"],
   signal: stop.signal,
-  worktreesDir: path.join(homedir(), ".goals", "worktrees"),
-  runsDir: path.join(homedir(), ".goals", "runs"),
+  worktreesDir: path.join(homedir(), ".gol", "worktrees"),
+  runsDir: path.join(homedir(), ".gol", "runs"),
 });
