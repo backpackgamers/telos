@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type ResolvedGoal, type Runner } from "@goals/engine";
+import { deleteRun, isRunning, loadRun, runFile, saveRun, type Run } from "./runs.ts";
 import { clean, indent, painter, progress, totalTokens } from "./show.ts";
 
 export interface Terminal {
@@ -16,6 +17,8 @@ export interface Terminal {
   signal: AbortSignal;
   /** Where worktrees go unless --worktrees says otherwise. */
   worktreesDir: string;
+  /** Where progress is kept, for `goals resume`. */
+  runsDir: string;
   /** For tests: instead of the real Claude Code CLI. */
   runners?: Record<string, Runner>;
 }
@@ -23,15 +26,18 @@ export interface Terminal {
 const HELP = `goals: run a goal, described in a YAML file.
 
   goals run <file>      Run the goal
+  goals resume <file>   Go on with a goal that stopped. Reads the file again, so you
+                        can change it first; steps that passed stay passed
   goals check <file>    Check the goal, its agents and its skills, without running it
 
 Options
   --workspace <folder>  Work in this repo instead of the goal's workspace.path
   --worktrees <folder>  Where worktrees go (default: ~/.goals/worktrees)
+  --new                 With run: start over, forgetting how far the goal was
   --verbose             Show everything agents say, and tool errors
   --help                Show this
 
-Ctrl+C stops a run and keeps its work. Twice quits at once.
+Ctrl+C stops a run and keeps its work, to resume later. Twice quits at once.
 
 Exit codes: 0 passed, 1 didn't pass, 2 a mistake in the command or the goal, 130 stopped.`;
 
@@ -57,6 +63,7 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
       options: {
         workspace: { type: "string" },
         worktrees: { type: "string" },
+        new: { type: "boolean", default: false },
         verbose: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -70,7 +77,7 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
     print(HELP);
     return values.help ? PASSED : MISTAKE;
   }
-  if (command !== "run" && command !== "check") return mistake(`unknown command "${command}"\nSee goals --help`);
+  if (command !== "run" && command !== "resume" && command !== "check") return mistake(`unknown command "${command}"\nSee goals --help`);
   if (!file || rest.length > 0) return mistake(`give one goal file: goals ${command} <file>`);
 
   const goalFile = path.resolve(terminal.cwd, file);
@@ -84,16 +91,38 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
   if (!parsedGoal.ok) {
     return mistake(parsedGoal.errors.map((e) => `${file}:${e.line}  ${e.path ? `${e.path}: ` : ""}${e.message}`).join("\n"));
   }
+  const goalDir = path.dirname(goalFile);
+  const workspacePath = values.workspace !== undefined ? path.resolve(terminal.cwd, values.workspace) : undefined;
+
+  const savedIn = runFile(terminal.runsDir, goalFile, workspacePath ?? path.resolve(goalDir, parsedGoal.goal.workspace.path ?? ""));
+  const again = `${file}${values.workspace !== undefined ? ` --workspace "${values.workspace}"` : ""}`;
+  let before: Run | undefined;
+  try {
+    before = await loadRun(savedIn);
+  } catch (err) {
+    if (!values.new) return mistake(`couldn't read how far this goal was: ${messageOf(err)}\nStart over with: goals run ${again} --new`);
+  }
+  if (before && command !== "check" && isRunning(before)) {
+    return mistake(`This goal is running already, in process ${before.pid}. Wait for it, or stop it first.`);
+  }
+  if (command === "run" && before && !values.new) {
+    const { current } = before.state;
+    return mistake(`This goal was started before, and stopped${current ? ` in step "${current.step}"` : ""}.\n  Go on:       goals resume ${again}\n  Start over:  goals run ${again} --new`);
+  }
+  if (command === "resume" && !before) return mistake(`There's nothing to resume: this goal isn't partway. Use: goals run ${again}`);
+  const resume = command === "run" ? undefined : before?.state;
+
   const resolved = await resolveGoal(parsedGoal.goal, {
-    goalDir: path.dirname(goalFile),
-    ...(values.workspace !== undefined && { workspacePath: path.resolve(terminal.cwd, values.workspace) }),
+    goalDir,
+    ...(workspacePath !== undefined && { workspacePath }),
+    ...(resume && { resume }),
   });
   if (!resolved.ok) return mistake(resolved.errors.map((e) => `${file}  ${e.path}: ${e.message}`).join("\n"));
   const { goal } = resolved;
 
   print(describe(goal));
   if (command === "check") {
-    print(`\n${paint("green", "The goal is ready to run.")}`);
+    print(`\n${paint("green", `The goal is ready to ${resume ? "resume" : "run"}.`)}`);
     return PASSED;
   }
 
@@ -101,13 +130,20 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
   if (!ask && goal.steps.some((s) => s.gates.some((g) => g.type === "approval"))) {
     return mistake("\nThis goal has an approval gate, so run it in a terminal where you can answer.");
   }
+  const worktreesDir =
+    values.worktrees !== undefined ? path.resolve(terminal.cwd, values.worktrees) : ((resume && before?.worktreesDir) ?? terminal.worktreesDir);
+  let last: Run | undefined;
   const result = await runGoal(goal, {
-    worktreesDir: values.worktrees !== undefined ? path.resolve(terminal.cwd, values.worktrees) : terminal.worktreesDir,
+    worktreesDir,
+    save: (state) => saveRun(savedIn, (last = { goalFile, worktreesDir, pid: process.pid, state })),
     signal: terminal.signal,
     onEvent: progress(print, paint, values.verbose),
     ...(ask && { approve: (request) => approve(request, print, ask) }),
     ...(terminal.runners && { runners: terminal.runners }),
   });
+
+  if (result.status === "passed") await deleteRun(savedIn);
+  else if (last) await saveRun(savedIn, { goalFile, worktreesDir, state: last.state });
 
   print(`\n${paint(result.status === "passed" ? "green" : "red", HEADLINES[result.status])}${result.step ? ` in step "${result.step}"` : ""}`);
   if (result.message) print(indent(clean(result.message)));
@@ -116,6 +152,10 @@ export async function goals(args: string[], terminal: Terminal): Promise<number>
   print(`${totalTokens(result.tokens)} tokens, ${result.minutes.toFixed(1)} minutes`);
   const next = whatNext(goal, result);
   if (next) print(`\n${next}`);
+  if (result.status !== "passed" && last) {
+    const raise = result.limit === "tokens" ? " (raise maxTokens in the goal file first)" : result.limit === "minutes" ? " (raise maxMinutes in the goal file first)" : "";
+    print(`${next ? "" : "\n"}  Go on:     goals resume ${again}${raise}`);
+  }
   return result.status === "passed" ? PASSED : result.status === "stopped" ? STOPPED : NOT_PASSED;
 }
 
@@ -135,6 +175,11 @@ function describe(goal: ResolvedGoal): string {
   for (const step of steps) {
     const gates = step.gates.map((g) => (g.type === "check" ? `check (${g.command})` : g.type === "review" ? `review (${g.agent}, ${agents[g.agent]?.model})` : "approval"));
     lines.push(`  ${step.id}: ${step.agent} (${agents[step.agent]?.model})${gates.map((g) => ` → ${g}`).join("")}, up to ${step.maxRounds} round${step.maxRounds === 1 ? "" : "s"}`);
+  }
+  const { resume } = goal;
+  if (resume) {
+    const { passedSteps, current } = resume;
+    lines.push(`  going on ${current ? `in step "${current.step}", round ${current.round}` : "with the next step"}${passedSteps.length > 0 ? `; passed before: ${passedSteps.join(", ")}` : ""}`);
   }
   lines.push(`  at most ${guardrails.maxTokens.toLocaleString("en-US")} tokens and ${guardrails.maxMinutes} minutes`);
   return lines.join("\n");
@@ -164,8 +209,6 @@ function whatNext(goal: ResolvedGoal, result: GoalResult): string | undefined {
   ];
   if (result.status === "passed") {
     lines.push(`  Merge it:  ${git} merge ${workspace.branch}`, `  Clean up:  ${git} worktree remove "${result.path}"`);
-  } else {
-    lines.push("  Go on:     leave workspace.base out of the goal file, and run it again (it starts from the first step)");
   }
   return lines.join("\n");
 }

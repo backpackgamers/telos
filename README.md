@@ -27,12 +27,14 @@ $env:Path += ";D:\develop\goals\cli\bin"
 ```sh
 goals check my-goal.yaml   # is it right? Uses no tokens
 goals run my-goal.yaml     # run it
+goals resume my-goal.yaml  # go on after it stopped, failed or reached a limit
 goals --help
 ```
 
 A run shows what the agents do and asks for your approval where the goal says so. It
 ends with the commands to see, merge and clean up the work. Nothing is merged or pushed
-for you. **Ctrl+C** stops a run and keeps its work so far.
+for you. **Ctrl+C** stops a run and keeps its work so far. You can change the goal file
+before you resume it. Progress and worktrees are kept in `~/.goals`.
 
 Agents run commands on this machine with your permissions, so only run goals, plugins
 and repos you trust. What limits them is in the [engine's README](engine/README.md).

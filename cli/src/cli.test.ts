@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -79,6 +79,7 @@ async function run(args: string[], { answers, act = coder, ...options }: Partial
     color: false,
     signal: new AbortController().signal,
     worktreesDir: at("worktrees"),
+    runsDir: at("runs"),
     runners: { "claude-code": runner },
     ...(answers && {
       ask: async (question) => {
@@ -160,6 +161,46 @@ it("stops on Ctrl+C while asking", async () => {
   });
   expect(code, output).toBe(130);
   expect(output).toContain('✗ Stopped in step "build"');
+});
+
+it("resumes a goal that failed, after its file was changed", async () => {
+  const failed = await run(["run", "goals/demo.yaml", "--worktrees", "trees"], { answers: [], act: () => ({ status: "failed", error: "overloaded" }) });
+  expect(failed.output).toContain("  Go on:     goals resume goals/demo.yaml");
+
+  expect(await run(["run", "goals/demo.yaml"])).toEqual({
+    code: 2,
+    output:
+      'This goal was started before, and stopped in step "build".\n  Go on:       goals resume goals/demo.yaml\n  Start over:  goals run goals/demo.yaml --new',
+  });
+  expect((await run(["check", "goals/demo.yaml"])).output).toContain("ready to resume");
+
+  write("goals/demo.yaml", GOAL.replace("prompt: Build it.", "prompt: Build it well."));
+  const { code, output } = await run(["resume", "goals/demo.yaml"], { answers: ["y"] });
+  expect(code, output).toBe(0);
+  expect(output).toContain('going on in step "build", round 1');
+  expect(readFileSync(at("trees/app-goals-demo/made.txt"), "utf8")).toContain("Build it well."); // in the same worktree
+  expect(readdirSync(at("runs"))).toEqual([]);
+  expect(await run(["resume", "goals/demo.yaml"])).toMatchObject({ code: 2, output: expect.stringContaining("nothing to resume") });
+});
+
+it("starts over with --new", async () => {
+  write("goals/demo.yaml", GOAL.replace("isolation: worktree\n  branch: goals/demo\n  base: main", "isolation: none"));
+  await run(["run", "goals/demo.yaml"], { answers: [], act: () => ({ status: "failed" }) });
+  const { code, output } = await run(["run", "goals/demo.yaml", "--new"], { answers: ["y"] });
+  expect(code, output).toBe(0);
+  expect(output).not.toContain("going on");
+});
+
+it("doesn't run a goal twice at once", async () => {
+  let second: Awaited<ReturnType<typeof run>> | undefined;
+  const { code } = await run(["run", "goals/demo.yaml"], {
+    ask: async () => {
+      second = await run(["resume", "goals/demo.yaml"], { answers: [] });
+      return "y";
+    },
+  });
+  expect(code).toBe(0);
+  expect(second).toMatchObject({ code: 2, output: expect.stringContaining("running already") });
 });
 
 it("explains itself, and mistakes in the command", async () => {

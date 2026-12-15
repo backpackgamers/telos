@@ -5,6 +5,7 @@ import path from "node:path";
 import { commitFiles, folderFiles, git, isFolder, type Files } from "./files.ts";
 import type { FileAgent, Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, type Plugin } from "./plugin.ts";
+import { goalState, type GoalState } from "./state.ts";
 import { FRONTMATTER, VENDORS, type AgentFile, type Vendor } from "./vendors.ts";
 
 export interface ResolveOptions {
@@ -12,6 +13,8 @@ export interface ResolveOptions {
   goalDir?: string;
   /** Used instead of the goal's workspace.path. Absolute. */
   workspacePath?: string;
+  /** What runGoal last saved, to go on from there. */
+  resume?: GoalState;
 }
 
 /** Everything a run needs, with nothing left to look up. */
@@ -24,6 +27,8 @@ export interface ResolvedGoal {
   agents: Record<string, ResolvedAgent>;
   steps: Step[];
   guardrails: Guardrails;
+  /** Go on from here, rather than from the first step. */
+  resume?: GoalState;
 }
 
 /** `path` is absolute. */
@@ -69,6 +74,10 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     if (value !== undefined && !path.isAbsolute(value)) throw new Error(`${key} must be an absolute path: ${value}`);
   }
 
+  // It was saved outside the program, maybe by another version.
+  const resume = options.resume && goalState.safeParse(options.resume);
+  if (resume && !resume.success) return { ok: false, errors: [{ path: "", message: "the saved progress can't be read; start the goal again" }] };
+
   const errors: ResolveError[] = [];
   const fail: Fail = (at, message) => void errors.push({ path: at, message });
 
@@ -112,7 +121,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
   }
   const pluginFailed = errors.some((e) => e.path.startsWith("plugins["));
 
-  const found = await resolveWorkspace(goal, options, locate, fail);
+  const found = await resolveWorkspace(goal, options, resume?.data, locate, fail);
 
   /**
    * Where a name is looked up: a plugin's files or the repo's. Undefined if
@@ -224,6 +233,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       agents,
       steps: goal.steps,
       guardrails: goal.guardrails,
+      ...(resume && { resume: resume.data }),
     },
   };
 }
@@ -270,6 +280,7 @@ async function findAgents(files: Files, place: Place, vendor: Vendor): Promise<M
 async function resolveWorkspace(
   { workspace }: Goal,
   options: ResolveOptions,
+  resume: GoalState | undefined,
   locate: Locate,
   fail: Fail,
 ): Promise<{ workspace: ResolvedWorkspace; files: Files; uncommitted?: Files } | undefined> {
@@ -279,6 +290,12 @@ async function resolveWorkspace(
   const root = locate(at, written);
   if (!root) return undefined;
   if (!(await isFolder(root))) return fail(at, `${root} isn't a folder`);
+
+  const was = resume?.workspace;
+  const branchNow = workspace.isolation === "worktree" ? workspace.branch : undefined;
+  if (was && (was.path !== root || was.isolation !== workspace.isolation || was.branch !== branchNow)) {
+    return fail("workspace", `the goal was started in ${was.path}${was.branch ? ` on branch "${was.branch}"` : ""}, so it can't go on somewhere else`);
+  }
 
   const common = { path: root, ...(workspace.setup && { setup: workspace.setup }) };
   if (workspace.isolation === "none") return { workspace: { ...common, isolation: "none" }, files: folderFiles(root) };
@@ -290,6 +307,15 @@ async function resolveWorkspace(
   const { branch, base } = workspace;
   const commitOf = async (ref: string) => (await git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]))?.trim();
   const existing = await commitOf(`refs/heads/${branch}`);
+  if (was) {
+    const startCommit = was.startCommit && (await commitOf(was.startCommit));
+    if (!existing || !startCommit) return fail("workspace.branch", `branch "${branch}" is gone, so the goal can't go on; start it again`);
+    return {
+      workspace: { ...common, isolation: "worktree", branch, create: false, startCommit },
+      files: commitFiles(root, startCommit),
+      uncommitted: folderFiles(root),
+    };
+  }
   if (base && existing) return fail("workspace.branch", `branch "${branch}" already exists; leave out base to continue it`);
   if (!base && !existing) return fail("workspace.branch", `branch "${branch}" doesn't exist; set base to create it`);
   const startCommit = base ? await commitOf(base) : existing;

@@ -23,6 +23,7 @@ const result = await runGoal(resolved.goal, {
   worktreesDir, // absolute, outside the repo
   approve: async ({ step, summary, changes }) => ({ approved: false, feedback: "Shorter." }),
   onEvent: (event) => {}, // what's happening, for a person to see
+  save: async (state) => {}, // how far it is: keep the last one to resume
   signal, // stops the goal
 });
 result.status; // passed | limit | stopped | failed
@@ -132,12 +133,30 @@ put back, and a review that changes files isn't noticed.
   Not cache reads: every turn rereads the conversation, so they'd swamp the rest.
 - **Minutes:** everything except waiting for an approval.
 
+### Resuming
+
+`save` gets the goal's progress, as plain JSON, each time it changes. The caller keeps
+the last one, and gives it to `resolveGoal(goal, { goalDir, resume: state })` to go on.
+That works after any ending, and after the program was killed.
+
+- **The goal file is read again**, so prompts, gates and limits can be changed first.
+  Steps that passed stay passed: they're matched by `id`, so don't rename them.
+- **It goes on where it was.** Work that was cut off is done again, on top of what was
+  there. Gates that passed aren't run again, unless the files or those gates changed.
+- **Changes made by hand** in the worktree are kept, and committed first.
+- **A step that used up its rounds gets them again.** Tokens and minutes keep counting,
+  so raise those limits to go on. A run that was killed isn't counted.
+- **Repo agents and skills** are still read from the commit the goal started at, so the
+  goal's own commits can't change its reviewers.
+- **`setup` runs again**, and must be fine with that, as `pnpm install` is.
+
+With `isolation: none` there's no telling what changed, so gates are always run again.
+
 ### Not built yet
 
-- **Picking up where a goal left off:** progress isn't saved. If the program ends, the
-  commits are there, but a new run starts from the first step.
 - **Questions from an agent** in the middle of a run.
-- **A lock:** don't run two goals on one branch at once.
+- **A lock:** don't run two goals on one branch at once. (The CLI won't run the same
+  goal file twice.)
 
 ## The Claude runner
 

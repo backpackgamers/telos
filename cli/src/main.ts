@@ -32,4 +32,5 @@ process.exitCode = await goals(process.argv.slice(2), {
   color: stdout.isTTY === true && !process.env["NO_COLOR"],
   signal: stop.signal,
   worktreesDir: path.join(homedir(), ".goals", "worktrees"),
+  runsDir: path.join(homedir(), ".goals", "runs"),
 });

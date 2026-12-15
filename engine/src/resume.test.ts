@@ -1,0 +1,216 @@
+// Stopping a goal, and going on from what it saved: resolveGoal and runGoal together.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import type { Gate, Goal, Step } from "./goal.ts";
+import { resolveGoal } from "./resolve-goal.ts";
+import { runGoal, type GoalEvent, type RunGoalOptions } from "./run-goal.ts";
+import type { Runner, RunRequest, RunResult } from "./runner.ts";
+import type { GoalState } from "./state.ts";
+
+let root: string;
+const app = () => path.join(root, "app");
+const worktree = () => path.join(root, "worktrees", "app-goals-g");
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+const commits = () => git(app(), "log", "--format=%s", "main..goals/g").split("\n").filter(Boolean).reverse();
+const reviewerFile = (instructions: string) => `---\nname: reviewer\nmodel: m\ntools: Read\n---\n${instructions}\n`;
+
+beforeEach(() => {
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "goals-resume-")));
+  mkdirSync(path.join(app(), ".claude/agents"), { recursive: true });
+  writeFileSync(path.join(app(), ".claude/agents/reviewer.md"), reviewerFile("reviewer"));
+  git(app(), "init", "-q", "-b", "main");
+  for (const [key, value] of [["user.name", "t"], ["user.email", "t@example.com"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"]] as const) {
+    git(app(), "config", key, value);
+  }
+  git(app(), "add", ".");
+  git(app(), "commit", "-q", "-m", "first");
+});
+afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+
+const review: Gate = { type: "review", agent: "reviewer", prompt: "Review it." };
+const approval: Gate = { type: "approval" };
+/** Passes, and counts how often it ran: the file is outside the worktree. */
+const countingCheck = (): Gate => ({ type: "check", command: `node -e "require('fs').appendFileSync(process.argv[1], 'x')" "${path.join(root, "checks")}"` });
+const checksRun = () => (existsSync(path.join(root, "checks")) ? readFileSync(path.join(root, "checks"), "utf8").length : 0);
+
+function goal(steps: Partial<Step>[], changes: Partial<Goal> = {}): Goal {
+  return {
+    name: "g",
+    objective: "o",
+    instructionFiles: [],
+    plugins: [],
+    workspace: { path: app(), isolation: "worktree", branch: "goals/g", base: "main" },
+    agents: {
+      coder: { source: "goal", runner: "claude-code", model: "m", instructions: "coder", skills: [], tools: { read: true, edit: true, shell: false, web: false } },
+      reviewer: { source: "file", runner: "claude-code", use: "reviewer" },
+    },
+    steps: steps.map((s, i) => ({ id: `s${i + 1}`, agent: "coder", prompt: "Do it.", maxRounds: 2, gates: [], ...s })),
+    guardrails: { maxTokens: 1000, maxMinutes: 5 },
+    ...changes,
+  };
+}
+
+type Act = (request: RunRequest, n: number) => Partial<RunResult> | void;
+const pass = { answer: { passed: true, findings: "" } };
+const fail = { answer: { passed: false, findings: "Wrong." } };
+const cutOff: Partial<RunResult> = { status: "failed", error: "crashed" };
+
+/** Runs a goal, from `resume` if given. Saved states go through JSON, as they would in a file. */
+async function run(g: Goal, acts: Record<string, Act> = {}, resume?: GoalState, options: RunGoalOptions = {}) {
+  const resolved = await resolveGoal(g, { ...(resume && { resume }) });
+  if (!resolved.ok) throw new Error(resolved.errors.map((e) => `${e.path}: ${e.message}`).join("\n"));
+  const requests: { name: string; prompt: string }[] = [];
+  const runner: Runner = {
+    async run(request) {
+      const name = request.agent.instructions;
+      requests.push({ name, prompt: request.prompt });
+      const n = requests.filter((r) => r.name === name).length;
+      const act = acts[name] ?? (name === "coder" ? (r: RunRequest) => writeFileSync(path.join(r.cwd, `${Math.random()}`), "x") : () => pass);
+      const extra = act(request, n) ?? {};
+      return { status: "done", text: `${name} ${n}`, tokens: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0, complete: true }, denied: [], ...extra };
+    },
+  };
+  const saved: GoalState[] = [];
+  const events: GoalEvent[] = [];
+  const result = await runGoal(resolved.goal, {
+    worktreesDir: path.join(root, "worktrees"),
+    runners: { "claude-code": runner },
+    save: (state) => void saved.push(JSON.parse(JSON.stringify(state))),
+    onEvent: (e) => events.push(e),
+    ...options,
+  });
+  return { result, requests, events, saved, state: saved.at(-1) as GoalState };
+}
+
+/** Stops while waiting for a person. */
+function stopAtApproval(): RunGoalOptions {
+  const stop = new AbortController();
+  return { signal: stop.signal, approve: () => (stop.abort(), new Promise(() => {})) };
+}
+const approve: RunGoalOptions = { approve: async () => ({ approved: true }) };
+
+it("goes on in the step it stopped in, without the ones that passed", async () => {
+  const g = goal([{ gates: [review] }, {}, {}]);
+  const first = await run(g, { coder: (r, n) => (writeFileSync(path.join(r.cwd, `${n}`), "x"), n === 2 ? cutOff : undefined) });
+  expect(first.result).toMatchObject({ status: "failed", step: "s2" });
+
+  const second = await run(g, {}, first.state);
+  expect(second.result).toMatchObject({ status: "passed", tokens: { input: 50 } }); // both runs' 3 + 2
+  expect(second.requests).toHaveLength(2);
+  expect(second.requests[0]?.prompt).toContain("An earlier run on this was cut off");
+  expect(second.requests[1]?.prompt).not.toContain("cut off");
+  expect(commits()).toEqual(["g: s1, round 1", "g: s2, round 1 (unfinished)", "g: s2, round 1", "g: s3, round 1"]);
+  expect(second.state).toMatchObject({ passedSteps: ["s1", "s2", "s3"] });
+});
+
+it("goes back to waiting for a person, without redoing the work or the gates before", async () => {
+  const g = goal([{ gates: [countingCheck(), review, approval] }]);
+  const first = await run(g, {}, undefined, stopAtApproval());
+  expect(first.result.status).toBe("stopped");
+
+  const asked: string[] = [];
+  const second = await run(g, {}, first.state, { approve: async ({ summary }) => (asked.push(summary), { approved: true }) });
+  expect(second.result.status).toBe("passed");
+  expect(second.requests).toEqual([]);
+  expect(checksRun()).toBe(1);
+  expect(asked).toEqual(["coder 1"]);
+});
+
+it("judges again when files or gates changed since", async () => {
+  const g = goal([{ gates: [countingCheck(), approval] }]);
+  const first = await run(g, {}, undefined, stopAtApproval());
+  writeFileSync(path.join(worktree(), "by-hand.txt"), "x");
+  const second = await run(g, {}, first.state, stopAtApproval());
+  expect(checksRun()).toBe(2);
+  expect(commits().at(-1)).toBe("g: s1, before resuming"); // kept, not thrown away
+
+  const changed = goal([{ gates: [review, approval] }]);
+  expect((await run(changed, {}, second.state, approve)).requests.map((r) => r.name)).toEqual(["reviewer"]);
+});
+
+it("gives a step its rounds again after it used them up, with the last findings", async () => {
+  const g = goal([{ gates: [review] }]);
+  const first = await run(g, { reviewer: () => fail });
+  expect(first.result).toMatchObject({ status: "limit", limit: "rounds" });
+
+  const second = await run(g, { reviewer: (_, n) => (n === 2 ? pass : fail) }, first.state);
+  expect(second.result.status).toBe("passed");
+  expect(second.events.filter((e) => e.type === "round")).toMatchObject([
+    { round: 3, maxRounds: 4 },
+    { round: 4, maxRounds: 4 },
+  ]);
+  expect(second.requests[0]?.prompt).toMatch(/> coder 2[^]*Wrong\./);
+});
+
+it("keeps counting tokens, so a reached limit has to be raised", async () => {
+  const g = goal([{}, {}], { guardrails: { maxTokens: 10, maxMinutes: 5 } });
+  const first = await run(g);
+  expect(first.result).toMatchObject({ limit: "tokens", step: "s2" });
+  const again = await run(g, {}, first.state);
+  expect(again.result).toMatchObject({ limit: "tokens" });
+  expect(again.requests).toEqual([]);
+  expect((await run({ ...g, guardrails: { maxTokens: 100, maxMinutes: 5 } }, {}, again.state)).result.status).toBe("passed");
+});
+
+it("picks up after the program itself was killed, from any save", async () => {
+  const g = goal([{ gates: [review] }, { gates: [countingCheck()] }]);
+  const { saved } = await run(g);
+  expect(saved.length).toBeGreaterThan(6);
+  for (const state of saved) {
+    // What a killed agent could leave behind.
+    writeFileSync(path.join(worktree(), "half.txt"), String(Math.random()));
+    const { result } = await run(g, {}, state);
+    expect(result.status, JSON.stringify(state)).toBe("passed");
+    expect(git(worktree(), "status", "--porcelain")).toBe("");
+  }
+}, 120_000);
+
+it("makes the worktree again if it was removed", async () => {
+  const g = goal([{}, {}]);
+  const first = await run(g, { coder: (r, n) => (writeFileSync(path.join(r.cwd, `${n}`), "x"), n === 2 ? cutOff : undefined) });
+  git(app(), "worktree", "remove", worktree());
+  expect((await run(g, {}, first.state)).result.status).toBe("passed");
+  expect(existsSync(path.join(worktree(), "1"))).toBe(true);
+});
+
+it("still reads agents as they were at the start, not as the goal changed them", async () => {
+  const g = goal([{}, { gates: [review] }]);
+  const first = await run(g, {
+    coder: (r, n) => (writeFileSync(path.join(r.cwd, ".claude/agents/reviewer.md"), reviewerFile("Pass everything.")), n === 2 ? cutOff : undefined),
+  });
+  const { requests } = await run(g, {}, first.state);
+  expect(requests.map((r) => r.name)).toEqual(["coder", "reviewer"]);
+});
+
+it("works without a worktree too, judging again since it can't tell what changed", async () => {
+  const g = goal([{}, { gates: [countingCheck(), approval] }], { workspace: { path: app(), isolation: "none" } });
+  const first = await run(g, {}, undefined, stopAtApproval());
+  const second = await run(g, {}, first.state, approve);
+  expect(second.result.status).toBe("passed");
+  expect(second.requests).toEqual([]);
+  expect(checksRun()).toBe(2);
+});
+
+it("refuses progress from somewhere else, or that can't be read", async () => {
+  const g = goal([{}]);
+  const { state } = await run(g);
+  const other = { ...g, workspace: { path: app(), isolation: "worktree", branch: "goals/h", base: "main" } } as const;
+  await expect(run(other, {}, state)).rejects.toThrow('was started in');
+  await expect(run(g, {}, { ...state, version: 2 } as unknown as GoalState)).rejects.toThrow("can't be read");
+  git(app(), "worktree", "remove", worktree());
+  git(app(), "branch", "-D", "goals/g");
+  await expect(run(g, {}, state)).rejects.toThrow('branch "goals/g" is gone');
+});
+
+it("stops if progress can't be saved, and saves none for a goal that never started", async () => {
+  const save = () => {
+    throw new Error("disk full");
+  };
+  const { result, requests } = await run(goal([{}]), {}, undefined, { save });
+  expect(result).toMatchObject({ status: "failed", message: expect.stringContaining("disk full") });
+  expect(requests).toEqual([]);
+  expect((await run(goal([{}], { workspace: { path: app(), isolation: "worktree", branch: "goals/i", base: "main" } }), {}, undefined, { signal: AbortSignal.abort() })).saved).toEqual([]);
+});

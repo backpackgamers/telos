@@ -21,8 +21,12 @@ export class Worktree {
     this.branch = branch;
   }
 
-  /** Makes the goal's worktree, or goes on in the one an earlier goal on this branch left. */
-  static async open(workspace: WorktreeWorkspace, worktreesDir: string): Promise<Worktree> {
+  /**
+   * Makes the goal's worktree, or goes on in the one that's there from before.
+   * Only a resumed goal can find uncommitted changes there: they're its own, or
+   * made by a person in the meantime.
+   */
+  static async open(workspace: WorktreeWorkspace, worktreesDir: string, resumed: boolean): Promise<Worktree> {
     const { path: repo, branch, create, startCommit } = workspace;
     const inRepo = path.relative(repo, worktreesDir);
     if (!inRepo.startsWith("..") && !path.isAbsolute(inRepo)) throw new Error(`worktreesDir must be outside the repo: ${worktreesDir}`);
@@ -35,7 +39,7 @@ export class Worktree {
       if (!(await sameFolder(existing, folder))) {
         throw new Error(`branch "${branch}" is checked out in ${existing}; switch that to another branch, or run "git worktree prune" if it's gone`);
       }
-      if (await worktree.git("status", "--porcelain")) {
+      if (!resumed && (await worktree.git("status", "--porcelain"))) {
         throw new Error(`${folder} has uncommitted changes from before; commit or discard them first`);
       }
       return worktree;
