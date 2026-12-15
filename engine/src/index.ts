@@ -12,5 +12,5 @@ export {
   type ResolveResult,
 } from "./resolve-goal.ts";
 export type * from "./runner.ts";
-export { runGoal, type Approval, type ApprovalRequest, type GoalEvent, type GoalResult, type RunGoalOptions } from "./run-goal.ts";
+export { runGoal, type Approval, type ApprovalRequest, type GoalEvent, type GoalResult, type QuestionRequest, type RunGoalOptions } from "./run-goal.ts";
 export type { GoalState } from "./state.ts";

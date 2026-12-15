@@ -43,7 +43,6 @@ steps:
   - id: build
     agent: student
     prompt: Answer the math problem.
-    maxRounds: 5 # overrides guardrails.maxRounds
     gates:
       - type: review # another agent gives a pass or fail; no verdict is never a pass
         agent: teacher # not defined above, so it comes from .claude/agents
@@ -51,6 +50,6 @@ steps:
 
 # When a limit is reached, the engine stops and reports which one.
 guardrails:
-  maxRounds: 1 # per step
+  maxRounds: 1 # for each step
   maxTokens: 250000 # whole goal; cache reads don't count
   maxMinutes: 5 # whole goal; waiting for an approval doesn't count

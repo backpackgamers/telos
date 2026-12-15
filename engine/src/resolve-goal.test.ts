@@ -45,8 +45,8 @@ function goal(changes: Partial<Goal> = {}): Goal {
     plugins: [],
     workspace: { path: "../app", isolation: "worktree", branch: "goals/g", base: "main" },
     agents: { reviewer: { source: "file", runner: "claude-code", use: "reviewer" } },
-    steps: [{ id: "s", agent: "reviewer", prompt: "p", maxRounds: 1, gates: [] }],
-    guardrails: { maxTokens: 1, maxMinutes: 1 },
+    steps: [{ id: "s", agent: "reviewer", prompt: "p", gates: [] }],
+    guardrails: { maxRounds: 1, maxTokens: 1, maxMinutes: 1 },
     ...changes,
   };
 }
@@ -135,7 +135,7 @@ describe("agents from the repo", () => {
 
   it("point at the step when nothing defines them", async () => {
     const steps: Goal["steps"] = [
-      { id: "s", agent: "reviewer", prompt: "p", maxRounds: 1, gates: [{ type: "review", agent: "ghost", prompt: "p" }] },
+      { id: "s", agent: "reviewer", prompt: "p", gates: [{ type: "review", agent: "ghost", prompt: "p" }] },
     ];
     const agents: Goal["agents"] = { ...goal().agents, ghost: { source: "file", runner: "claude-code", use: "ghost" } };
     expect(await errors({ steps, agents })).toEqual(["steps[0].gates[0].agent: agent \"ghost\" isn't in the repo's .claude/agents"]);

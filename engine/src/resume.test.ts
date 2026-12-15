@@ -47,8 +47,8 @@ function goal(steps: Partial<Step>[], changes: Partial<Goal> = {}): Goal {
       coder: { source: "goal", runner: "claude-code", model: "m", instructions: "coder", skills: [], tools: { read: true, edit: true, shell: false, web: false } },
       reviewer: { source: "file", runner: "claude-code", use: "reviewer" },
     },
-    steps: steps.map((s, i) => ({ id: `s${i + 1}`, agent: "coder", prompt: "Do it.", maxRounds: 2, gates: [], ...s })),
-    guardrails: { maxTokens: 1000, maxMinutes: 5 },
+    steps: steps.map((s, i) => ({ id: `s${i + 1}`, agent: "coder", prompt: "Do it.", gates: [], ...s })),
+    guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 },
     ...changes,
   };
 }
@@ -100,8 +100,8 @@ it("goes on in the step it stopped in, without the ones that passed", async () =
   const second = await run(g, {}, first.state);
   expect(second.result).toMatchObject({ status: "passed", tokens: { input: 50 } }); // both runs' 3 + 2
   expect(second.requests).toHaveLength(2);
-  expect(second.requests[0]?.prompt).toContain("An earlier run on this was cut off");
-  expect(second.requests[1]?.prompt).not.toContain("cut off");
+  expect(second.requests[0]?.prompt).toContain("An earlier run on this stopped partway");
+  expect(second.requests[1]?.prompt).not.toContain("stopped partway");
   expect(commits()).toEqual(["g: s1, round 1", "g: s2, round 1 (unfinished)", "g: s2, round 1", "g: s3, round 1"]);
   expect(second.state).toMatchObject({ passedSteps: ["s1", "s2", "s3"] });
 });
@@ -117,6 +117,28 @@ it("goes back to waiting for a person, without redoing the work or the gates bef
   expect(second.requests).toEqual([]);
   expect(checksRun()).toBe(1);
   expect(asked).toEqual(["coder 1"]);
+});
+
+it("asks an open question first, then goes on where it was asked", async () => {
+  const ask = (question: string) => ({ answer: { reply: "", question, passed: false, findings: "" } });
+  const g = goal([{ gates: [countingCheck(), review] }]);
+  const first = await run(g, { coder: () => ask("Which?") });
+  expect(first.result.status).toBe("needs_input");
+
+  const order: string[] = [];
+  const options = { answer: async ({ question }: { question: string }) => (order.push(question), "This.") };
+  const second = await run(g, { coder: () => void order.push("work"), reviewer: () => (order.push("review"), ask("Sure?")) }, first.state, {
+    answer: async (request) => (request.question === "Sure?" ? Promise.reject(new Error("closed")) : options.answer(request)),
+  });
+  expect(order).toEqual(["Which?", "work", "review"]);
+  expect(second.result).toMatchObject({ status: "failed", message: "closed" });
+
+  const third = await run(g, {}, second.state, options);
+  expect(third.result.status).toBe("passed");
+  expect(order.at(-1)).toBe("Sure?");
+  expect(third.requests.map((r) => r.name)).toEqual(["reviewer"]);
+  expect(third.requests[0]?.prompt).toMatch(/Which\?[^]*Sure\?/);
+  expect(checksRun()).toBe(1);
 });
 
 it("judges again when files or gates changed since", async () => {
@@ -146,13 +168,13 @@ it("gives a step its rounds again after it used them up, with the last findings"
 });
 
 it("keeps counting tokens, so a reached limit has to be raised", async () => {
-  const g = goal([{}, {}], { guardrails: { maxTokens: 10, maxMinutes: 5 } });
+  const g = goal([{}, {}], { guardrails: { maxRounds: 2, maxTokens: 10, maxMinutes: 5 } });
   const first = await run(g);
   expect(first.result).toMatchObject({ limit: "tokens", step: "s2" });
   const again = await run(g, {}, first.state);
   expect(again.result).toMatchObject({ limit: "tokens" });
   expect(again.requests).toEqual([]);
-  expect((await run({ ...g, guardrails: { maxTokens: 100, maxMinutes: 5 } }, {}, again.state)).result.status).toBe("passed");
+  expect((await run({ ...g, guardrails: { maxRounds: 2, maxTokens: 100, maxMinutes: 5 } }, {}, again.state)).result.status).toBe("passed");
 });
 
 it("picks up after the program itself was killed, from any save", async () => {

@@ -59,8 +59,8 @@ function goal(steps: Partial<Step>[], changes: Partial<ResolvedGoal> = {}): Reso
     instructions: ["House rules."],
     workspace: { path: app(), isolation: "worktree", branch: "goals/g", create: true, startCommit: git("rev-parse", "main") },
     agents: { coder: agent("coder"), reviewer: agent("reviewer") },
-    steps: steps.map((s, i) => ({ id: `s${i + 1}`, agent: "coder", prompt: "Do it.", maxRounds: 3, gates: [], ...s })),
-    guardrails: { maxTokens: 1000, maxMinutes: 5 },
+    steps: steps.map((s, i) => ({ id: `s${i + 1}`, agent: "coder", prompt: "Do it.", gates: [], ...s })),
+    guardrails: { maxRounds: 3, maxTokens: 1000, maxMinutes: 5 },
     ...changes,
   };
 }
@@ -203,7 +203,7 @@ describe("gates", () => {
   it("wait for a person, who can send it back even in the last round, or change files", async () => {
     const asked: ApprovalRequest[] = [];
     const { result, requests } = await run(
-      goal([{ gates: [approval], maxRounds: 1 }]),
+      goal([{ gates: [approval] }], { guardrails: { maxRounds: 1, maxTokens: 1000, maxMinutes: 5 } }),
       { coder: (r, n) => write(r, `${n}.txt`, "x") },
       {
         approve: async (request) => {
@@ -224,15 +224,75 @@ describe("gates", () => {
   });
 });
 
+describe("questions", () => {
+  const ask = (question: string) => ({ answer: { reply: "Half done.", question } });
+  const done = { answer: { reply: "Done.", question: "" } };
+
+  it("are answered by a person, and the work goes on in the same round", async () => {
+    const asked: unknown[] = [];
+    const { result, requests, events } = await run(
+      goal([{ gates: [review] }, {}], { guardrails: { maxRounds: 1, maxTokens: 1000, maxMinutes: 5 } }),
+      {
+        coder: (r, n) => (write(r, `${n}.txt`, "x"), n === 1 ? ask("Dash or underscore?") : done),
+        reviewer: () => pass,
+      },
+      { answer: async ({ signal: _, ...request }) => (asked.push(request), "Underscore.") },
+    );
+    expect(result.status).toBe("passed");
+    expect(asked).toEqual([{ step: "s1", round: 1, agent: "coder", question: "Dash or underscore?", path: result.path }]);
+    expect(events.filter((e) => e.type === "round")).toHaveLength(2); // one per step
+    expect(log()).toEqual(["g: s1, round 1 (unfinished)", "g: s1, round 1", "g: s2, round 1"]);
+
+    const [first, second, reviewer, nextStep] = requests.map((r) => r.request.prompt);
+    expect(first).not.toContain("Decided by a person");
+    expect(second).toMatch(/> Dash or underscore\?\n\nThe answer: Underscore\.[^]*stopped partway/);
+    expect(reviewer).toContain("The answer: Underscore."); // or it might reject it
+    expect(reviewer).toContain("> Done.");
+    expect(nextStep).not.toContain("Underscore"); // steps don't share context
+  });
+
+  it("stay for the step's later rounds", async () => {
+    const { requests } = await run(
+      goal([{ gates: [review] }]),
+      { coder: (_, n) => (n === 1 ? ask("Which?") : done), reviewer: (_, n) => (n === 1 ? fail("No.") : pass) },
+      { answer: async () => "This." },
+    );
+    expect(requests.map((r) => r.name)).toEqual(["coder", "coder", "reviewer", "coder", "reviewer"]);
+    expect(requests[3]?.request.prompt).toContain("The answer: This.");
+    expect(requests[3]?.request.prompt).not.toContain("stopped partway");
+  });
+
+  it("can come from a reviewer, who then judges without new work", async () => {
+    const { result, requests } = await run(
+      goal([{ gates: [review] }]),
+      { reviewer: (_, n) => (n === 1 ? { answer: { passed: false, findings: "", question: "Is it urgent?" } } : pass) },
+      { answer: async () => " " },
+    );
+    expect(result.status).toBe("passed");
+    expect(requests.map((r) => r.name)).toEqual(["coder", "reviewer", "reviewer"]);
+    expect(requests[2]?.request.prompt).toContain("The answer: (No answer. Use your own judgment.)");
+  });
+
+  it("end the goal as needs_input when there's nobody to ask, and so does an approval", async () => {
+    expect((await run(goal([{}]), { coder: () => ask("Which?") })).result).toMatchObject({
+      status: "needs_input",
+      step: "s1",
+      message: '"coder" asks:\nWhich?',
+    });
+    const workspace = { path: app(), isolation: "none" } as const;
+    expect((await run(goal([{ gates: [approval] }], { workspace }), {})).result).toMatchObject({ status: "needs_input", summary: "coder 1" });
+  });
+});
+
 describe("ending early", () => {
   it("after the last round, with the last findings", async () => {
-    const { result, requests } = await run(goal([{ gates: [review], maxRounds: 2 }, {}]), { reviewer: () => fail("Still wrong.") });
+    const { result, requests } = await run(goal([{ gates: [review] }, {}], { guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 } }), { reviewer: () => fail("Still wrong.") });
     expect(result).toMatchObject({ status: "limit", limit: "rounds", step: "s1", summary: "coder 2", message: expect.stringContaining("Still wrong.") });
     expect(requests).toHaveLength(4);
   });
 
   it("at the token limit between runs, without counting cache reads", async () => {
-    const { result } = await run(goal([{}, {}, {}], { guardrails: { maxTokens: 6, maxMinutes: 5 } }), {});
+    const { result } = await run(goal([{}, {}, {}], { guardrails: { maxRounds: 3, maxTokens: 6, maxMinutes: 5 } }), {});
     expect(result).toMatchObject({ status: "limit", limit: "tokens", step: "s3" });
   });
 
@@ -274,7 +334,7 @@ describe("ending early", () => {
   });
 
   it("at the time limit, which doesn't run while waiting for a person", async () => {
-    const guardrails = { maxTokens: 1000, maxMinutes: 2 / 60 };
+    const guardrails = { maxRounds: 3, maxTokens: 1000, maxMinutes: 2 / 60 };
     const approve = async () => {
       await new Promise((resolve) => setTimeout(resolve, 2500));
       return { approved: true } as const;
@@ -313,7 +373,6 @@ describe("the caller's mistakes", () => {
   it("throw before anything is made", async () => {
     await expect(runGoal(goal([{}]), { runners: {} })).rejects.toThrow("worktreesDir is needed");
     await expect(runGoal(goal([{}]), { worktreesDir: worktrees() })).rejects.toThrow('no runner "fake"');
-    await expect(run(goal([{ gates: [approval] }]), {})).rejects.toThrow("approve is needed");
     expect(existsSync(worktrees())).toBe(false);
     expect((await run(goal([{}]), {}, { worktreesDir: path.join(app(), "trees") })).result.message).toContain("outside the repo");
   });

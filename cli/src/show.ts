@@ -15,8 +15,14 @@ export const clean = (text: string) => stripVTControlCharacters(text).replace(/[
 
 export const indent = (text: string) => text.replace(/^(?=.)/gm, "  ");
 
-/** Counted like the goal's maxTokens, which leaves out cache reads. */
-export const totalTokens = (t: GoalResult["tokens"]) => (t.input + t.output + t.cacheWrite).toLocaleString("en-US");
+/**
+ * All of them, so the same work shows the same number. How many were cached
+ * varies from run to run: those cost much less, and don't count towards maxTokens.
+ */
+export const tokensText = (t: GoalResult["tokens"]) => {
+  const total = `${(t.input + t.output + t.cacheWrite + t.cacheRead).toLocaleString("en-US")} tokens`;
+  return t.cacheRead > 0 ? `${total}, ${t.cacheRead.toLocaleString("en-US")} of them cached` : total;
+};
 
 const MAX_LINE = 110;
 
@@ -41,8 +47,10 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
       }
       case "agent_done": {
         const { status, tokens, denied } = event.result;
-        const refused = denied.length > 0 ? `, refused some use of ${denied.join(", ")}` : "";
-        return print(`  ${event.agent} ${status === "done" ? "finished" : status} (${totalTokens(tokens)} tokens${clean(refused)})`);
+        const refused = denied.length > 0 ? `; refused some use of ${denied.join(", ")}` : "";
+        // A reviewer's verdict is shown as the gate's.
+        if (event.reply && status === "done") print(paint("dim", indent(`${event.agent}: ${verbose ? clean(event.reply) : oneLine(event.reply)}`)));
+        return print(`  ${event.agent} ${status === "done" ? "finished" : status} (${tokensText(tokens)}${clean(refused)})`);
       }
       case "commit":
         return print(`  committed ${event.commit.slice(0, 10)}`);

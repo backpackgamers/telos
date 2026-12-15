@@ -99,11 +99,11 @@ it("runs a goal, with a person sending it back once", async () => {
   expect(code, output).toBe(0);
   expect(output).toContain("demo: Make it work.");
   expect(output).toContain("build · round 2 of 2");
-  expect(output).toContain(`  coder: Write made.txt\n  coder: Grep x in ${at("worktrees")}\n  coder finished (123 tokens)`);
+  expect(output).toContain(`  coder: Write made.txt\n  coder: Grep x in ${at("worktrees")}\n  coder: Built it.\n  coder finished (5,123 tokens, 5,000 of them cached)`);
   expect(output).toContain("The agent says:\n\n  Built it.\n");
   expect(output).toContain("  A\tmade.txt");
   expect(output).toContain("✗ approval sent it back\n    Shorter.");
-  expect(output).toContain("✓ The goal passed\n246 tokens");
+  expect(output).toContain("✓ The goal passed\n10,246 tokens, 10,000 of them cached\n");
   expect(output).toContain("merge goals/demo");
   expect(output).not.toMatch(/[\u001b\u0007]/);
 });
@@ -111,7 +111,8 @@ it("runs a goal, with a person sending it back once", async () => {
 it("checks a goal without running it", async () => {
   const { code, output } = await run(["check", "goals/demo.yaml"]);
   expect(code, output).toBe(0);
-  expect(output).toContain("build: coder (haiku) → approval, up to 2 rounds");
+  expect(output).toContain("build: coder (haiku) → approval\n");
+  expect(output).toContain("at most 2 rounds per step, ");
   expect(output).toContain("ready to run");
   expect(existsSync(at("worktrees"))).toBe(false);
 });
@@ -133,11 +134,24 @@ it("takes another workspace and worktrees folder, from where it's run", async ()
   expect(existsSync(at("trees/app-goals-demo/made.txt"))).toBe(true);
 });
 
-it("doesn't start a goal that needs approval when nobody can answer", async () => {
+it("pauses when nobody can answer, and asks on resuming", async () => {
+  const asking = () => ({ answer: { reply: "", question: "Dash or\u0007 underscore?" } });
+  const paused = await run(["run", "goals/demo.yaml"], { act: asking });
+  expect(paused.code, paused.output).toBe(3);
+  expect(paused.output).toContain('Waiting for you in step "build"\n  "coder" asks:\n  Dash or underscore?');
+  expect(paused.output).toContain("goals resume goals/demo.yaml");
+
+  const approving = await run(["resume", "goals/demo.yaml"], { answers: ["", "underscore", "y"] });
+  expect(approving.code, approving.output).toBe(0);
+  expect(approving.output).toContain("which has a question for you");
+  expect(approving.output).toContain("coder needs your input:\n\n  Dash or underscore?\n\nYour answer: \nYour answer: underscore");
+  expect(readFileSync(at("worktrees/app-goals-demo/made.txt"), "utf8")).toContain("The answer: underscore");
+});
+
+it("pauses at an approval when nobody can give it", async () => {
   const { code, output } = await run(["run", "goals/demo.yaml"]);
-  expect(code).toBe(2);
-  expect(output).toContain("run it in a terminal");
-  expect(existsSync(at("worktrees"))).toBe(false);
+  expect(code, output).toBe(3);
+  expect(output).toContain('step "build" needs a person\'s approval');
 });
 
 it("says why a goal didn't pass", async () => {

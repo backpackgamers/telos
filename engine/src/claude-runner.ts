@@ -107,10 +107,8 @@ function finish(result: any, tokens: Tokens, request: RunRequest, missing: strin
     const errors = Array.isArray(result.errors) ? result.errors.join("; ") : "";
     return { status: "failed", text, error: errors || text || String(result.subtype), tokens, denied };
   }
-  if (!request.answerSchema) return { status: "done", text, tokens, denied };
   const answer: unknown = result.structured_output;
-  if (answer === undefined || answer === null) return { status: "failed", text, error: "the agent gave no answer in the form asked for", tokens, denied };
-  return { status: "done", text, answer, tokens, denied };
+  return { status: "done", text, ...(request.answerSchema && answer !== undefined && { answer }), tokens, denied };
 }
 
 /** Reads the CLI's stream-json output, a line at a time. */
@@ -137,6 +135,7 @@ class OutputReader {
     for (const block of content) if (block.type === "tool_use") this.tried.add(block.name);
     const events = content.flatMap((block): RunEvent[] => {
       if (block.type === "text" && message.type === "assistant") return [{ type: "text", text: block.text }];
+      if (block.type === "tool_use" && block.name === ANSWER_TOOL) return []; // the caller gets it as `answer`
       if (block.type === "tool_use") return [{ type: "tool", name: block.name, input: block.input }];
       if (block.type === "tool_result") return [{ type: "tool_result", ok: !block.is_error, text: textOf(block.content) }];
       return [];

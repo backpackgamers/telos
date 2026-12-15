@@ -22,11 +22,12 @@ if (!resolved.ok) return resolved.errors; // [{ path: "steps[1].gates[0].agent",
 const result = await runGoal(resolved.goal, {
   worktreesDir, // absolute, outside the repo
   approve: async ({ step, summary, changes }) => ({ approved: false, feedback: "Shorter." }),
+  answer: async ({ agent, question }) => "Underscore.",
   onEvent: (event) => {}, // what's happening, for a person to see
   save: async (state) => {}, // how far it is: keep the last one to resume
   signal, // stops the goal
 });
-result.status; // passed | limit | stopped | failed
+result.status; // passed | limit | stopped | needs_input | failed
 ```
 
 Run `pnpm check` in this folder for the type check and tests. `pnpm test:real` checks
@@ -126,12 +127,27 @@ replies: have an agent write down what the next step needs.
 With `isolation: none`, the work happens in the repo's folder. Nothing is committed or
 put back, and a review that changes files isn't noticed.
 
+### Questions
+
+An agent doing the work can stop and ask for what only a person has, such as a decision
+or a phone number. So can a reviewer that can't judge without it. A new run then goes on
+in the same round, with the answer and the files so far.
+
+- **Answers stay in the step**, for all its rounds and its reviewers. Like the rest of
+  a step's context, they don't reach later steps. If one matters there, it belongs in
+  the goal's `objective`, or in a file.
+- **Nobody there:** without `answer` (or `approve`, for an approval), the goal ends as
+  `needs_input`. Resuming it asks first.
+- **Asking is always on.** In 30 small real goals (Haiku and Sonnet, 2026-12-14), agents
+  asked in all 12 that needed a person, and in none of the 18 that didn't.
+  It adds about 345 tokens to each working run (measured with Sonnet).
+
 ### Limits
 
-- **Rounds:** per step. A person who sends work back in the last round adds one.
+- **Rounds:** `guardrails.maxRounds` is for each step, and the same for all. A person who sends work back in the last round adds one.
 - **Tokens:** input, output and cache writes of every run, checked during runs too.
   Not cache reads: every turn rereads the conversation, so they'd swamp the rest.
-- **Minutes:** everything except waiting for an approval.
+- **Minutes:** everything except waiting for a person.
 
 ### Resuming
 
@@ -154,7 +170,6 @@ With `isolation: none` there's no telling what changed, so gates are always run 
 
 ### Not built yet
 
-- **Questions from an agent** in the middle of a run.
 - **A lock:** don't run two goals on one branch at once. (The CLI won't run the same
   goal file twice.)
 

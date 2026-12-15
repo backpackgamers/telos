@@ -70,9 +70,10 @@ describe("claudeRunner", () => {
     expect((await run("work", { agent: none })).denied).toEqual(["Write", "Read"]);
   });
 
-  it("needs an answer when one was asked for", async () => {
+  it("gives the answer when one was asked for, and the agent gave it", async () => {
     expect(await run("answer", { answerSchema: {} })).toMatchObject({ status: "done", answer: { passed: false } });
-    expect(await run("work", { answerSchema: {} })).toMatchObject({ status: "failed", error: expect.stringContaining("gave no answer") });
+    expect(await run("work", { answerSchema: {} })).not.toHaveProperty("answer");
+    expect(await run("answer")).not.toHaveProperty("answer");
   });
 
   it("says why a run failed", async () => {

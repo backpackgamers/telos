@@ -100,7 +100,8 @@ const step = z.strictObject({
   id: slug,
   agent: lookupName,
   prompt: text,
-  maxRounds: limit.optional(),
+  // It used to be allowed here, so say where it went.
+  maxRounds: z.never("goes in guardrails, for all steps").optional(),
   gates: z.array(gate).default([]),
 });
 
@@ -142,7 +143,6 @@ export const goalV1alpha1 = file.transform((f, ctx): Goal => {
     else agents[name] = { source: "goal", ...entry, runner: entry.runner ?? f.runner };
   }
 
-  const { maxRounds, ...guardrails } = f.guardrails;
   return {
     name: f.metadata.name,
     objective: f.objective,
@@ -150,7 +150,7 @@ export const goalV1alpha1 = file.transform((f, ctx): Goal => {
     plugins: f.plugins,
     workspace: f.workspace,
     agents,
-    steps: f.steps.map((s) => ({ ...s, maxRounds: s.maxRounds ?? maxRounds })),
-    guardrails,
+    steps: f.steps.map(({ maxRounds: _, ...s }) => s),
+    guardrails: f.guardrails,
   };
 });

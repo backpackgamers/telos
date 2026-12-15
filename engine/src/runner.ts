@@ -29,11 +29,11 @@ export type RunEvent =
   | { type: "tokens"; tokens: Tokens };
 
 export interface RunResult {
-  /** `failed` covers everything but the agent finishing: a crash, an API error, no answer. */
+  /** `failed` covers everything but the agent finishing: a crash, an API error. */
   status: "done" | "failed" | "stopped";
   /** The agent's last message. */
   text: string;
-  /** Matches `answerSchema`. Only when that was given and the run is done. */
+  /** Matches `answerSchema`, if that was given. Missing if the agent finished without giving one. */
   answer?: unknown;
   /** Why it failed. */
   error?: string;

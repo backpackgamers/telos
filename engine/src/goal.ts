@@ -56,12 +56,11 @@ export interface Tools {
   web: boolean | string[];
 }
 
-/** One loop: the agent works, then the gates judge in order, for up to `maxRounds` rounds. */
+/** One loop: the agent works, then the gates judge in order, for up to `guardrails.maxRounds` rounds. */
 export interface Step {
   id: string;
   agent: string;
   prompt: string;
-  maxRounds: number;
   gates: Gate[];
 }
 
@@ -70,8 +69,10 @@ export type Gate =
   | { type: "review"; agent: string; prompt: string }
   | { type: "approval" };
 
-/** Limits for the whole goal. The limit on rounds is on each step. */
+/** Limits for the whole goal, except for rounds. */
 export interface Guardrails {
+  /** For each step. */
+  maxRounds: number;
   maxTokens: number;
   maxMinutes: number;
 }

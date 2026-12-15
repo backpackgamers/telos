@@ -81,21 +81,19 @@ describe("a valid goal", () => {
           id: "plan",
           agent: "coder",
           prompt: "Write a short implementation plan to docs/plan.md. Change nothing else.",
-          maxRounds: 3,
           gates: [{ type: "approval" }],
         },
         {
           id: "build",
           agent: "coder",
           prompt: "Implement docs/plan.md, with tests.",
-          maxRounds: 5,
           gates: [
             { type: "check", command: "pnpm test" },
             { type: "review", agent: "reviewer", prompt: "Review the changes for bugs and missing tests." },
           ],
         },
       ],
-      guardrails: { maxTokens: 250000, maxMinutes: 30 },
+      guardrails: { maxRounds: 3, maxTokens: 250000, maxMinutes: 30 },
     });
   });
 
@@ -142,6 +140,7 @@ describe("errors", () => {
     ["no steps", edit([BASE.slice(BASE.indexOf("steps:"), BASE.indexOf("guardrails:")), "steps: []\n"]), ["15 steps: needs at least one step"]],
     ["a limit of 0", edit(["maxRounds: 3", "maxRounds: 0"]), ["23 guardrails.maxRounds: must be at least 1"]],
     ["part of a round", edit(["maxRounds: 3", "maxRounds: 1.5"]), ["23 guardrails.maxRounds: must be a whole number"]],
+    ["rounds on a step", edit(["prompt: Fix it.", "prompt: Fix it.\n    maxRounds: 5"]), ["19 steps[0].maxRounds: goes in guardrails, for all steps"]],
     ["an unknown gate", edit(["type: check", "type: test"]), ["20 steps[0].gates[0].type: must be check, review or approval"]],
     ["a gate with another gate's field", edit(["type: check", "type: approval"]), ["21 steps[0].gates[0].command: unknown field"]],
     ["a worktree without a branch", edit(["isolation: none", "isolation: worktree"]), ["6 workspace.branch: is required"]],

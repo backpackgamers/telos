@@ -26,12 +26,16 @@ export const goalState = z.object({
       /** Rounds a person gave it on top of maxRounds, by sending work back or resuming. */
       extraRounds: z.int().min(0),
       stage: z.enum(["work", "gates"]),
-      /** The round's work was started. Still true when resuming: it was cut off. */
+      /** The round's work was started, and isn't done: it's going, was cut off, or stopped to ask. */
       started: z.boolean(),
       /** Why the last round's work wasn't accepted. Empty in round 1. */
       feedback: z.string(),
       /** What the agent replied when it last finished. */
       summary: z.string(),
+      /** Asked, and not answered yet. */
+      question: z.object({ agent: z.string(), text: z.string() }).optional(),
+      /** For this step only: like everything else an agent is told, they don't reach later steps. */
+      answers: z.array(z.object({ agent: z.string(), question: z.string(), answer: z.string() })).default([]),
       /** This round's gates that passed, as they were then. */
       passedGates: z.array(z.unknown()),
       /** The commit they passed. */

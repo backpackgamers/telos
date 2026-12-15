@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { parseGoal, resolveGoal, runGoal, type GoalEvent } from "../src/index.ts";
+import { parseGoal, resolveGoal, runGoal, type GoalEvent, type GoalState } from "../src/index.ts";
 
 let root: string;
 const write = (file: string, text: string) => {
@@ -64,6 +64,33 @@ beforeEach(() => {
   git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "first");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+
+it("asks for what only a person knows, and goes on with the answer", async () => {
+  const yaml = GOAL.replace("prompt: Fix add.mjs.", "prompt: Write our support phone number, and nothing else, to phone.txt.")
+    .replace("command: node check.mjs", `command: node -e "require('fs').accessSync('phone.txt')"`)
+    .replace("prompt: Pass it if add is correct.", "prompt: Pass it if phone.txt has just our support phone number.")
+    .replace("objective: add(a, b) in add.mjs returns the sum of two numbers.", "objective: Our support phone number is in phone.txt.")
+    .replace(/  - id: note[^]*?(?=guardrails:)/, "");
+  const parsed = parseGoal(yaml);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+  const start = { goalDir: path.join(root, "goals") };
+  const resolved = await resolveGoal(parsed.goal, start);
+  if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors));
+
+  // Nobody's there, so it pauses. Then someone resumes it.
+  let state: GoalState | undefined;
+  const options = { worktreesDir: path.join(root, "worktrees"), save: (s: GoalState) => void (state = s) };
+  const paused = await runGoal(resolved.goal, options);
+  expect(paused, JSON.stringify(paused)).toMatchObject({ status: "needs_input" });
+
+  const again = await resolveGoal(parsed.goal, { ...start, ...(state && { resume: state }) });
+  if (!again.ok) throw new Error(JSON.stringify(again.errors));
+  const asked: string[] = [];
+  const result = await runGoal(again.goal, { ...options, answer: async ({ question }) => (asked.push(question), "555-0142") });
+  expect(result.status, JSON.stringify({ result, asked })).toBe("passed");
+  expect(asked).toHaveLength(1); // the reviewer saw the answer, so it didn't ask again
+  expect(readFileSync(path.join(result.path ?? "", "phone.txt"), "utf8")).toContain("555-0142");
+});
 
 it("takes a goal from its file to a finished branch", async () => {
   const parsed = parseGoal(GOAL);

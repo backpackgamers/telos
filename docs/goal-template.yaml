@@ -66,7 +66,6 @@ steps:
   - id: build
     agent: coder
     prompt: Implement docs/plan.md, with tests.
-    maxRounds: 5 # overrides guardrails.maxRounds
     gates:
       - type: check # passes when the command exits 0
         command: pnpm test
@@ -76,6 +75,6 @@ steps:
 
 # When a limit is reached, the engine stops and reports which one.
 guardrails:
-  maxRounds: 3 # per step
-  maxTokens: 250000 # whole goal; cache reads don't count
-  maxMinutes: 30 # whole goal; waiting for an approval doesn't count
+  maxRounds: 3 # for each step
+  maxTokens: 250000 # whole goal; only uncached tokens count, as cached ones cost far less
+  maxMinutes: 30 # whole goal; waiting for a person doesn't count
