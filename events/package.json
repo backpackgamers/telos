@@ -2,6 +2,7 @@
   "name": "@telos/events",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Runs a goal and shows its events and stats: the smallest wrapper around the engine.",
   "type": "module",
   "scripts": {

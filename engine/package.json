@@ -2,6 +2,7 @@
   "name": "@telos/engine",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Runs goals: agent loops with gates, described in a YAML file. No UI.",
   "type": "module",
   "exports": "./src/index.ts",

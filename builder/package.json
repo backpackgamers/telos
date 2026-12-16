@@ -2,6 +2,7 @@
   "name": "@telos/builder",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Builds a goal file from a project, agents and a loop.",
   "type": "module",
   "exports": "./src/build-goal.ts",
