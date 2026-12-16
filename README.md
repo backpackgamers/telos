@@ -18,14 +18,21 @@ steps whose gates (a check, a review, or your approval) send work back until it 
 You need Node.js 24 or later, pnpm, Git, and the Claude Code CLI, logged in.
 
 ```sh
+git clone https://github.com/backpackgamers/telos.git
+cd telos
 pnpm install
+npm install -g ./cli
 ```
 
-Then put `cli/bin` on your PATH, to use `telos` from any folder. In PowerShell, for the
-current window only:
+The last command lets you use `telos` from any folder. It links to this folder, so keep
+the folder, and run the command again if you move it. To update, run `git pull` and
+`pnpm install`. To uninstall, run `npm uninstall -g @telos/cli`.
+
+If PowerShell says that running scripts is disabled, use `telos.cmd` instead of `telos`, or
+allow local scripts for your user:
 
 ```powershell
-$env:Path += ";D:\develop\telos\cli\bin"
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
 ## Use it

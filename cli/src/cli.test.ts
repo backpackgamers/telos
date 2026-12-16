@@ -288,7 +288,8 @@ it("explains itself, and mistakes in the command", async () => {
 });
 
 it("starts from another folder, through its command file", () => {
-  const command = path.join(import.meta.dirname, "../bin", process.platform === "win32" ? "telos.cmd" : "telos");
-  const result = spawnSync(`"${command}" check goals/demo.yaml`, { cwd: root, encoding: "utf8", shell: true });
+  const cli = path.join(import.meta.dirname, "..");
+  const { bin } = JSON.parse(readFileSync(path.join(cli, "package.json"), "utf8"));
+  const result = spawnSync(process.execPath, [path.join(cli, bin.telos), "check", "goals/demo.yaml"], { cwd: root, encoding: "utf8" });
   expect(result, result.stderr).toMatchObject({ status: 0, stderr: "", stdout: expect.stringContaining("ready to run") });
 });

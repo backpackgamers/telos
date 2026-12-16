@@ -5,6 +5,9 @@
   "license": "MIT",
   "description": "The telos command: builds and runs goals in the terminal.",
   "type": "module",
+  "bin": {
+    "telos": "src/main.ts"
+  },
   "scripts": {
     "typecheck": "tsc",
     "test": "vitest run --dir src",

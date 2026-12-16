@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // Connects the `telos` command to the real terminal.
 import { homedir } from "node:os";
 import path from "node:path";
