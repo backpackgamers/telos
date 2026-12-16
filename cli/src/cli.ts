@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@telos/engine";
 import { build } from "./build.ts";
 import { deleteRun, isRunning, loadRun, runFile, saveRun, type Run } from "./runs.ts";
-import { clean, indent, painter, progress, tokensText } from "./show.ts";
+import { clean, indent, painter, progress, tokensText, usageText } from "./show.ts";
 
 export interface Terminal {
   /** Where the command was run. */
@@ -191,7 +191,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   if (result.message) print(indent(clean(result.message)));
   // Progress shows only its first line, and this often says what went wrong.
   if (result.status !== "passed" && result.summary) print(`\nThe agent's last words:\n\n${indent(clean(result.summary))}\n`);
-  print(`${tokensText(result.tokens)}\n${result.minutes.toFixed(1)} minutes`);
+  print(`${usageText(result)}\n${tokensText(result.tokens)}\n${result.minutes.toFixed(1)} minutes`);
   if (result.eventError) print(`\nSome of what happened couldn't be shown: ${clean(result.eventError)}`);
   const next = whatNext(goal, result);
   if (next) print(`\n${next}`);

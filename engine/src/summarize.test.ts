@@ -17,7 +17,7 @@ const soFar = (input: number, ...args: Parameters<typeof run>): EventBody => ({ 
 const at = { step: "s", round: 1 };
 const asked: EventBody = { type: "question_asked", agent: "coder", question: "Which?", ...at };
 const answered: EventBody = { type: "question_answered", agent: "coder", answer: "This.", ...at };
-const finish = (status: "passed" | "stopped" | "needs_input"): EventBody => ({ type: "goal_finished", status, tokens: tokens(0), minutes: 0 });
+const finish = (status: "passed" | "stopped" | "needs_input"): EventBody => ({ type: "goal_finished", status, tokens: tokens(0), agentRuns: 0, minutes: 0 });
 
 it("adds up a run by step, agent and round", () => {
   const stats = summarize(

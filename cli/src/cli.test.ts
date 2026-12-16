@@ -103,9 +103,19 @@ it("runs a goal, with a person sending it back once", async () => {
   expect(output).toContain("The agent says:\n\n  Built it.\n");
   expect(output).toContain("  A\tmade.txt");
   expect(output).toContain("✗ approval sent it back\n    Shorter.");
-  expect(output).toContain("✓ The goal passed\n10,246 tokens, 10,000 of them cached\n");
+  expect(output).toContain("✓ The goal passed\n2 agent runs\n10,246 tokens, 10,000 of them cached\n");
   expect(output).toContain("merge goals/demo");
   expect(output).not.toMatch(/[\u001b\u0007]/);
+});
+
+it("adds up agent runs, turns and the estimated cost, also after resuming", async () => {
+  const act = () => ({ text: "Built it.", turns: 2, costUsd: 0.006 });
+  const first = await run(["run", "goals/demo.yaml"], { act });
+  expect(first.code, first.output).toBe(3);
+  expect(first.output).toContain("\n1 agent run · 2 turns · est. cost under $0.01\n");
+  const second = await run(["resume", "goals/demo.yaml"], { act, answers: ["n", "Shorter.", "", "y"] });
+  expect(second.code, second.output).toBe(0);
+  expect(second.output).toContain("\n2 agent runs · 4 turns · est. cost $0.01\n");
 });
 
 it("checks a goal without running it", async () => {

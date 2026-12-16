@@ -24,6 +24,16 @@ export const tokensText = (t: GoalResult["tokens"]) => {
   return t.cacheRead > 0 ? `${total}, ${t.cacheRead.toLocaleString("en-US")} of them cached` : total;
 };
 
+/** Turns and cost only if the vendor gave them. */
+export const usageText = ({ agentRuns, turns, costUsd }: Pick<GoalResult, "agentRuns" | "turns" | "costUsd">) => {
+  const count = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
+  return [
+    count(agentRuns, "agent run"),
+    ...(turns !== undefined ? [count(turns, "turn")] : []),
+    ...(costUsd !== undefined ? [`est. cost ${costUsd > 0 && costUsd < 0.01 ? "under $0.01" : `$${costUsd.toFixed(2)}`}`] : []),
+  ].join(" · ");
+};
+
 const MAX_LINE = 110;
 
 const oneLine = (text: string) => {

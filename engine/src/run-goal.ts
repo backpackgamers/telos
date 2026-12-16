@@ -81,6 +81,12 @@ export interface GoalResult {
   path?: string;
   branch?: string;
   tokens: Omit<Tokens, "complete">;
+  /** One that was paused for a question and resumed counts once. */
+  agentRuns: number;
+  /** An estimate, of the agent runs whose vendor gives one: low if one was cut off. Missing if none did. */
+  costUsd?: number;
+  /** Likewise. */
+  turns?: number;
   /** Without waiting for a person. */
   minutes: number;
   /** The first error from `onEvent`, if it had any: what it does with events may have missed some. */
@@ -171,6 +177,7 @@ class GoalRun {
           },
           passedSteps: [],
           tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          agentRuns: 0,
           minutes: 0,
         };
     const { maxMinutes } = goal.guardrails;
@@ -220,6 +227,9 @@ class GoalRun {
       ...(this.#path && { path: this.#path }),
       ...(this.#worktree && { branch: this.#worktree.branch }),
       tokens: this.#state.tokens,
+      agentRuns: this.#state.agentRuns,
+      ...(this.#state.costUsd !== undefined && { costUsd: this.#state.costUsd }),
+      ...(this.#state.turns !== undefined && { turns: this.#state.turns }),
       minutes: this.#clock.minutes(),
     };
     this.#emit({ type: "goal_finished", ...result });
@@ -587,6 +597,11 @@ class GoalRun {
       },
     });
     for (const key of ["input", "output", "cacheRead", "cacheWrite"] as const) this.#state.tokens[key] += result.tokens[key];
+    if (!earlier) this.#state.agentRuns++;
+    for (const key of ["costUsd", "turns"] as const) {
+      const value = result[key];
+      if (value !== undefined) this.#state[key] = (this.#state[key] ?? 0) + value;
+    }
     const used = addUsed(result, Math.round(performance.now() - startedAt), earlier?.used);
     if (result.status === "done" && questionIn(result) && result.session !== undefined) {
       this.#emit({ type: "agent_paused", ...run, ...used });

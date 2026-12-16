@@ -333,6 +333,7 @@ describe("questions", () => {
       expect(first?.ms).toBeLessThan(2000); // without the waits
       const stats = summarize(events);
       expect(stats).toMatchObject({ agentRuns: 4, questions: 3, tokens: result.tokens });
+      expect(result.agentRuns).toBe(4);
       expect(stats?.agentMs).toBe(events.reduce((ms, e) => ms + (e.type === "agent_finished" ? e.ms : 0), 0));
     }, 20_000);
 
@@ -433,6 +434,8 @@ describe("events", () => {
     expect(events[15]).toMatchObject({ exitCode: 0 });
     expect(events[20]).toMatchObject({ summary: "Done.", changes: [expect.stringContaining("b.txt")] });
     expect(events.at(-1)).toMatchObject({ status: "passed", tokens: result.tokens });
+    const { agentRuns, costUsd, turns } = summarize(events)!;
+    expect(result).toMatchObject({ agentRuns, costUsd, turns });
 
     const { input, output, cacheRead, cacheWrite } = summarize(events)!.tokens;
     expect({ input, output, cacheRead, cacheWrite }).toEqual(result.tokens);

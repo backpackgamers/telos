@@ -74,6 +74,10 @@ export const goalState = z.object({
     })
     .optional(),
   tokens: z.object({ input: count, output: count, cacheRead: count, cacheWrite: count }),
+  /** Not in progress saved before it was counted. */
+  agentRuns: z.int().min(0).default(0),
+  costUsd: count.optional(),
+  turns: count.optional(),
   minutes: count,
 });
 
