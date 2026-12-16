@@ -175,6 +175,11 @@ show a run later, keep its events. They're plain JSON, listed in `src/events.ts`
 - **An agent's terminal** is the `agent` events with one `agentRun`: what it said, the
   tools it used and their results. A question pauses an agent run (`agent_paused`) and the
   answer resumes it (`agent_resumed`), so it's one run, and its numbers are for all of it.
+- **A gate** is everything between its `gate_started` and `gate_finished`, since gates run
+  one at a time. `step`, `round` and `index` (its place in the step's `gates`) say which
+  one it is. If it's still open at `goal_finished`, it was cut off or needs a person.
+  Resuming starts it again with the same three, so the latest counts. An open question is
+  asked again before that.
 - **One agent run's stats** are in its `agent_finished`: model, tokens, estimated cost,
   turns and working time. Don't add up `agent_paused` or `tokens` events: they're totals
   so far. A run that never finished has only those.

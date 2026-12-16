@@ -416,9 +416,9 @@ describe("events", () => {
       "goal_started", "workspace_ready", "round_started",
       "agent_started", "agent", "agent_finished", "commit", "question_asked", "question_answered",
       "agent_started", "agent", "agent_finished", "commit",
-      "command_started", "command_output", "command_finished", "gate_finished",
-      "agent_started", "agent_finished", "gate_finished",
-      "approval_asked", "approval_given", "gate_finished",
+      "gate_started", "command_started", "command_output", "command_finished", "gate_finished",
+      "gate_started", "agent_started", "agent_finished", "gate_finished",
+      "gate_started", "approval_asked", "approval_given", "gate_finished",
       "step_passed", "goal_finished",
     ]);
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
@@ -430,9 +430,12 @@ describe("events", () => {
     expect(events[4]).toMatchObject({ agentRun: 4, event: { type: "text", text: "Working." } });
     expect(events[5]).toMatchObject({ agentRun: 4, status: "done", tokens, costUsd: 0.1, turns: 3 });
     expect(events[10]).toMatchObject({ agentRun: 10 }); // the same agent and round, but another run
-    expect(events[14]).toMatchObject({ step: "s1", round: 1, text: expect.stringContaining("testing") });
-    expect(events[15]).toMatchObject({ exitCode: 0 });
-    expect(events[20]).toMatchObject({ summary: "Done.", changes: [expect.stringContaining("b.txt")] });
+    expect(events[15]).toMatchObject({ step: "s1", round: 1, text: expect.stringContaining("testing") });
+    expect(events[16]).toMatchObject({ exitCode: 0 });
+    expect(events[23]).toMatchObject({ summary: "Done.", changes: [expect.stringContaining("b.txt")] });
+    const gates = ["check", "review", "approval"].map((gate, index) => ({ step: "s1", round: 1, gate, index }));
+    expect(events.filter((e) => e.type === "gate_started")).toMatchObject(gates);
+    expect(events.filter((e) => e.type === "gate_finished")).toMatchObject(gates.map((gate) => ({ ...gate, passed: true })));
     expect(events.at(-1)).toMatchObject({ status: "passed", tokens: result.tokens });
     const { agentRuns, costUsd, turns } = summarize(events)!;
     expect(result).toMatchObject({ agentRuns, costUsd, turns });

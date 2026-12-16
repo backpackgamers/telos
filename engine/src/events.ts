@@ -33,6 +33,13 @@ interface AgentRun extends Place {
   role: "work" | "review";
 }
 
+/** A gate in one round. */
+interface GateRun extends Place {
+  gate: Gate["type"];
+  /** Its place in the step's `gates`, from 0. */
+  index: number;
+}
+
 export type EventBody =
   /** The first event, and again each time the run is resumed. `path` is the goal's workspace. */
   | { type: "goal_started"; goal: string; path: string; resumed: boolean }
@@ -62,7 +69,12 @@ export type EventBody =
   | ({ type: "question_answered"; agent: string; answer: string } & Place)
   | ({ type: "approval_asked"; summary: string; changes: string[] } & Place)
   | ({ type: "approval_given"; approved: boolean; feedback: string } & Place)
-  | ({ type: "gate_finished"; gate: Gate["type"]; passed: boolean; findings: string } & Place)
+  /**
+   * What the gate does comes next: a command, a reviewer or an approval. Gates run one at
+   * a time. Missing its gate_finished if the goal ended first; resuming starts it again.
+   */
+  | ({ type: "gate_started" } & GateRun)
+  | ({ type: "gate_finished"; passed: boolean; findings: string } & GateRun)
   | ({ type: "commit"; commit: string } & Place)
   | { type: "step_passed"; step: string }
   /** The last event, until the run is resumed. Missing if the program was killed. */

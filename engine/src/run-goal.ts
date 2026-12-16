@@ -418,13 +418,15 @@ class GoalRun {
     for (const [i, gate] of step.gates.entries()) {
       if (i < first) continue;
       this.#stop.signal.throwIfAborted();
+      const run = { step: step.id, round, gate: gate.type, index: i };
+      this.#emit({ type: "gate_started", ...run });
       const verdict =
         gate.type === "check"
           ? await this.#check(gate.command, { step: step.id, round })
           : gate.type === "review"
             ? await this.#review(step, gate, current)
             : await this.#approval(current);
-      this.#emit({ type: "gate_finished", step: step.id, round, gate: gate.type, ...verdict });
+      this.#emit({ type: "gate_finished", ...run, ...verdict });
       if (!verdict.passed) return { gate: gate.type, findings: verdict.findings };
 
       current.passedGates = step.gates.slice(0, i + 1);

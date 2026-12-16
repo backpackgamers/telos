@@ -118,6 +118,11 @@ it("goes back to waiting for a person, without redoing the work or the gates bef
   expect(second.requests).toEqual([]);
   expect(checksRun()).toBe(1);
   expect(asked).toEqual(["coder 1"]);
+
+  // The open gate starts again as the same one, and the gates before it don't.
+  const gates = (events: GoalEvent[]) => events.flatMap((e) => (e.type === "gate_started" || e.type === "gate_finished" ? `${e.type} ${e.index}` : []));
+  expect(gates(first.events)).toEqual(["gate_started 0", "gate_finished 0", "gate_started 1", "gate_finished 1", "gate_started 2"]);
+  expect(gates(second.events)).toEqual(["gate_started 2", "gate_finished 2"]);
 });
 
 it("asks an open question first, then goes on where it was asked", async () => {
