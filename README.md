@@ -10,7 +10,7 @@ steps whose gates (a check, a review, or your approval) send work back until it 
 - [`engine/`](engine/README.md): runs goals. It has no UI, and everything else uses it.
 - [`builder/`](builder/README.md): builds goal files from parts that goals share.
 - `cli/`: the `telos` command.
-- `events/`: a much smaller alternative, which shows a goal's events and stats. Start from
+- `event-viewer/`: a much smaller alternative, which shows a goal's events and stats. Start from
   it to build another wrapper, such as a board.
 
 ## Set up
@@ -75,7 +75,7 @@ file, such as Markdown.
 To see every event and the stats of each agent run instead, from this folder:
 
 ```sh
-node events/src/main.ts my-goal.yaml
+node event-viewer/src/main.ts my-goal.yaml
 ```
 
 It keeps the events in a file, and can show the stats again from that. It can't resume.

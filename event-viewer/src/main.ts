@@ -1,7 +1,7 @@
 // Shows a goal's events as they happen, keeps them in a file, and adds up the stats.
 //
-//   node events/src/main.ts my-goal.yaml       runs the goal
-//   node events/src/main.ts <run id>.jsonl     only the stats, from a file it made
+//   node event-viewer/src/main.ts my-goal.yaml       runs the goal
+//   node event-viewer/src/main.ts <run id>.jsonl     only the stats, from a file it made
 //
 // The smallest wrapper around the engine, to copy from for a board. It can't resume
 // a goal: use `telos` (cli/) for real work.

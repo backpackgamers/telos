@@ -196,8 +196,8 @@ An agent cut off when the program is killed has no `agent_finished`. `summarize`
 uses its last count and says `complete: false`. The totals in `goal_finished`, and the
 token limit, leave it out.
 
-To see it all, use the wrapper in [`events/`](../events/src/main.ts), from the repo's
-root: `node events/src/main.ts docs/examples/math-test.yaml`.
+To see it all, use the wrapper in [`event-viewer/`](../event-viewer/src/main.ts), from the repo's
+root: `node event-viewer/src/main.ts docs/examples/math-test.yaml`.
 
 ### Resuming
 

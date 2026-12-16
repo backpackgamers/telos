@@ -1,5 +1,5 @@
 {
-  "name": "@telos/events",
+  "name": "@telos/event-viewer",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
