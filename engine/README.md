@@ -11,7 +11,7 @@ The goal format is shown in [`docs/templates/goal.yaml`](../docs/templates/goal.
 | `runGoal(resolved, options)` | Built | The resolved goal | Runs the steps and gates, in one worktree. |
 
 ```ts
-import { parseGoal, resolveGoal, runGoal, summarize } from "@gol/engine";
+import { parseGoal, resolveGoal, runGoal, summarize } from "@telos/engine";
 
 const parsed = parseGoal(text);
 if (!parsed.ok) return parsed.errors; // [{ line: 18, path: "steps[0].prompt", message: "is required" }]

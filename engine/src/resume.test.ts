@@ -19,7 +19,7 @@ const commits = () => git(app(), "log", "--format=%s", "main..goals/g").split("\
 const reviewerFile = (instructions: string) => `---\nname: reviewer\nmodel: m\ntools: Read\n---\n${instructions}\n`;
 
 beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "gol-resume-")));
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-resume-")));
   mkdirSync(path.join(app(), ".claude/agents"), { recursive: true });
   writeFileSync(path.join(app(), ".claude/agents/reviewer.md"), reviewerFile("reviewer"));
   git(app(), "init", "-q", "-b", "main");

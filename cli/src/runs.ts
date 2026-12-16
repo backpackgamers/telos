@@ -1,9 +1,9 @@
-// Where the `gol` command keeps how far each goal is, so it can be resumed.
+// Where the `telos` command keeps how far each goal is, so it can be resumed.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import type { GoalState } from "@gol/engine";
+import type { GoalState } from "@telos/engine";
 
 export interface Run {
   goalFile: string;

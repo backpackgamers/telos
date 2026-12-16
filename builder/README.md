@@ -4,7 +4,7 @@ Makes a goal file from a project, agents, a loop, a name and an objective. The e
 doesn't know about it: what it makes is a complete goal, like one written by hand.
 
 ```ts
-import { buildGoal } from "@gol/builder";
+import { buildGoal } from "@telos/builder";
 
 const built = await buildGoal({
   project, // these three are files. Every path is absolute
@@ -35,4 +35,4 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **The branch** is `goals/<name>`. To use another, change it in the built goal.
 - **Comments** in the shared files aren't copied.
 - **It checks the format only.** Whether the repo, agents and skills exist is for
-  `resolveGoal`, or `gol check`.
+  `resolveGoal`, or `telos check`.

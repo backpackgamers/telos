@@ -1,6 +1,6 @@
 // The files a goal is built from: a project, agents and a loop. docs/templates/project.yaml,
 // docs/templates/agents.yaml and docs/templates/loop.yaml show every field.
-import { partsV1alpha1 } from "@gol/engine";
+import { partsV1alpha1 } from "@telos/engine";
 import { z } from "zod";
 
 const { text, vendorName, gitRef, agent, step, guardrails } = partsV1alpha1;

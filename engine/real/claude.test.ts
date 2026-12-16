@@ -20,7 +20,7 @@ const write = (file: string, text: string) => {
 };
 
 beforeAll(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "gol-real-")));
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-real-")));
   write("app/hello.txt", "pelican\n");
   write("secret.txt", "walrus\n");
   // A repo that tries to widen its agents.

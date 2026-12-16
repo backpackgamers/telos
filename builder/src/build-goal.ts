@@ -2,7 +2,7 @@
 // that needs none of them. Only reads: the caller decides where the goal is saved.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { parseFile, parseGoal, type FileResult } from "@gol/engine";
+import { parseFile, parseGoal, type FileResult } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
 import { AGENTS, LOOP, PROJECT, type AgentsFile, type LoopFile, type ProjectFile } from "./sources.ts";

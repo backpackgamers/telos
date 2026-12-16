@@ -1,5 +1,5 @@
 {
-  "name": "@gol/events",
+  "name": "@telos/events",
   "version": "0.1.0",
   "private": true,
   "description": "Runs a goal and shows its events and stats: the smallest wrapper around the engine.",
@@ -12,6 +12,6 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@gol/engine": "workspace:*"
+    "@telos/engine": "workspace:*"
   }
 }

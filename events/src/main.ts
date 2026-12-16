@@ -4,12 +4,12 @@
 //   node events/src/main.ts <run id>.jsonl     only the stats, from a file it made
 //
 // The smallest wrapper around the engine, to copy from for a board. It can't resume
-// a goal: use `gol` (cli/) for real work.
+// a goal: use `telos` (cli/) for real work.
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
-import { parseGoal, resolveGoal, runGoal, summarize, type GoalEvent, type Usage } from "@gol/engine";
+import { parseGoal, resolveGoal, runGoal, summarize, type GoalEvent, type Usage } from "@telos/engine";
 
 const [file] = process.argv.slice(2);
 if (!file) {
@@ -28,7 +28,7 @@ async function run(goalFile: string): Promise<void> {
   const resolved = await resolveGoal(parsed.goal, { goalDir: path.dirname(path.resolve(goalFile)) });
   if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors, null, 2));
 
-  const folder = path.join(tmpdir(), "gol-events");
+  const folder = path.join(tmpdir(), "telos-events");
   mkdirSync(folder, { recursive: true });
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   const stop = new AbortController();
@@ -36,7 +36,7 @@ async function run(goalFile: string): Promise<void> {
 
   const events: GoalEvent[] = [];
   const result = await runGoal(resolved.goal, {
-    worktreesDir: path.join(homedir(), ".gol", "worktrees"),
+    worktreesDir: path.join(homedir(), ".telos", "worktrees"),
     signal: stop.signal,
     onEvent: (event) => {
       events.push(event);

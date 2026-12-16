@@ -14,15 +14,15 @@ From this folder:
 ```sh
 node make-apps.mjs
 
-gol build multiply --project calculator.yaml --objective "Add a multiply(a, b) function."
-gol build farewell --project greeter.yaml --objective "Add a goodbye(name) function that returns 'Goodbye, <name>!'."
+telos build multiply --project calculator.yaml --objective "Add a multiply(a, b) function."
+telos build farewell --project greeter.yaml --objective "Add a goodbye(name) function that returns 'Goodbye, <name>!'."
 
-gol run multiply.yaml
-gol run farewell.yaml
+telos run multiply.yaml
+telos run farewell.yaml
 ```
 
 Compare `multiply.yaml` and `farewell.yaml`: the steps are the same, but `${test}` became
 `node check.mjs` in one and `node --test` in the other.
 
 Running them uses some Haiku tokens. The work ends up on a branch in the app's repo, and
-`gol run` shows how to see and merge it. Git ignores the apps and these two goals.
+`telos run` shows how to see and merge it. Git ignores the apps and these two goals.

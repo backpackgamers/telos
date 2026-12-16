@@ -1,4 +1,4 @@
-# Project template: what stays the same between a project's goals. `gol build` makes
+# Project template: what stays the same between a project's goals. `telos build` makes
 # goals from it. Paths are absolute, or relative to this file's folder.
 # DRAFT: goals/v1alpha1 may still change.
 
@@ -24,7 +24,7 @@ instructionFiles:
 plugins:
   - ../plugins/backend
 
-# Optional: what to use when `gol build` isn't given --agents or --loop.
+# Optional: what to use when `telos build` isn't given --agents or --loop.
 agents: ./agents.yaml
 loop: ./loop.yaml
 

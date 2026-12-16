@@ -20,7 +20,7 @@ importers:
 
   builder:
     dependencies:
-      '@gol/engine':
+      '@telos/engine':
         specifier: workspace:*
         version: link:../engine
       yaml:
@@ -32,10 +32,10 @@ importers:
 
   cli:
     dependencies:
-      '@gol/builder':
+      '@telos/builder':
         specifier: workspace:*
         version: link:../builder
-      '@gol/engine':
+      '@telos/engine':
         specifier: workspace:*
         version: link:../engine
 
@@ -50,7 +50,7 @@ importers:
 
   events:
     dependencies:
-      '@gol/engine':
+      '@telos/engine':
         specifier: workspace:*
         version: link:../engine
 

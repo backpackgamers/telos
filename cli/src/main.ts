@@ -1,8 +1,8 @@
-// Connects the `gol` command to the real terminal.
+// Connects the `telos` command to the real terminal.
 import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
-import { gol } from "./cli.ts";
+import { telos } from "./cli.ts";
 
 const { stdin, stdout } = process;
 const stop = new AbortController();
@@ -25,12 +25,12 @@ async function ask(question: string, signal: AbortSignal): Promise<string> {
   }
 }
 
-process.exitCode = await gol(process.argv.slice(2), {
+process.exitCode = await telos(process.argv.slice(2), {
   cwd: process.cwd(),
   print: (text) => console.log(text),
   ...(stdin.isTTY && stdout.isTTY && { ask }),
   color: stdout.isTTY === true && !process.env["NO_COLOR"],
   signal: stop.signal,
-  worktreesDir: path.join(homedir(), ".gol", "worktrees"),
-  runsDir: path.join(homedir(), ".gol", "runs"),
+  worktreesDir: path.join(homedir(), ".telos", "worktrees"),
+  runsDir: path.join(homedir(), ".telos", "runs"),
 });

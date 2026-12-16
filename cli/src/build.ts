@@ -1,7 +1,7 @@
-// `gol build`: saves the goal that the builder makes, without losing one that's there.
+// `telos build`: saves the goal that the builder makes, without losing one that's there.
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { buildGoal } from "@gol/builder";
+import { buildGoal } from "@telos/builder";
 
 export interface BuildArgs {
   name: string;

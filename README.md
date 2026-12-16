@@ -1,4 +1,4 @@
-# gol
+# telos
 
 Runs goals with coding agents. A goal is a YAML file: an objective, the agents, and
 steps whose gates (a check, a review, or your approval) send work back until it passes.
@@ -9,7 +9,7 @@ steps whose gates (a check, a review, or your approval) send work back until it 
   [two projects that share parts](docs/examples/shared-parts/README.md).
 - [`engine/`](engine/README.md): runs goals. It has no UI, and everything else uses it.
 - [`builder/`](builder/README.md): builds goal files from parts that goals share.
-- `cli/`: the `gol` command.
+- `cli/`: the `telos` command.
 - `events/`: a much smaller alternative, which shows a goal's events and stats. Start from
   it to build another wrapper, such as a board.
 
@@ -21,26 +21,26 @@ You need Node.js 24 or later, pnpm, Git, and the Claude Code CLI, logged in.
 pnpm install
 ```
 
-Then put `cli/bin` on your PATH, to use `gol` from any folder. In PowerShell, for the
+Then put `cli/bin` on your PATH, to use `telos` from any folder. In PowerShell, for the
 current window only:
 
 ```powershell
-$env:Path += ";D:\develop\goals\cli\bin"
+$env:Path += ";D:\develop\telos\cli\bin"
 ```
 
 ## Use it
 
 ```sh
-gol check my-goal.yaml   # is it right? Uses no tokens
-gol run my-goal.yaml     # run it
-gol resume my-goal.yaml  # go on after it stopped, failed or reached a limit
-gol --help
+telos check my-goal.yaml   # is it right? Uses no tokens
+telos run my-goal.yaml     # run it
+telos resume my-goal.yaml  # go on after it stopped, failed or reached a limit
+telos --help
 ```
 
 A run shows what the agents do, asks for your approval where the goal says so, and asks
 you when an agent needs something only you know. It ends with the commands to see, merge and clean up the work. Nothing is merged or pushed
 for you. **Ctrl+C** stops a run and keeps its work so far. You can change the goal file
-before you resume it. Progress and worktrees are kept in `~/.gol`.
+before you resume it. Progress and worktrees are kept in `~/.telos`.
 
 ### Build goals from shared parts
 
@@ -53,11 +53,11 @@ files, and build each goal from them. To see it work, try the
 - [`loop.yaml`](docs/templates/loop.yaml): steps and their gates, for any project.
 
 ```sh
-gol build login-rate-limit --project my-app.yaml --objective "Limit failed logins to 5 per minute per IP."
-gol run login-rate-limit.yaml
+telos build login-rate-limit --project my-app.yaml --objective "Limit failed logins to 5 per minute per IP."
+telos run login-rate-limit.yaml
 ```
 
-`gol build` makes a complete goal file in the current folder, which you can edit. Later
+`telos build` makes a complete goal file in the current folder, which you can edit. Later
 changes to the shared files don't reach it. `--agents` and `--loop` replace the ones the
 project names, and `--objective-file` reads a longer objective from any text
 file, such as Markdown.

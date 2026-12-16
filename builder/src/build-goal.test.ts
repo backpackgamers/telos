@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { parseGoal } from "@gol/engine";
+import { parseGoal } from "@telos/engine";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { buildGoal, type BuildOptions } from "./build-goal.ts";
 
@@ -55,7 +55,7 @@ steps:
 `;
 
 beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "gol-build-")));
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-build-")));
   write("projects/app.yaml", PROJECT);
   write("shared/agents.yaml", AGENTS);
   write("shared/loop.yaml", LOOP);
