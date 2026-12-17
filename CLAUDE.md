@@ -3,6 +3,12 @@
 Runs goals with coding agents. See [README.md](README.md) for the layout and
 [engine/README.md](engine/README.md) for how the engine works.
 
+## What it's for
+
+**Telos makes things; it doesn't operate them.** A goal ends in something that can be
+judged and redone: code, a document, an answer. Acting in other apps, such as sending
+email, is the job of what it builds. Don't assume that what's made is code.
+
 ## Keep it open to other vendors
 
 Only Claude Code runs agents today, but Codex and Copilot may be added later. Don't
