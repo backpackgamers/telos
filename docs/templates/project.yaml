@@ -1,5 +1,6 @@
 # Project template: what stays the same between a project's goals. `telos build` makes
-# goals from it. Paths are absolute, or relative to this file's folder.
+# goals from it. Paths are absolute, or relative to this file's folder. Prefer
+# relative, unless goals will be moved without this file (see README.md).
 # DRAFT: goals/v1alpha1 may still change.
 
 apiVersion: goals/v1alpha1

@@ -6,7 +6,7 @@ apiVersion: goals/v1alpha1
 kind: Agents
 
 # Optional: plugins that agents here come from, beside the project's own. Absolute, or
-# relative to this file's folder.
+# relative to this file's folder: prefer relative, unless goals will be moved alone.
 plugins:
   - ../plugins/backend
 

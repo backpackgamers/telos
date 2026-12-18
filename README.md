@@ -70,6 +70,12 @@ changes to the shared files don't reach it. `--agents` and `--loop` replace the 
 project names, and `--objective-file` reads a longer objective from any text
 file, such as Markdown.
 
+In the goal, a relative path from the shared files starts from the goal's folder,
+and an absolute path is kept as it is. Use relative paths when goals stay beside
+the files they point to, such as in the same repo: they keep working when the
+whole tree is cloned or moved. Use absolute paths when goals will be moved on
+their own.
+
 ### See the events
 
 To see every event and the stats of each agent run instead, from this folder:
