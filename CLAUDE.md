@@ -20,7 +20,7 @@ build them until asked. Do keep every change from making them harder to add:
   `.claude` paths belong in their Claude implementations, not in `run-goal.ts`, `cli/`,
   `builder/` or `event-viewer/`.
 - **The goal format, events and saved state are neutral.** Tools are `read`, `edit`,
-  `shell` and `web`, and the runner translates them.
+  `shell`, `search` and `fetch`, and the runner translates them.
 - **What a vendor may not have is optional**, such as cost, turns and reopening a
   session. Code that uses it must work without it. Limits count tokens, not cost, for
   this reason.

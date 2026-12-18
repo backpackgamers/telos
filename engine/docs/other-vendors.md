@@ -28,6 +28,26 @@ a repo needs one in each vendor's folder.
 
 Every vendor's skill is a folder; Claude Code and Codex document a `SKILL.md` in it.
 
+## Web tools
+
+Telos has `search` (search the web) and `fetch` (read pages, optionally only on listed
+sites), because two of the three vendors split them that way. From search summaries on
+2026-12-17, not yet checked against the vendors' docs:
+
+| | `search` | `fetch` | Limit to sites |
+|---|---|---|---|
+| Claude Code | `WebSearch` | `WebFetch` | Fetching only (`WebFetch(domain:…)`) |
+| Copilot CLI | `web_search` | `web_fetch` | Fetching (`--allow-url`, which also covers `curl` and `wget`) |
+| Codex | `web_search` | The same tool (`open_page`, `find_in_page`) | `tools.web_search.allowed_domains`, presumably for both |
+
+- **Codex** can't give `search` without `fetch`: its runner must refuse that. With
+  `fetch: [sites]`, `allowed_domains` would limit searching to those sites too. That's
+  tighter than asked, never looser.
+- **Codex's search** is `cached` (an OpenAI index) by default, or `live` (`--search`).
+  Decide which `search` means, and whether `cached` can open pages at all.
+- **Copilot** before v1.0.100 reportedly ignored `- web` in an agent file in headless
+  runs. Name `web_search` and `web_fetch` instead.
+
 ## Plugins
 
 - **Copilot** reads Claude's manifest (`.claude-plugin/plugin.json`), as one of

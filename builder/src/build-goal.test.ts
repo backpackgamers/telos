@@ -186,7 +186,7 @@ it("says which file and line a mistake is in", async () => {
   write("shared/agents.yaml", AGENTS.replace("[read, shell", "[fly, shell"));
   write("shared/loop.yaml", LOOP.replace("type: check", "type: chek"));
   expect(await errors()).toEqual([
-    "agents.yaml:6 agents.coder.tools[0]: must be read, edit, shell or web; shell and web can take a list, e.g. shell: [\"pnpm *\"]",
+    "agents.yaml:6 agents.coder.tools[0]: must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]",
     "loop.yaml:8 steps[0].gates[0].type: must be check, review or approval",
   ]);
   write("projects/app.yaml", PROJECT.replace("base: main", "branch: mine").replace("maxRounds: 3, ", ""));

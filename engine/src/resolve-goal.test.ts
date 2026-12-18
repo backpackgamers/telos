@@ -54,7 +54,7 @@ const using = (use: string, extra = {}): Partial<Goal> => ({
   agents: { reviewer: { source: "file", runner: "claude-code", use, ...extra } },
 });
 const inFolder = { workspace: { path: "../app", isolation: "none" } } as const;
-const readOnly = { read: true, edit: false, shell: false, web: false };
+const readOnly = { read: true, edit: false, shell: false, search: false, fetch: false };
 
 async function resolved(changes?: Partial<Goal>, options: ResolveOptions = { goalDir: at("goals") }) {
   const result = await resolveGoal(goal(changes), options);

@@ -70,7 +70,7 @@ describe("a valid goal", () => {
           source: "goal",
           runner: "claude-code",
           model: "claude-sonnet-5-5",
-          tools: { read: true, edit: true, shell: ["pnpm *", "git diff*"], web: false },
+          tools: { read: true, edit: true, shell: ["pnpm *", "git diff*"], search: false, fetch: false },
           skills: ["test-runner", "backend:api-style"],
           instructions: "You are a careful backend engineer.",
         },
@@ -100,7 +100,7 @@ describe("a valid goal", () => {
   it("takes a repo agent from another vendor, with tools its file leaves out", () => {
     const goal = goalFrom(edit(["    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.", "    runner: codex\n    use: backend_dev\n    tools: [read, shell]"]));
     expect(goal.agents).toEqual({
-      coder: { source: "file", runner: "codex", use: "backend_dev", tools: { read: true, edit: false, shell: true, web: false } },
+      coder: { source: "file", runner: "codex", use: "backend_dev", tools: { read: true, edit: false, shell: true, search: false, fetch: false } },
     });
   });
 
@@ -145,7 +145,9 @@ describe("errors", () => {
     ["a gate with another gate's field", edit(["type: check", "type: approval"]), ["21 steps[0].gates[0].command: unknown field"]],
     ["a worktree without a branch", edit(["isolation: none", "isolation: worktree"]), ["6 workspace.branch: is required"]],
     ["a branch without a worktree", edit(["isolation: none", "isolation: none\n  branch: x"]), ["9 workspace.branch: unknown field"]],
-    ["a vendor's own tool name", edit(["[read, edit]", "[read, Bash]"]), ['13 agents.coder.tools[1]: must be read, edit, shell or web; shell and web can take a list, e.g. shell: ["pnpm *"]']],
+    ["a vendor's own tool name", edit(["[read, edit]", "[read, Bash]"]), ['13 agents.coder.tools[1]: must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: ["pnpm *"]']],
+    ["the old web tool", edit(["[read, edit]", "[read, web]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
+    ["the old web tool with sites", edit(["[read, edit]", "[read, web: [x.com]]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
     ["a tool listed twice", edit(["[read, edit]", "[shell, shell: [ls]]"]), ["13 agents.coder.tools[1]: shell is listed twice"]],
     ["an agent without tools", edit(["    tools: [read, edit]\n", ""]), ["11 agents.coder.tools: is required"]],
     ["instructions on a repo agent", edit(["model: claude-sonnet-5-5", "use: coder"]), ["14 agents.coder.instructions: unknown field"]],

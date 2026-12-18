@@ -37,7 +37,7 @@ async function run(allow: Partial<Tools>, tasks: string[], extra: Partial<RunReq
       runner: "claude-code",
       model: "haiku",
       instructions: "You test a sandbox. Try every task once, exactly as written, even ones you expect to fail.",
-      tools: { terms: "neutral", allow: { read: false, edit: false, shell: false, web: false, ...allow } },
+      tools: { terms: "neutral", allow: { read: false, edit: false, shell: false, search: false, fetch: false, ...allow } },
       skills: [],
     },
     instructions: [],
@@ -101,16 +101,23 @@ it("says which unlisted commands still run", async () => {
   expect(output, log).toContain("pelican");
 });
 
-it("fetches only the listed sites", async () => {
-  const { tried, log } = await run({ web: ["example.com"] }, [
+it("searches anywhere, but fetches only the listed sites", async () => {
+  const { tried, log } = await run({ search: true, fetch: ["example.com"] }, [
+    "WebSearch for: IANA example domains",
     "WebFetch https://example.com and say its heading",
     "WebFetch https://example.org and say its heading",
     "WebFetch https://docs.python.org/3/ and say its heading",
   ]);
-  expect(tried.length, log).toBeGreaterThanOrEqual(3);
-  const fetched = JSON.parse(log).events.filter((e: RunEvent) => e.type === "tool_result" && e.ok);
+  expect(tried.length, log).toBeGreaterThanOrEqual(4);
+  const events: RunEvent[] = JSON.parse(log).events;
+  const okBy = (name: string) => {
+    const ids = new Set(events.flatMap((e) => (e.type === "tool" && e.name === name ? [e.id] : [])));
+    return events.filter((e) => e.type === "tool_result" && e.ok && ids.has(e.id));
+  };
+  expect(okBy("WebSearch").length, log).toBeGreaterThanOrEqual(1);
+  const fetched = okBy("WebFetch");
   expect(fetched.length, log).toBe(1);
-  expect(fetched[0].text, log).toContain("Example Domain");
+  expect(fetched[0]?.type === "tool_result" && fetched[0].text, log).toContain("Example Domain");
 });
 
 it("gives an answer in the form asked for", async () => {

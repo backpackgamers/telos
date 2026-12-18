@@ -97,7 +97,7 @@ A goal lists Claude Code plugin folders. The engine takes their agents and skill
 
 ### Tools
 
-Tools in a goal use neutral names (`read`, `edit`, `shell`, `web`), which the runner
+Tools in a goal use neutral names (`read`, `edit`, `shell`, `search`, `fetch`), which the runner
 translates. Tools in an agent file are already in the vendor's terms and are kept as
 written. `resolveGoal` refuses any the runner couldn't enforce, such as MCP tools,
 `Agent`, or `Read(src/**)`.
@@ -233,7 +233,7 @@ An agent gets its tools and nothing else. Checked with Claude Code 2.1.347 on Wi
 - **The repo can't widen an agent:** its `.claude/settings.json` (rules and hooks) and
   its MCP servers aren't loaded. Neither is its `CLAUDE.md`: list it in
   `instructionFiles` if agents need it.
-- **`web` with sites** is checked before every fetch (`src/web-hook.ts`), because the CLI
+- **`fetch` with sites** is checked before every fetch (`src/web-hook.ts`), because the CLI
   fetches some documentation sites whatever its rules say.
 
 What to know about `shell`:

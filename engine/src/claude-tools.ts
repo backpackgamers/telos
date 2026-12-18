@@ -47,12 +47,12 @@ export function claudeTools(tools: ResolvedAgent["tools"]): ClaudeTools {
 
 type NeutralTools = Extract<ResolvedAgent["tools"], { terms: "neutral" }>["allow"];
 
-function translate({ read, edit, shell, web }: NeutralTools): string[] {
+function translate({ read, edit, shell, search, fetch }: NeutralTools): string[] {
   return [
     ...(read ? ["Read", "Glob", "Grep"] : []),
     ...(edit ? ["Edit", "Write", "NotebookEdit"] : []),
     ...(shell === true ? ["Bash"] : shell ? shell.map((command) => `Bash(${command})`) : []),
-    // Searching can't be limited to sites, so a list gives fetching only.
-    ...(web === true ? ["WebFetch", "WebSearch"] : web ? web.map((site) => `WebFetch(domain:${site})`) : []),
+    ...(search ? ["WebSearch"] : []),
+    ...(fetch === true ? ["WebFetch"] : fetch ? fetch.map((site) => `WebFetch(domain:${site})`) : []),
   ];
 }

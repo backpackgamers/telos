@@ -13,7 +13,7 @@ const agent: ResolvedAgent = {
   runner: "claude-code",
   model: "m",
   instructions: "You code.",
-  tools: { terms: "neutral", allow: { read: true, edit: false, shell: ["git diff *"], web: false } },
+  tools: { terms: "neutral", allow: { read: true, edit: false, shell: ["git diff *"], search: false, fetch: false } },
   skills: [],
 };
 const run = (prompt: string, extra: Partial<RunRequest> = {}) => runner.run({ agent, instructions: [], prompt, cwd: import.meta.dirname, ...extra });
@@ -162,10 +162,26 @@ describe("claudeTools", () => {
   const vendor = (...allow: string[]) => () => claudeTools({ terms: "vendor", allow });
 
   it("translates neutral tools", () => {
-    expect(claudeTools({ terms: "neutral", allow: { read: false, edit: true, shell: true, web: ["hono.dev"] } })).toEqual({
+    expect(claudeTools({ terms: "neutral", allow: { read: false, edit: true, shell: true, search: false, fetch: ["hono.dev"] } })).toEqual({
       available: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch"],
       allowed: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch(domain:hono.dev)"],
       sites: ["hono.dev"],
+    });
+  });
+
+  it("can search anywhere while fetching only some sites", () => {
+    expect(claudeTools({ terms: "neutral", allow: { read: true, edit: false, shell: false, search: true, fetch: ["hono.dev"] } })).toEqual({
+      available: ["Read", "Glob", "Grep", "WebSearch", "WebFetch"],
+      allowed: ["Read", "Glob", "Grep", "WebSearch", "WebFetch(domain:hono.dev)"],
+      sites: ["hono.dev"],
+    });
+    expect(claudeTools({ terms: "neutral", allow: { read: false, edit: false, shell: false, search: true, fetch: false } })).toEqual({
+      available: ["WebSearch"],
+      allowed: ["WebSearch"],
+    });
+    expect(claudeTools({ terms: "neutral", allow: { read: false, edit: false, shell: false, search: false, fetch: true } })).toEqual({
+      available: ["WebFetch"],
+      allowed: ["WebFetch"],
     });
   });
 

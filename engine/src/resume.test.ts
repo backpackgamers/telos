@@ -45,7 +45,7 @@ function goal(steps: Partial<Step>[], changes: Partial<Goal> = {}): Goal {
     plugins: [],
     workspace: { path: app(), isolation: "worktree", branch: "goals/g", base: "main" },
     agents: {
-      coder: { source: "goal", runner: "claude-code", model: "m", instructions: "coder", skills: [], tools: { read: true, edit: true, shell: false, web: false } },
+      coder: { source: "goal", runner: "claude-code", model: "m", instructions: "coder", skills: [], tools: { read: true, edit: true, shell: false, search: false, fetch: false } },
       reviewer: { source: "file", runner: "claude-code", use: "reviewer" },
     },
     steps: steps.map((s, i) => ({ id: `s${i + 1}`, agent: "coder", prompt: "Do it.", gates: [], ...s })),

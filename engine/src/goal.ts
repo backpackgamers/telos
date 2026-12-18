@@ -48,12 +48,15 @@ export interface FileAgent {
   tools?: Tools;
 }
 
-/** What an agent may use. For shell and web: true is anything, a list is only those. */
+/** What an agent may use. For shell and fetch: true is anything, a list is only those commands or sites. */
 export interface Tools {
   read: boolean;
   edit: boolean;
   shell: boolean | string[];
-  web: boolean | string[];
+  /** Search the web. */
+  search: boolean;
+  /** Read pages on the web. */
+  fetch: boolean | string[];
 }
 
 /** One loop: the agent works, then the gates judge in order, for up to `guardrails.maxRounds` rounds. */
