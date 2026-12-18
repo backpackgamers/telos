@@ -118,7 +118,8 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     apiVersion: "goals/v1alpha1",
     kind: "Goal",
     metadata: { name },
-    objective: objective.trim(),
+    // A block (|) can't hold a \r, so Windows line endings would make it one long quoted line.
+    objective: objective.replace(/\r\n?/g, "\n").trim(),
     ...(instructionFiles?.length && { instructionFiles: instructionFiles.map((written) => move(written)) }),
     workspace: { path: move(workspacePath), isolation, ...(isolation === "worktree" && { branch: `goals/${name}` }), ...rest },
     runner,

@@ -174,7 +174,8 @@ it("reads the objective from a file, as one of the sources", async () => {
   const result = await build({ objective });
   expect(result).toMatchObject({ ok: true, text: expect.stringMatching(/^# Built from .*, login\.md\.\n/) });
   expect(result.ok && result.sources).toContain(objective.file);
-  expect(result.ok && parseGoal(result.text)).toMatchObject({ ok: true, goal: { objective: expect.stringMatching(/^# Logins\r?\n\r?\n- Limit `them`$/) } });
+  expect(result.ok && result.text).toContain("\nobjective: |-\n  # Logins\n\n  - Limit `them`\n");
+  expect(result.ok && parseGoal(result.text)).toMatchObject({ ok: true, goal: { objective: "# Logins\n\n- Limit `them`" } });
 
   write("notes/login.md", "\n");
   expect(await errors({ objective })).toEqual(["login.md:- objective: is empty"]);
