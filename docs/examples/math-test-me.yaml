@@ -26,8 +26,10 @@ runner: claude-code
 agents:
   teacher:
     model: claude-opus-5-5
-    tools:
-          - read
+    tools: [read] # read is needed to open a skill
+    # From .agents/skills/quiz, next to this file. The agent is told only the skill's
+    # description and where its copy is, and opens it when it applies.
+    skills: [quiz]
     instructions: You are the teacher.
 
 # Steps run in order. Each is a loop: the agent works, then the gates judge in
@@ -36,11 +38,12 @@ steps:
   - id: teach
     agent: teacher
     prompt: |
-      Ask me a simple multiplication problem. Reply with the problem and my exact answer without checking it.
+      Quiz me with one multiplication problem. Once I've answered, reply with the problem
+      and my exact answer, without checking it.
     gates:
       - type: review # another agent gives a pass or fail; no verdict is never a pass
-        agent: teacher # not defined above, so it comes from .claude/agents
-        prompt: Pass only if my answer to the problem is correct.
+        agent: teacher # the same agent, in a new session, with the same skill
+        prompt: Grade my answer. Pass only if it's correct.
 
 # When a limit is reached, the engine stops and reports which one.
 guardrails:

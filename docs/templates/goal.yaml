@@ -50,8 +50,8 @@ agents:
       - shell: ["pnpm *", "git diff*"] # these, and harmless ones like cat; plain "shell" allows any
       # - search # search the web; searching files is part of read
       # - fetch: ["hono.dev"] # read pages on these sites; plain "fetch" allows any
-    # From .claude/skills, and from a plugin. The agent sees each one's description, and
-    # reads the rest when it applies, so it needs read.
+    # From .agents/skills or .claude/skills, and from a plugin. The agent sees each one's
+    # description, and reads the rest when it applies, so it needs read.
     skills: [test-runner, backend:api-style]
     instructions: You are a careful backend engineer.
   # To use an agent file under another name, or fill in what it leaves out:

@@ -260,6 +260,39 @@ describe("plugins and instruction files", () => {
     expect(await errors({ ...inFolder, agents: agents({ tools: noRead, skills: [] }) })).toEqual([]);
   });
 
+  it("can be in the repo's shared .agents/skills too, but not differently in both", async () => {
+    const agents: Goal["agents"] = {
+      reviewer: { source: "goal", runner: "claude-code", model: "m", tools: readOnly, skills: ["shared"], instructions: "i" },
+    };
+    const SHARED = "---\ndescription: Shared.\n---\nFor any vendor.";
+    write("app/.agents/skills/shared/SKILL.md", SHARED);
+    expect((await resolved({ ...inFolder, agents })).agents.reviewer?.skills).toEqual([
+      { name: "shared", description: "Shared.", files: { "SKILL.md": Buffer.from(SHARED) } },
+    ]);
+    // The same files in both, as with a copy or a link, are one skill.
+    write("app/.claude/skills/shared/SKILL.md", SHARED);
+    expect((await resolved({ ...inFolder, agents })).agents.reviewer?.skills).toHaveLength(1);
+    write("app/.claude/skills/shared/more.md", "More.");
+
+    // Committed, a link from one folder to the other is a link, not a second skill.
+    rmSync(at("app/.claude/skills/shared"), { recursive: true });
+    git("add", ".");
+    const link = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: at("app"), input: "../../.agents/skills/shared", encoding: "utf8" }).trim();
+    git("update-index", "--add", "--cacheinfo", `120000,${link},.claude/skills/shared`);
+    git("commit", "-q", "-m", "link");
+    git("branch", "-f", "linked");
+    const fromCommit = { workspace: { path: "../app", isolation: "worktree", branch: "goals/l", base: "linked" } } as const;
+    expect((await resolved({ ...fromCommit, agents })).agents.reviewer?.skills).toEqual([
+      { name: "shared", description: "Shared.", files: { "SKILL.md": Buffer.from(SHARED) } },
+    ]);
+
+    write("app/.claude/skills/shared/SKILL.md", SHARED);
+    write("app/.claude/skills/shared/more.md", "More.");
+    expect(await errors({ ...inFolder, agents })).toEqual([
+      'agents.reviewer.skills[0]: skill "shared" is in both .agents/skills/shared and .claude/skills/shared, with different files; keep one',
+    ]);
+  });
+
   it("give a plugin's skill all its files, up to a limit", async () => {
     write("plugin/skills/api-style/more.md", "More.");
     const skills = async () => (await resolved({ plugins, ...using("backend:reviewer") })).agents.reviewer?.skills;
@@ -285,7 +318,7 @@ describe("plugins and instruction files", () => {
       reviewer: { source: "goal", runner: "claude-code", model: "m", tools: readOnly, skills, instructions: "i" },
     };
     expect(await errors({ plugins, agents })).toEqual([
-      'agents.reviewer.skills[2]: skill "nope" isn\'t in the repo (.claude/skills/nope/SKILL.md)',
+      'agents.reviewer.skills[2]: skill "nope" isn\'t in the repo (.agents/skills/nope/SKILL.md or .claude/skills/nope/SKILL.md)',
       'agents.reviewer.skills[3]: skill "backend:nope" isn\'t in the plugin (skills/nope/SKILL.md)',
       'agents.reviewer.skills[4]: no plugin is named "other"',
     ]);

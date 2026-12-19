@@ -7,7 +7,7 @@ import { commitFiles, folderFiles, git, isFolder, type Files } from "./files.ts"
 import type { FileAgent, Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, PLUGIN_RUNNER, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
-import { FRONTMATTER, VENDORS, type AgentFile, type Vendor } from "./vendors.ts";
+import { FRONTMATTER, SHARED_SKILLS_DIR, VENDORS, type AgentFile, type Vendor } from "./vendors.ts";
 
 export interface ResolveOptions {
   /** The folder the goal file is in: relative paths start here. Absolute. */
@@ -138,23 +138,46 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     if (colon === -1) {
       if (!found) return undefined;
       const { files, uncommitted } = found;
-      return { files, uncommitted, agentsDir: vendor.agentsDir, skillsDir: vendor.skillsDir, prefix: "", rest: name };
+      // The shared folder first. Codex's own is the same one.
+      const skillsDirs = [...new Set([SHARED_SKILLS_DIR, vendor.skillsDir])];
+      return { files, uncommitted, agentsDir: vendor.agentsDir, skillsDirs, prefix: "", rest: name };
     }
     const plugin = plugins.get(name.slice(0, colon));
     if (!plugin) return pluginFailed ? undefined : fail(at, `no plugin is named "${name.slice(0, colon)}"`);
-    return { files: plugin.files, agentsDir: "agents", skillsDir: "skills", prefix: `${plugin.name}:`, rest: name.slice(colon + 1) };
+    return { files: plugin.files, agentsDir: "agents", skillsDirs: ["skills"], prefix: `${plugin.name}:`, rest: name.slice(colon + 1) };
   };
 
   const readSkill = async (at: string, name: string, vendor: Vendor): Promise<ResolvedSkill | undefined> => {
     const place = placeOf(at, name, vendor);
     if (!place) return undefined;
-    const dir = `${place.skillsDir}/${place.rest}`;
-    const file = `${dir}/SKILL.md`;
-    if (place.rest.includes(":") || !(await place.files.exists(file))) {
-      const uncommitted = await place.uncommitted?.exists(file);
-      return fail(at, `skill "${name}" isn't in ${place.prefix ? "the plugin" : "the repo"} (${file})${uncommitted ? UNCOMMITTED : ""}`);
+    const dirs = place.skillsDirs.map((skillsDir) => `${skillsDir}/${place.rest}`);
+    const there = place.rest.includes(":") ? [] : await filter(dirs, (dir) => place.files.exists(`${dir}/SKILL.md`));
+    if (there.length === 0) {
+      const uncommitted = place.uncommitted && (await filter(dirs, (dir) => place.uncommitted!.exists(`${dir}/SKILL.md`))).length > 0;
+      const where = dirs.map((dir) => `${dir}/SKILL.md`).join(" or ");
+      return fail(at, `skill "${name}" isn't in ${place.prefix ? "the plugin" : "the repo"} (${where})${uncommitted ? UNCOMMITTED : ""}`);
     }
-    const content = await place.files.read(file);
+
+    const read: { dir: string; files: Record<string, Buffer> }[] = [];
+    for (const dir of there) {
+      const files: Record<string, Buffer> = {};
+      let size = 0;
+      for (const relative of await place.files.list(dir)) {
+        if (relative.split("/").includes(".git")) continue;
+        files[relative] = await place.files.readBytes(`${dir}/${relative}`);
+        size += files[relative].length;
+        // Each run gets a copy, so a big one would be copied again and again.
+        if (size > MAX_SKILL_BYTES) return fail(at, `skill "${name}" has more than ${MAX_SKILL_BYTES / 1024 / 1024} MB of files (${dir})`);
+      }
+      read.push({ dir, files });
+    }
+    // The same files in both, as with a link from one to the other, are one skill.
+    const [first, other] = read.filter((r, i) => i === 0 || !sameFiles(r.files, read[0]!.files));
+    if (other) return fail(at, `skill "${name}" is in both ${first!.dir} and ${other.dir}, with different files; keep one`);
+    const { dir, files } = first!;
+
+    const file = `${dir}/SKILL.md`;
+    const content = files["SKILL.md"]!.toString("utf8");
     const frontmatter = FRONTMATTER.exec(content);
     if (!(frontmatter?.[2] ?? content).trim()) return fail(at, `skill "${name}" is empty (${file})`);
     let fields: unknown;
@@ -167,15 +190,6 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     const description = typeof fields === "object" && fields !== null ? (fields as Record<string, unknown>)["description"] : undefined;
     if (typeof description !== "string" || !description.trim()) {
       return fail(at, `skill "${name}" has no description in its frontmatter (${file}); agents see it to decide when to read the skill`);
-    }
-    const files: Record<string, Buffer> = {};
-    let size = 0;
-    for (const relative of await place.files.list(dir)) {
-      if (relative.split("/").includes(".git")) continue;
-      files[relative] = await place.files.readBytes(`${dir}/${relative}`);
-      size += files[relative].length;
-      // Each run gets a copy, so a big one would be copied again and again.
-      if (size > MAX_SKILL_BYTES) return fail(at, `skill "${name}" has more than ${MAX_SKILL_BYTES / 1024 / 1024} MB of files (${dir})`);
     }
     return { name, description: description.trim(), files };
   };
@@ -207,7 +221,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     const skills: ResolvedSkill[] = [];
     for (const name of definition.skills) {
       // A plugin's agent can name its own plugin's skills without the prefix.
-      const own = place.prefix !== "" && SKILL_NAME.test(place.prefix + name) && (await place.files.exists(`${place.skillsDir}/${name}/SKILL.md`));
+      const own = place.prefix !== "" && SKILL_NAME.test(place.prefix + name) && (await place.files.exists(`${place.skillsDirs[0]}/${name}/SKILL.md`));
       const skill = own ? place.prefix + name : name;
       if (!SKILL_NAME.test(skill)) fail(at, `${file} lists the skill "${name}", which isn't a valid name`);
       const read = SKILL_NAME.test(skill) && (await readSkill(at, skill, vendor));
@@ -279,6 +293,16 @@ function unsupported(runner: string): string {
 
 const MAX_SKILL_BYTES = 10 * 1024 * 1024;
 
+async function filter<T>(items: T[], keep: (item: T) => Promise<boolean>): Promise<T[]> {
+  const kept = await Promise.all(items.map(keep));
+  return items.filter((_, i) => kept[i]);
+}
+
+function sameFiles(a: Record<string, Buffer>, b: Record<string, Buffer>): boolean {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((name) => b[name]?.equals(a[name]!) === true);
+}
+
 const UNCOMMITTED = "; it's in the folder, but not in the commit the work starts from";
 const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*(:[A-Za-z0-9][A-Za-z0-9_-]*)?$/;
 
@@ -287,7 +311,8 @@ interface Place {
   /** The repo's folder, when `files` is a commit: to say why something isn't found. */
   uncommitted?: Files;
   agentsDir: string;
-  skillsDir: string;
+  /** Where a skill can be, in order. */
+  skillsDirs: string[];
   /** `<plugin>:`, or empty for the repo. */
   prefix: string;
   /** The name without the prefix. */

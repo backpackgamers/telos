@@ -76,6 +76,9 @@ function parseClaudeAgent(content: string): AgentFile {
   };
 }
 
+/** Where any vendor's agents may find a repo's skills, beside its own folder. Codex, Copilot and others read it. */
+export const SHARED_SKILLS_DIR = ".agents/skills";
+
 export const VENDORS = new Map<string, Vendor>([
   [
     "claude-code",

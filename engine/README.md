@@ -67,6 +67,11 @@ They stay where the vendor expects them: `.claude/agents` and `.claude/skills`. 
 name like `backend:reviewer` comes from a plugin instead. A step's agent is looked
 up in the goal's `agents` first, then in files.
 
+- **Skills can also be in `.agents/skills`**, the folder that Codex, Copilot and
+  others share, so one there works for an agent of any runner. A skill in both it and
+  the runner's own folder must have the same files, as with a link from one to the
+  other. Otherwise it's an error.
+
 - **The runner says where to look.** An agent's `runner`, or else the goal's, both
   runs it and picks the one folder it's looked for in: `claude-code` looks in
   `.claude/agents`. With no runner, the goal can't run. A plugin holds Claude Code's

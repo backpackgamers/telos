@@ -34,6 +34,9 @@ each one's folder.
 | Skills | `.claude/skills/` | `.agents/skills/` | `.github/skills/`, `.claude/skills/` or `.agents/skills/` |
 
 Every vendor's skill is a folder; Claude Code and Codex document a `SKILL.md` in it.
+Telos also looks in `.agents/skills` (`SHARED_SKILLS_DIR`) for every runner, since
+several vendors share it. Copilot, Cursor and Gemini CLI reportedly read it too, from
+blog posts on 2026-12-19: not confirmed.
 
 ## Web tools
 
