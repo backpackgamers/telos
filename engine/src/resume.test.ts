@@ -8,6 +8,9 @@ import type { GoalEvent } from "./events.ts";
 import type { Gate, Goal, Step } from "./goal.ts";
 import { resolveGoal } from "./resolve-goal.ts";
 import { runGoal, type RunGoalOptions } from "./run-goal.ts";
+
+/** Every test gives its own options, except where its agent runs go. */
+type Options = Partial<RunGoalOptions>;
 import type { Runner, RunRequest, RunResult } from "./runner.ts";
 import type { GoalState } from "./state.ts";
 
@@ -60,7 +63,7 @@ const fail = { answer: { passed: false, findings: "Wrong." } };
 const cutOff: Partial<RunResult> = { status: "failed", error: "crashed" };
 
 /** Runs a goal, from `resume` if given. Saved states go through JSON, as they would in a file. */
-async function run(g: Goal, acts: Record<string, Act> = {}, resume?: GoalState, options: RunGoalOptions = {}) {
+async function run(g: Goal, acts: Record<string, Act> = {}, resume?: GoalState, options: Options = {}) {
   const resolved = await resolveGoal(g, { ...(resume && { resume }) });
   if (!resolved.ok) throw new Error(resolved.errors.map((e) => `${e.path}: ${e.message}`).join("\n"));
   const requests: { name: string; prompt: string }[] = [];
@@ -78,6 +81,7 @@ async function run(g: Goal, acts: Record<string, Act> = {}, resume?: GoalState, 
   const events: GoalEvent[] = [];
   const result = await runGoal(resolved.goal, {
     worktreesDir: path.join(root, "worktrees"),
+    agentRunsDir: path.join(root, "agent-runs"),
     runners: { "claude-code": runner },
     save: (state) => void saved.push(JSON.parse(JSON.stringify(state))),
     onEvent: (e) => void events.push(e),
@@ -87,11 +91,11 @@ async function run(g: Goal, acts: Record<string, Act> = {}, resume?: GoalState, 
 }
 
 /** Stops while waiting for a person. */
-function stopAtApproval(): RunGoalOptions {
+function stopAtApproval(): Options {
   const stop = new AbortController();
   return { signal: stop.signal, approve: () => (stop.abort(), new Promise(() => {})) };
 }
-const approve: RunGoalOptions = { approve: async () => ({ approved: true }) };
+const approve: Options = { approve: async () => ({ approved: true }) };
 
 it("goes on in the step it stopped in, without the ones that passed", async () => {
   const g = goal([{ gates: [review] }, {}, {}]);

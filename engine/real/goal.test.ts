@@ -82,7 +82,7 @@ it("asks for what only a person knows, and goes on with the answer", async () =>
   // Nobody's there, so it pauses. Then someone resumes it.
   let state: GoalState | undefined;
   const events: GoalEvent[] = [];
-  const options = { worktreesDir: path.join(root, "worktrees"), save: (s: GoalState) => void (state = s), onEvent: (e: GoalEvent) => void events.push(e) };
+  const options = { worktreesDir: path.join(root, "worktrees"), agentRunsDir: path.join(root, "agent-runs"), save: (s: GoalState) => void (state = s), onEvent: (e: GoalEvent) => void events.push(e) };
   const paused = await runGoal(resolved.goal, options);
   expect(paused, JSON.stringify(paused)).toMatchObject({ status: "needs_input" });
 
@@ -112,7 +112,7 @@ it("takes a goal from its file to a finished branch", async () => {
   if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors));
 
   const events: GoalEvent[] = [];
-  const result = await runGoal(resolved.goal, { worktreesDir: path.join(root, "worktrees"), onEvent: (e) => void events.push(e) });
+  const result = await runGoal(resolved.goal, { worktreesDir: path.join(root, "worktrees"), agentRunsDir: path.join(root, "agent-runs"), onEvent: (e) => void events.push(e) });
   const log = JSON.stringify({ result, events }, null, 1);
 
   expect(result.status, log).toBe("passed");

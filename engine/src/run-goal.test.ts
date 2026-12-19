@@ -8,12 +8,16 @@ import type { Gate, Step } from "./goal.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { summarize } from "./summarize.ts";
 import { runGoal, type ApprovalRequest, type RunGoalOptions } from "./run-goal.ts";
+
+/** Every test gives its own options, except where its agent runs go. */
+type Options = Partial<RunGoalOptions>;
 import type { Runner, RunRequest, RunResult } from "./runner.ts";
 import type { GoalState } from "./state.ts";
 
 let root: string;
 const app = () => path.join(root, "app");
 const worktrees = () => path.join(root, "worktrees");
+const agentRunsFolder = () => path.join(root, "agent-runs");
 const git = (...args: string[]) => execFileSync("git", args, { cwd: app(), encoding: "utf8", stdio: "pipe" }).trim();
 const log = () => git("log", "--format=%s", "main..goals/g").split("\n").filter(Boolean).reverse();
 
@@ -68,10 +72,10 @@ function goal(steps: Partial<Step>[], changes: Partial<ResolvedGoal> = {}): Reso
   };
 }
 
-async function run(g: ResolvedGoal, acts: Record<string, Act>, options: RunGoalOptions = {}) {
+async function run(g: ResolvedGoal, acts: Record<string, Act>, options: Options = {}) {
   const { runner, requests } = fakeRunner(acts);
   const events: GoalEvent[] = [];
-  const result = await runGoal(g, { worktreesDir: worktrees(), runners: { fake: runner }, onEvent: (e) => void events.push(e), ...options });
+  const result = await runGoal(g, { worktreesDir: worktrees(), agentRunsDir: agentRunsFolder(), runners: { fake: runner }, onEvent: (e) => void events.push(e), ...options });
   return { result, requests, events };
 }
 
@@ -143,7 +147,7 @@ describe("one worktree for the whole goal", () => {
 });
 
 describe("skills", () => {
-  it("are copied fresh for each run that has them, outside the worktree, and deleted after", async () => {
+  it("are copied fresh for each run that has them, outside the worktree, and kept", async () => {
     const skills: ResolvedSkill[] = [
       { name: "style", description: "Be neat.", files: { "SKILL.md": Buffer.from("Be neat."), "notes/more.md": Buffer.from("More.") } },
       { name: "backend:api", description: "Use REST.", files: { "SKILL.md": Buffer.from("Use REST.") } },
@@ -168,7 +172,7 @@ describe("skills", () => {
     ]);
     expect(seen[0]!.dir).not.toBe(seen[1]!.dir);
     expect(path.relative(app(), seen[0]!.dir).startsWith("..")).toBe(true);
-    expect(seen.some(({ dir }) => existsSync(dir))).toBe(false);
+    expect(seen.every(({ dir }) => existsSync(dir))).toBe(true); // the caller deletes them
     // The reviewer has none, so it gets no folder.
     expect(requests.filter((r) => r.name === "reviewer").map((r) => r.request.skillsDir)).toEqual([undefined, undefined]);
   });
@@ -346,7 +350,7 @@ describe("questions", () => {
 
   describe("with a vendor that can reopen sessions", () => {
     /** Keeps its sessions by number. */
-    async function runKept(g: ResolvedGoal, acts: Record<string, Act>, options: RunGoalOptions = {}) {
+    async function runKept(g: ResolvedGoal, acts: Record<string, Act>, options: Options = {}) {
       const { runner, requests } = fakeRunner(acts);
       const kept = new Set<number>();
       let made = 0;
@@ -361,7 +365,7 @@ describe("questions", () => {
         forget: async (session) => void kept.delete(session as number),
       };
       const events: GoalEvent[] = [];
-      const result = await runGoal(g, { worktreesDir: worktrees(), runners: { fake }, onEvent: (e) => void events.push(e), ...options });
+      const result = await runGoal(g, { worktreesDir: worktrees(), agentRunsDir: agentRunsFolder(), runners: { fake }, onEvent: (e) => void events.push(e), ...options });
       /** What each agent run went through, e.g. `4: started paused resumed finished`. */
       const agentRuns = new Map<number, string[]>();
       for (const e of events) {
@@ -461,6 +465,25 @@ describe("questions", () => {
       expect(readdirSync(first).sort()).toEqual(["prompt-2.md", "prompt.md", "skills"]);
       expect(readFileSync(path.join(first, "prompt.md"), "utf8")).toBe(paused.prompts[0]);
       expect(readFileSync(path.join(first, "prompt-2.md"), "utf8")).toContain("The answer: This.");
+    });
+
+    it("start a new session if their folder is gone, since their instructions point to it", async () => {
+      const saved: GoalState[] = [];
+      const save = (state: GoalState) => void saved.push(JSON.parse(JSON.stringify(state)));
+      const g = goal([{}]);
+      const paused = await runKept(g, { coder: () => ask("Which?") }, { save });
+      expect(paused.result.status).toBe("needs_input");
+      // Another, left from before, so the numbering goes on after the highest.
+      mkdirSync(path.join(agentRunsFolder(), "002-old-1-work"));
+      rmSync(path.join(agentRunsFolder(), "001-s1-1-work"), { recursive: true });
+
+      const workspace = { ...g.workspace, create: false } as ResolvedGoal["workspace"];
+      const again = await runKept({ ...g, workspace, resume: saved.at(-1) as GoalState }, { coder: () => done }, { answer: async () => "This." });
+      expect(again.result.status).toBe("passed");
+      expect(again.sessions).toEqual([undefined]);
+      expect(again.prompts[0]).toContain("Which?"); // a new session is told the answers
+      expect(again.kept).toEqual([]);
+      expect(readdirSync(agentRunsFolder())).toEqual(["002-old-1-work", "003-s1-1-work"]);
     });
 
     it("keep the session while the goal waits, unless what the agent was told has changed", async () => {
@@ -659,8 +682,9 @@ describe("ending early", () => {
 
 describe("the caller's mistakes", () => {
   it("throw before anything is made", async () => {
-    await expect(runGoal(goal([{}]), { runners: {} })).rejects.toThrow("worktreesDir is needed");
-    await expect(runGoal(goal([{}]), { worktreesDir: worktrees() })).rejects.toThrow('no runner "fake"');
+    await expect(runGoal(goal([{}]), { agentRunsDir: agentRunsFolder(), runners: {} })).rejects.toThrow("worktreesDir is needed");
+    await expect(runGoal(goal([{}]), { agentRunsDir: "runs", worktreesDir: worktrees() })).rejects.toThrow("agentRunsDir is needed");
+    await expect(runGoal(goal([{}]), { agentRunsDir: agentRunsFolder(), worktreesDir: worktrees() })).rejects.toThrow('no runner "fake"');
     expect(existsSync(worktrees())).toBe(false);
     expect((await run(goal([{}]), {}, { worktreesDir: path.join(app(), "trees") })).result.message).toContain("outside the repo");
   });

@@ -5,7 +5,7 @@
 //
 // The smallest wrapper around the engine, to copy from for a board. It can't resume
 // a goal: use `telos` (cli/) for real work.
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -30,6 +30,8 @@ async function run(goalFile: string): Promise<void> {
 
   const folder = path.join(tmpdir(), "telos-events");
   mkdirSync(folder, { recursive: true });
+  // What each agent run was told, and its skills. Kept, like the events.
+  const agentRunsDir = mkdtempSync(path.join(folder, `${resolved.goal.name}-`));
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   const stop = new AbortController();
   terminal.on("SIGINT", () => stop.abort());
@@ -37,6 +39,7 @@ async function run(goalFile: string): Promise<void> {
   const events: GoalEvent[] = [];
   const result = await runGoal(resolved.goal, {
     worktreesDir: path.join(homedir(), ".telos", "worktrees"),
+    agentRunsDir,
     signal: stop.signal,
     onEvent: (event) => {
       events.push(event);
@@ -55,6 +58,7 @@ async function run(goalFile: string): Promise<void> {
   if (result.message) console.log(`\n${result.message}`);
   if (result.eventError) console.log(`\nSome events were lost: ${result.eventError}`);
   console.log(`\nEvery event is in ${path.join(folder, `${events[0]?.runId}.jsonl`)}`);
+  console.log(`What each agent run was told is in ${agentRunsDir}`);
 }
 
 function oneLine({ runId: _, seq, at, type, ...rest }: GoalEvent): string {

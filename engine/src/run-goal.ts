@@ -2,8 +2,7 @@
 // pass. Everything happens in one worktree, and each working run is committed.
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { claudeRunner } from "./claude-runner.ts";
 import type { EventBody, GoalEvent } from "./events.ts";
@@ -38,11 +37,11 @@ export interface RunGoalOptions {
   /** By the name agents use. Default: claude-code, with the real CLI. */
   runners?: Record<string, Runner>;
   /**
-   * Where each agent run gets a new folder, kept for people to look at: what it was
-   * told, and the copies of its skills it could read. The caller deletes them. Without
-   * it, they're in temporary folders, deleted after each run.
+   * Where each agent run gets a folder: what it was told, and the copies of its skills
+   * it could read. Absolute. The engine never deletes them: that's for the caller,
+   * once it won't resume the goal, since a paused agent's session needs its folder.
    */
-  agentRunsDir?: string;
+  agentRunsDir: string;
 }
 
 export interface ApprovalRequest {
@@ -124,10 +123,11 @@ const VERDICT = {
   additionalProperties: false,
 };
 
-export async function runGoal(goal: ResolvedGoal, options: RunGoalOptions = {}): Promise<GoalResult> {
+export async function runGoal(goal: ResolvedGoal, options: RunGoalOptions): Promise<GoalResult> {
   // The caller's mistakes, before anything is made.
   const { workspace } = goal;
-  const { worktreesDir } = options;
+  const { worktreesDir, agentRunsDir } = options;
+  if (!(agentRunsDir && path.isAbsolute(agentRunsDir))) throw new Error("agentRunsDir is needed, as an absolute path");
   if (workspace.isolation === "worktree" && !(worktreesDir && path.isAbsolute(worktreesDir))) {
     throw new Error("worktreesDir is needed, as an absolute path");
   }
@@ -548,7 +548,8 @@ class GoalRun {
     const earlier = this.#answered;
     const last = answers.at(-1);
     let run: AgentEnd | undefined;
-    if (earlier?.told === told && last) {
+    // Its instructions point to its folder, so without it, it starts again in a new session.
+    if (earlier?.told === told && last && earlier.filesDir !== undefined && existsSync(earlier.filesDir)) {
       const changed = earlier.head !== undefined && earlier.head !== (await this.#worktree?.head());
       const prompt = [
         `A person answered your question:\n\n${quote(last.question)}\n\nThe answer: ${last.answer}`,
@@ -592,16 +593,13 @@ class GoalRun {
     const { prompt } = request;
     this.#emit(earlier ? { type: "agent_resumed", ...run, prompt } : { type: "agent_started", ...run, model: agent.model, prompt });
     const startedAt = performance.now();
-    const { agentRunsDir } = this.#options;
     // Going on in the same session, it keeps its folder: a vendor may keep the instructions
     // the session started with, as Claude Code does, and their paths to its skills.
-    const kept = earlier?.filesDir !== undefined && existsSync(earlier.filesDir) ? earlier.filesDir : undefined;
-    const filesDir = kept ?? (agentRunsDir && (await newAgentRunDir(agentRunsDir, `${step}-${round}-${role}`)));
-    if (filesDir) await writePrompt(filesDir, request.prompt);
+    const filesDir = earlier?.filesDir ?? (await newAgentRunDir(this.#options.agentRunsDir, `${step}-${round}-${role}`));
+    await writePrompt(filesDir, request.prompt);
     // A fresh copy for each run: an agent that can edit can change it, and the next one mustn't
     // see that. Its own session already knows what it changed in it.
-    const skillsDir =
-      agent.skills.length === 0 ? undefined : kept && existsSync(path.join(kept, "skills")) ? path.join(kept, "skills") : await copySkills(agent.skills, filesDir);
+    const skillsDir = agent.skills.length === 0 ? undefined : earlier ? path.join(filesDir, "skills") : await copySkills(agent.skills, filesDir);
     const result = await runner.run({
       ...request,
       ...(earlier && { session: earlier.data }),
@@ -609,7 +607,7 @@ class GoalRun {
       instructions: this.#goal.instructions,
       cwd: this.#path,
       ...(skillsDir && { skillsDir }),
-      ...(filesDir && { filesDir }),
+      filesDir,
       keepSession: true, // it may ask something: there's no telling before it does
       signal: this.#stop.signal,
       onEvent: (event) => {
@@ -618,7 +616,7 @@ class GoalRun {
         // Mid-run, so one long run can't go far over.
         if (event.type === "tokens" && counted(this.#state.tokens) + counted(event.tokens) >= maxTokens) this.#stop.abort(tooMany());
       },
-    }).finally(() => !filesDir && skillsDir && rm(skillsDir, { recursive: true, force: true, maxRetries: 5 }));
+    });
     for (const key of ["input", "output", "cacheRead", "cacheWrite"] as const) this.#state.tokens[key] += result.tokens[key];
     if (!earlier) this.#state.agentRuns++;
     for (const key of ["costUsd", "turns"] as const) {
@@ -628,7 +626,7 @@ class GoalRun {
     const used = addUsed(result, Math.round(performance.now() - startedAt), earlier?.used);
     if (result.status === "done" && questionIn(result) && result.session !== undefined) {
       this.#emit({ type: "agent_paused", ...run, ...used });
-      return { result, paused: { agentRun: run.agentRun, used, ...(filesDir && { filesDir }) } };
+      return { result, paused: { agentRun: run.agentRun, used, filesDir } };
     }
     const { text: _, answer: __, session: ___, ...ending } = result;
     this.#emit({ type: "agent_finished", ...run, model: agent.model, ...ending, ...used, reply: role === "work" ? replyIn(result) : "" });
@@ -763,11 +761,11 @@ class Clock {
   }
 }
 
-/** Numbered, so they list in the order they ran: 001-build-1-work. */
+/** Numbered, so they list in the order they ran: 001-build-1-work. After the highest, if some were deleted. */
 async function newAgentRunDir(parent: string, name: string): Promise<string> {
   await mkdir(parent, { recursive: true });
-  const taken = (await readdir(parent)).filter((entry) => /^\d+-/.test(entry)).length;
-  const dir = path.join(parent, `${String(taken + 1).padStart(3, "0")}-${name.replace(/[^\w.-]/g, "_")}`);
+  const taken = (await readdir(parent)).map((entry) => Number(/^(\d+)-/.exec(entry)?.[1] ?? 0));
+  const dir = path.join(parent, `${String(Math.max(0, ...taken) + 1).padStart(3, "0")}-${name.replace(/[^\w.-]/g, "_")}`);
   await mkdir(dir);
   return dir;
 }
@@ -778,9 +776,9 @@ async function writePrompt(dir: string, prompt: string): Promise<void> {
   await writeFile(path.join(dir, written === 0 ? "prompt.md" : `prompt-${written + 1}.md`), prompt);
 }
 
-/** A new folder with a copy of each skill, in `skillFolder(name)`: `skills` in `filesDir`, or a temporary one. Absolute. */
-async function copySkills(skills: ResolvedSkill[], filesDir: string | undefined): Promise<string> {
-  const dir = filesDir ? path.join(filesDir, "skills") : await mkdtemp(path.join(tmpdir(), "telos-skills-"));
+/** Copies each skill to `skills` in `filesDir`, in `skillFolder(name)`. Gives that folder. */
+async function copySkills(skills: ResolvedSkill[], filesDir: string): Promise<string> {
+  const dir = path.join(filesDir, "skills");
   for (const skill of skills) {
     for (const [file, content] of Object.entries(skill.files)) {
       const to = path.join(dir, skillFolder(skill.name), file);
