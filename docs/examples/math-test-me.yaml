@@ -38,12 +38,17 @@ steps:
   - id: teach
     agent: teacher
     prompt: |
-      Quiz me with one multiplication problem. Once I've answered, reply with the problem
-      and my exact answer, without checking it.
+      Quiz me with one multiplication problem. Once I've answered, grade my answer: reply
+      with the problem, my exact answer, whether it's right, and the right answer.
     gates:
       - type: review # another agent gives a pass or fail; no verdict is never a pass
         agent: teacher # the same agent, in a new session, with the same skill
-        prompt: Grade my answer. Pass only if it's correct.
+        # It judges the teacher's work, not my answer: a wrong answer, graded correctly,
+        # passes. The teacher can't change my answer, so failing it would only use up rounds.
+        prompt: |
+          Check the teacher's work. Pass it if the problem is one from the quiz skill's
+          list, written exactly as listed, my answer is recorded exactly as I gave it, and
+          the grade matches problems.md, whether my answer was right or wrong.
 
 # When a limit is reached, the engine stops and reports which one.
 guardrails:

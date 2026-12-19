@@ -1,6 +1,6 @@
 # Problems
 
-Each with its answer. Only graders should look at the answers.
+Each with its answer. Never show an answer before the person has given theirs.
 
 1. 12 x 12 = 144
 2. 13 x 7 = 91

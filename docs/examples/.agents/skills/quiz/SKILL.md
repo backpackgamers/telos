@@ -13,5 +13,10 @@ description: How to quiz someone in math, and how to grade their answer. Use whe
 # Grading
 
 - Check the answer against the one in problems.md, not your own arithmetic.
-- Start your findings with the problem's number, then say whether the answer was right,
-  and what the right answer is.
+- Give the problem with its number, the answer exactly as the person gave it, whether
+  it's right, and the right answer.
+
+# Checking someone's grading
+
+- The problem must be in problems.md, written exactly as listed there.
+- The grade must match problems.md. A wrong answer graded as wrong is correct grading.
