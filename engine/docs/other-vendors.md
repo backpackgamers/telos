@@ -58,6 +58,20 @@ sites), because two of the three vendors split them that way. From search summar
 - **Codex** has plugins with skills. Its docs don't mention agents in them, and the
   manifest's location wasn't found.
 
+## Mixing vendors in one goal
+
+Each agent has its own `runner`, so a Claude Code agent can build while a Codex agent
+reviews. Two things to handle when the second runner is added:
+
+- **Repo instructions differ.** Claude Code loads `CLAUDE.md` and Codex loads
+  `AGENTS.md`, so agents in one goal can follow different house rules without anyone
+  noticing. A goal's `instructionFiles` reach every agent whatever its vendor: say so
+  in the docs, and consider warning when agents of more than one vendor share a goal
+  and the repo has one vendor's file but not the other's.
+- **Check every runner can start before the first step.** `runGoal` checks only that
+  each agent's runner is registered. A missing or signed-out CLI would otherwise fail
+  at the review, after the build has spent its tokens.
+
 ## Open questions
 
 - **Codex tools:** it uses sandbox modes, not a list of tools. Can it enforce a
