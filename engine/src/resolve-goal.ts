@@ -293,6 +293,11 @@ function unsupported(runner: string): string {
 
 const MAX_SKILL_BYTES = 10 * 1024 * 1024;
 
+/** On Windows, `d:\a` and `D:\A` are the same folder. */
+function samePath(a: string, b: string): boolean {
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
 async function filter<T>(items: T[], keep: (item: T) => Promise<boolean>): Promise<T[]> {
   const kept = await Promise.all(items.map(keep));
   return items.filter((_, i) => kept[i]);
@@ -359,7 +364,7 @@ async function resolveWorkspace(
 
   const was = resume?.workspace;
   const branchNow = workspace.isolation === "worktree" ? workspace.branch : undefined;
-  if (was && (was.path !== root || was.isolation !== workspace.isolation || was.branch !== branchNow)) {
+  if (was && (!samePath(was.path, root) || was.isolation !== workspace.isolation || was.branch !== branchNow)) {
     return fail("workspace", `the goal was started in ${was.path}${was.branch ? ` on branch "${was.branch}"` : ""}, so it can't go on somewhere else`);
   }
 

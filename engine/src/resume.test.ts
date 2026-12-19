@@ -257,6 +257,14 @@ it("refuses progress from somewhere else, or that can't be read", async () => {
   await expect(run(g, {}, state)).rejects.toThrow('branch "goals/g" is gone');
 });
 
+it.runIf(process.platform === "win32")("takes the same folder written with other capitals, as Windows does", async () => {
+  const g = goal([{}, { gates: [approval] }]);
+  const first = await run(g, {}, undefined, stopAtApproval());
+  const path = app().replace(/^./, (drive) => (drive === drive.toLowerCase() ? drive.toUpperCase() : drive.toLowerCase()));
+  const second = await run({ ...g, workspace: { ...g.workspace, path } }, {}, first.state, approve);
+  expect(second.result.status).toBe("passed");
+});
+
 it("stops if progress can't be saved, and saves none for a goal that never started", async () => {
   const save = () => {
     throw new Error("disk full");
