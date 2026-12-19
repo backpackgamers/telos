@@ -18,7 +18,6 @@ workspace:
   path: ../app
   isolation: worktree
   base: main
-runner: claude-code
 instructionFiles: [./rules.md]
 plugins: [../plugins/backend]
 guardrails: { maxRounds: 3, maxTokens: 1000, maxMinutes: 5 }
@@ -28,6 +27,7 @@ vars:
 `;
 const AGENTS = `apiVersion: goals/v1alpha1
 kind: Agents
+runner: claude-code
 agents:
   coder:
     model: sonnet
@@ -149,6 +149,8 @@ it("works without agents, worktree or vars", async () => {
   const result = await build({ agents: undefined, goalDir: at("projects") });
   expect(result).toMatchObject({ ok: true, text: expect.stringContaining("workspace:\n  path: .\n  isolation: none\n\n") });
   expect(result.ok && result.text).not.toContain("\nagents:");
+  // Its agents are in the repo or a plugin, whose folders say their vendor.
+  expect(result.ok && result.text).not.toContain("\nrunner:");
   expect(result.ok && result.sources).toHaveLength(2);
 });
 
@@ -178,16 +180,16 @@ it("says which file and line a mistake is in", async () => {
   write("shared/agents.yaml", AGENTS.replace("[read, shell", "[fly, shell"));
   write("shared/loop.yaml", LOOP.replace("type: check", "type: chek"));
   expect(await errors()).toEqual([
-    "agents.yaml:6 agents.coder.tools[0]: must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]",
+    "agents.yaml:7 agents.coder.tools[0]: must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]",
     "loop.yaml:8 steps[0].gates[0].type: must be check, review or approval",
   ]);
   write("projects/app.yaml", PROJECT.replace("base: main", "branch: mine").replace("maxRounds: 3, ", ""));
   expect(await errors()).toEqual([
     "app.yaml:3 workspace.base: is required",
     "app.yaml:6 workspace.branch: isn't set here: each goal gets its own, goals/<name>",
-    "app.yaml:10 guardrails.maxRounds: is required",
+    "app.yaml:9 guardrails.maxRounds: is required",
     // Every file's mistakes at once.
-    expect.stringContaining("agents.yaml:6"),
+    expect.stringContaining("agents.yaml:7"),
     expect.stringContaining("loop.yaml:8"),
   ]);
 });
@@ -195,7 +197,7 @@ it("says which file and line a mistake is in", async () => {
 it("says what's wrong with a variable, an unused agent's aside", async () => {
   write("projects/app.yaml", PROJECT.replace("  pm: pnpm\n", ""));
   const missing = "${pm} isn't in the project's vars; for a plain ${pm}, write $${pm}";
-  expect(await errors()).toEqual([`loop.yaml:9 steps[0].gates[0].command: ${missing}`, `agents.yaml:6 agents.coder.tools[1].shell[0]: ${missing}`]);
+  expect(await errors()).toEqual([`loop.yaml:9 steps[0].gates[0].command: ${missing}`, `agents.yaml:7 agents.coder.tools[1].shell[0]: ${missing}`]);
   write("shared/loop.yaml", LOOP.replace("${test}", "${constructor}"));
   expect((await errors())[0]).toContain("${constructor} isn't in");
 });
@@ -211,8 +213,17 @@ it("says when a file is missing, or the wrong kind", async () => {
 it("refuses a project that names its agents or loop, which each build chooses", async () => {
   write("projects/app.yaml", `${PROJECT}agents: ../shared/agents.yaml\nloop: ../shared/loop.yaml\n`);
   expect(await errors()).toEqual([
-    "app.yaml:14 agents: isn't set here: choose agents for each goal when building",
-    "app.yaml:15 loop: isn't set here: choose a loop for each goal when building",
+    "app.yaml:13 agents: isn't set here: choose agents for each goal when building",
+    "app.yaml:14 loop: isn't set here: choose a loop for each goal when building",
+  ]);
+});
+
+it("takes the runner from the agents file, for the agents written there", async () => {
+  write("projects/app.yaml", `${PROJECT}runner: claude-code\n`);
+  write("shared/agents.yaml", AGENTS.replace("runner: claude-code\n", "").replace("  coder:\n", "  coder:\n    runner: claude-code\n"));
+  expect(await errors()).toEqual([
+    "app.yaml:13 runner: isn't set here: set it in the agents file, for the agents written there",
+    "agents.yaml:9 agents.unused: needs a runner: set one here, or at the top of the file",
   ]);
 });
 

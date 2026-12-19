@@ -1,6 +1,8 @@
 apiVersion: goals/v1alpha1
 kind: Agents
 
+runner: claude-code
+
 agents:
   coder:
     model: claude-haiku-5-5

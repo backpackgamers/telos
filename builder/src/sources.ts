@@ -26,7 +26,8 @@ const project = z.strictObject({
   apiVersion,
   kind: z.literal("Project", "must be Project"),
   workspace,
-  runner: vendorName,
+  // It's the agents': one from a file runs on the vendor whose folder has it.
+  runner: z.never("isn't set here: set it in the agents file, for the agents written there").optional(),
   instructionFiles: z.array(text).optional(),
   plugins: z.array(text).optional(),
   guardrails,
@@ -36,12 +37,21 @@ const project = z.strictObject({
   vars: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]*$/, 'must be letters, digits, "-" and "_"'), text).optional(),
 });
 
-const agents = z.strictObject({
-  apiVersion,
-  kind: z.literal("Agents", "must be Agents"),
-  plugins: z.array(text).optional(),
-  agents: z.record(vendorName, agent),
-});
+const agents = z
+  .strictObject({
+    apiVersion,
+    kind: z.literal("Agents", "must be Agents"),
+    // For the agents written here, unless one says otherwise.
+    runner: vendorName.optional(),
+    plugins: z.array(text).optional(),
+    agents: z.record(vendorName, agent),
+  })
+  .superRefine((file, ctx) => {
+    if (file.runner) return;
+    for (const [name, entry] of Object.entries(file.agents)) {
+      if (!("use" in entry) && !entry.runner) ctx.addIssue({ code: "custom", path: ["agents", name], message: "needs a runner: set one here, or at the top of the file" });
+    }
+  });
 
 const loop = z.strictObject({
   apiVersion,
@@ -56,5 +66,5 @@ export const LOOP = versions(loop);
 
 // As written in the files, which is what goes in the goal.
 export type ProjectFile = z.input<typeof project>;
-export type AgentsFile = { plugins?: string[]; agents: Record<string, unknown> };
+export type AgentsFile = { runner?: string; plugins?: string[]; agents: Record<string, unknown> };
 export type LoopFile = z.input<typeof loop>;

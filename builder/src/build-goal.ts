@@ -101,7 +101,9 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     return moved === "" ? "." : moved.startsWith("../") || moved === ".." || path.isAbsolute(moved) ? moved : `./${moved}`;
   };
 
-  const { workspace, runner, instructionFiles, plugins, guardrails } = project.data;
+  const { workspace, instructionFiles, plugins, guardrails } = project.data;
+  // Only for the agents copied from the file: the rest say their own.
+  const runner = goalAgents?.length ? agents?.data.runner : undefined;
   const { path: workspacePath, isolation, ...rest } = workspace;
   const allPlugins = [
     ...(plugins ?? []).map((written) => move(written)),
@@ -116,7 +118,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     objective: objective.replace(/\r\n?/g, "\n").trim(),
     ...(instructionFiles?.length && { instructionFiles: instructionFiles.map((written) => move(written)) }),
     workspace: { path: move(workspacePath), isolation, ...(isolation === "worktree" && { branch: `goals/${name}` }), ...rest },
-    runner,
+    ...(runner && { runner }),
     ...(allPlugins.length > 0 && { plugins: allPlugins }),
     ...(agents && goalAgents?.length && { agents: Object.fromEntries(goalAgents.map(([key, agent]) => [key, fill(agents, agent, ["agents", key])])) }),
     steps,

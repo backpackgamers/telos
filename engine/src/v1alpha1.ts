@@ -122,7 +122,8 @@ const file = z.strictObject({
   objective: text,
   instructionFiles: z.array(text).default([]),
   workspace,
-  runner: vendorName,
+  // For agents written here. One from a file runs on the vendor whose folder has it.
+  runner: vendorName.optional(),
   plugins: z.array(text).default([]),
   agents: z.record(vendorName, agent).default({}),
   steps: z.array(step).min(1, "needs at least one step"),
@@ -150,9 +151,13 @@ export const goalV1alpha1 = file.transform((f, ctx): Goal => {
   const agents: Record<string, Agent> = {};
   for (const name of used) {
     const entry = Object.hasOwn(f.agents, name) ? f.agents[name] : undefined;
-    if (!entry) agents[name] = { source: "file", runner: f.runner, use: name };
-    else if ("use" in entry) agents[name] = { source: "file", ...entry, runner: entry.runner ?? f.runner };
-    else agents[name] = { source: "goal", ...entry, runner: entry.runner ?? f.runner };
+    if (!entry) agents[name] = { source: "file", use: name };
+    else if ("use" in entry) agents[name] = { source: "file", ...entry };
+    else {
+      const runner = entry.runner ?? f.runner;
+      if (runner) agents[name] = { source: "goal", ...entry, runner };
+      else ctx.addIssue({ code: "custom", path: ["agents", name], message: "needs a runner: set one here, or at the top of the file" });
+    }
   }
 
   return {

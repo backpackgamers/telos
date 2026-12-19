@@ -12,6 +12,9 @@ export interface Plugin {
   files: Files;
 }
 
+/** The vendor a plugin's agents are written for, unless the goal says otherwise. */
+export const PLUGIN_RUNNER = "claude-code";
+
 const MANIFEST = ".claude-plugin/plugin.json";
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 

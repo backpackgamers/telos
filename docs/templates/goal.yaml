@@ -25,8 +25,9 @@ workspace:
   base: main # create the branch from here; leave out to continue an existing branch
   setup: pnpm install # optional: runs once, before the first step
 
-# The vendor to use, unless an agent says otherwise. It also decides where repo
-# agents and skills are found. Only claude-code works for now.
+# The vendor for the agents written in this goal, unless one says otherwise. An agent
+# from the repo runs on the vendor whose folder has it, e.g. .claude/agents, and one
+# from a plugin on claude-code. Only claude-code works for now.
 runner: claude-code
 
 # Optional: more places to find agents and skills, beside the repo. Each is a Claude

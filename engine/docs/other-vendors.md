@@ -14,8 +14,10 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
 
 Skills need nothing: their text goes in the agent's instructions for any vendor.
 
-Nothing in a goal's steps changes. Agent files aren't converted between vendors, so
-a repo needs one in each vendor's folder.
+Nothing in a goal's steps changes. A repo agent runs on the vendor whose folder has
+it: `resolveGoal` looks in every row's `agentsDir`. Agent files aren't converted
+between vendors, so one that's in two vendors' folders needs `runner` next to `use`
+in the goal to say which.
 
 ## Where things are
 

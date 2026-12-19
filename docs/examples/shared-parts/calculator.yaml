@@ -7,7 +7,6 @@ workspace:
   isolation: worktree
   base: main
 
-runner: claude-code
 guardrails:
   maxRounds: 2
   maxTokens: 100000

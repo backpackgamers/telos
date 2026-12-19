@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Goal } from "./goal.ts";
 import { resolveGoal, type ResolveOptions } from "./resolve-goal.ts";
+import { VENDORS } from "./vendors.ts";
 
 // Each test gets real folders: goals/ (the goal file's), app/ (a git repo) and plugin/.
 let root: string;
@@ -44,14 +45,14 @@ function goal(changes: Partial<Goal> = {}): Goal {
     instructionFiles: [],
     plugins: [],
     workspace: { path: "../app", isolation: "worktree", branch: "goals/g", base: "main" },
-    agents: { reviewer: { source: "file", runner: "claude-code", use: "reviewer" } },
+    agents: { reviewer: { source: "file", use: "reviewer" } },
     steps: [{ id: "s", agent: "reviewer", prompt: "p", gates: [] }],
     guardrails: { maxRounds: 1, maxTokens: 1, maxMinutes: 1 },
     ...changes,
   };
 }
 const using = (use: string, extra = {}): Partial<Goal> => ({
-  agents: { reviewer: { source: "file", runner: "claude-code", use, ...extra } },
+  agents: { reviewer: { source: "file", use, ...extra } },
 });
 const inFolder = { workspace: { path: "../app", isolation: "none" } } as const;
 const readOnly = { read: true, edit: false, shell: false, search: false, fetch: false };
@@ -137,7 +138,7 @@ describe("agents from the repo", () => {
     const steps: Goal["steps"] = [
       { id: "s", agent: "reviewer", prompt: "p", gates: [{ type: "review", agent: "ghost", prompt: "p" }] },
     ];
-    const agents: Goal["agents"] = { ...goal().agents, ghost: { source: "file", runner: "claude-code", use: "ghost" } };
+    const agents: Goal["agents"] = { ...goal().agents, ghost: { source: "file", use: "ghost" } };
     expect(await errors({ steps, agents })).toEqual(["steps[0].gates[0].agent: agent \"ghost\" isn't in the repo's .claude/agents"]);
   });
 
@@ -175,6 +176,30 @@ describe("agents from the repo", () => {
   it("are refused with a tool the runner can't enforce", async () => {
     write("app/.claude/agents/reviewer.md", REVIEWER.replace("tools: Read", "tools: mcp__github__merge"));
     expect(await errors(inFolder)).toEqual([expect.stringContaining('the tool "mcp__github__merge" isn\'t supported')]);
+  });
+
+  describe("with a second vendor", () => {
+    // Claude Code's, in another folder: enough to show which folder decides.
+    beforeEach(() => void VENDORS.set("other", { ...VENDORS.get("claude-code")!, agentsDir: ".other/agents", skillsDir: ".other/skills" }));
+    afterEach(() => void VENDORS.delete("other"));
+
+    it("run on the vendor whose folder has them", async () => {
+      write("app/.other/agents/checker.md", REVIEWER.replace("name: reviewer", "name: checker"));
+      expect((await resolved({ ...inFolder, ...using("checker") })).agents.reviewer?.runner).toBe("other");
+      expect((await resolved(inFolder)).agents.reviewer?.runner).toBe("claude-code");
+    });
+
+    it("are refused when two vendors have them, unless the goal chooses", async () => {
+      write("app/.other/agents/reviewer.md", REVIEWER);
+      expect(await errors(inFolder)).toEqual([
+          'steps[0].agent: agent "reviewer" is in both .claude/agents/reviewer.md and .other/agents/reviewer.md; choose one by setting runner next to "use: reviewer" in the goal\'s agents',
+      ]);
+      expect((await resolved({ ...inFolder, ...using("reviewer", { runner: "other" }) })).agents.reviewer?.runner).toBe("other");
+    });
+
+    it("say every folder they were looked for in", async () => {
+      expect(await errors(using("ghost"))).toEqual(['agents.reviewer: agent "ghost" isn\'t in the repo\'s .claude/agents or .other/agents']);
+    });
   });
 
   it("can't run on a vendor that isn't built", async () => {

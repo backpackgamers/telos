@@ -5,6 +5,11 @@
 apiVersion: goals/v1alpha1
 kind: Agents
 
+# The vendor for the agents written here, unless one says otherwise. Agents from the
+# repo or a plugin don't need it: the folder they're in says their vendor. Only
+# claude-code works for now.
+runner: claude-code
+
 # Optional: plugins that agents here come from, beside the project's own. Absolute, or
 # relative to this file's folder: prefer relative, unless goals will be moved alone.
 plugins:

@@ -37,10 +37,11 @@ export interface InlineAgent {
   instructions: string;
 }
 
-/** Still to be found: in the runner's agents folder in the repo, or in a plugin. */
+/** Still to be found: in a vendor's agents folder in the repo, or in a plugin. */
 export interface FileAgent {
   source: "file";
-  runner: string;
+  /** Missing: the vendor whose folder has it. */
+  runner?: string;
   /** Its name in the repo, or `<plugin>:<name>`. */
   use: string;
   /** Only for what the agent's own file leaves out. */

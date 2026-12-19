@@ -13,7 +13,6 @@ workspace:
   base: main # worktree only
   setup: pnpm install # optional
 
-runner: claude-code
 guardrails:
   maxRounds: 3 # for each step
   maxTokens: 250000 # whole goal

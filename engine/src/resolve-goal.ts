@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { commitFiles, folderFiles, git, isFolder, type Files } from "./files.ts";
 import type { FileAgent, Goal, Guardrails, Step, Tools } from "./goal.ts";
-import { loadPlugin, type Plugin } from "./plugin.ts";
+import { loadPlugin, PLUGIN_RUNNER, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
 import { FRONTMATTER, VENDORS, type AgentFile, type Vendor } from "./vendors.ts";
 
@@ -157,15 +157,34 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     return { name, instructions: text, dir };
   };
 
-  const readAgent = async (at: string, agent: FileAgent, vendor: Vendor): Promise<ResolvedAgent | undefined> => {
-    const place = placeOf(at, agent.use, vendor);
-    if (!place) return undefined;
-    const [match, second] = await findAgents(place.files, place, vendor);
-    if (!match) {
-      const uncommitted = place.uncommitted && (await findAgents(place.uncommitted, place, vendor)).length > 0;
-      return fail(at, `agent "${agent.use}" isn't in ${place.prefix ? "the plugin's" : "the repo's"} ${place.agentsDir}${uncommitted ? UNCOMMITTED : ""}`);
+  /** Looked for in every vendor's folder, unless the goal names one: the one that has it runs it. */
+  const readAgent = async (at: string, agent: FileAgent): Promise<ResolvedAgent | undefined> => {
+    const runners = agent.runner ? [agent.runner] : agent.use.includes(":") ? [PLUGIN_RUNNER] : [...VENDORS.keys()];
+    const looked: { runner: string; vendor: Vendor; place: Place }[] = [];
+    const found: { runner: string; vendor: Vendor; place: Place; match: Match }[] = [];
+    for (const runner of runners) {
+      const vendor = VENDORS.get(runner);
+      if (!vendor) return fail(at, unsupported(runner));
+      const place = placeOf(at, agent.use, vendor);
+      if (!place) return undefined;
+      looked.push({ runner, vendor, place });
+      const [match, second] = await findAgents(place.files, place, vendor);
+      if (second) return fail(at, `agent "${agent.use}" is in both ${match!.file} and ${second.file}`);
+      if (match) found.push({ runner, vendor, place, match });
     }
-    if (second) return fail(at, `agent "${agent.use}" is in both ${match.file} and ${second.file}`);
+    if (found.length === 0) {
+      let uncommitted = false;
+      for (const { vendor, place } of looked) {
+        if (place.uncommitted && (await findAgents(place.uncommitted, place, vendor)).length > 0) uncommitted = true;
+      }
+      const where = looked[0]!.place.prefix ? "the plugin's" : "the repo's";
+      return fail(at, `agent "${agent.use}" isn't in ${where} ${looked.map(({ place }) => place.agentsDir).join(" or ")}${uncommitted ? UNCOMMITTED : ""}`);
+    }
+    if (found.length > 1) {
+      const files = found.map(({ match }) => match.file).join(" and ");
+      return fail(at, `agent "${agent.use}" is in both ${files}; choose one by setting runner next to "use: ${agent.use}" in the goal's agents`);
+    }
+    const { runner, vendor, place, match } = found[0]!;
     if ("error" in match) return fail(at, `${match.file} ${match.error}`);
 
     const { definition, file } = match;
@@ -190,7 +209,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       ? { terms: "neutral", allow: agent.tools }
       : definition.tools && { terms: "vendor", allow: definition.tools };
     if (errors.length > before || !model || !tools) return undefined;
-    return { runner: agent.runner, model, instructions: definition.instructions, tools, skills };
+    return { runner, model, instructions: definition.instructions, tools, skills };
   };
 
   const agents: Record<string, ResolvedAgent> = {};
@@ -198,10 +217,12 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     // One that only a step names has no entry in the file: point at the step.
     const implied = agent.source === "file" && agent.use === name && !agent.model && !agent.tools;
     const at = implied ? firstUse(goal.steps, name) : `agents.${name}`;
-    const vendor = VENDORS.get(agent.runner);
-    if (!vendor) {
-      fail(at, `runner "${agent.runner}" isn't supported yet; use ${[...VENDORS.keys()].join(", ")}`);
-    } else if (agent.source === "goal") {
+    if (agent.source === "goal") {
+      const vendor = VENDORS.get(agent.runner);
+      if (!vendor) {
+        fail(at, unsupported(agent.runner));
+        continue;
+      }
       const skills: ResolvedSkill[] = [];
       for (const [i, name] of agent.skills.entries()) {
         const skill = await readSkill(`${at}.skills[${i}]`, name, vendor);
@@ -210,11 +231,13 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       const { runner, model, instructions, tools } = agent;
       agents[name] = { runner, model, instructions, tools: { terms: "neutral", allow: tools }, skills };
     } else {
-      const resolved = await readAgent(at, agent, vendor);
+      const resolved = await readAgent(at, agent);
       if (resolved) agents[name] = resolved;
     }
-    const tools = agents[name]?.tools;
-    if (!vendor || !tools) continue;
+    const resolved = agents[name];
+    const vendor = resolved && VENDORS.get(resolved.runner);
+    if (!resolved || !vendor) continue;
+    const { tools } = resolved;
     try {
       vendor.checkTools(tools);
     } catch (err) {
@@ -236,6 +259,10 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       ...(resume && { resume: resume.data }),
     },
   };
+}
+
+function unsupported(runner: string): string {
+  return `runner "${runner}" isn't supported yet; use ${[...VENDORS.keys()].join(", ")}`;
 }
 
 const UNCOMMITTED = "; it's in the folder, but not in the commit the work starts from";

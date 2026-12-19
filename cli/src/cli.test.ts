@@ -228,14 +228,13 @@ it("doesn't run a goal twice at once", async () => {
 });
 
 it("builds a goal that's ready to run", async () => {
-  write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { model: haiku, tools: [read, edit], instructions: You code. }\n");
+  write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: { model: haiku, tools: [read, edit], instructions: You code. }\n");
   write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it., gates: [{ type: approval }] }\n");
   write(
     "project.yaml",
     `apiVersion: goals/v1alpha1
 kind: Project
 workspace: { path: ./app, isolation: worktree, base: main }
-runner: claude-code
 guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }
 `,
   );
