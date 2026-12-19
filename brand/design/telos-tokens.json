@@ -1,0 +1,72 @@
+{
+  "brand": {
+    "purple": "#5B21B6",
+    "violet": "#7C3AED",
+    "cyan": "#06B6FF",
+    "amber": "#FF8A00",
+    "pink": "#FF308F",
+    "cream": "#FFF2E6",
+    "gray": "#64748B",
+    "green": "#10B981",
+    "yellow": "#FACC15"
+  },
+  "theme": {
+    "light": {
+      "background": "#F8FAFC",
+      "surface": "#FFFFFF",
+      "surface-hover": "#F1F5F9",
+      "border": "#E2E8F0",
+      "text-primary": "#0F172A",
+      "text-secondary": "#64748B",
+      "primary": "#5B21B6",
+      "primary-hover": "#6D28D9",
+      "primary-foreground": "#FFFFFF"
+    },
+    "dark": {
+      "background": "#0F172A",
+      "surface": "#1E293B",
+      "surface-hover": "#334155",
+      "border": "#334155",
+      "text-primary": "#F1F5F9",
+      "text-secondary": "#94A3B8",
+      "primary": "#7C3AED",
+      "primary-hover": "#6D28D9",
+      "primary-foreground": "#FFFFFF"
+    }
+  },
+  "status": {
+    "idle": "#64748B",
+    "working": "#06B6FF",
+    "validating": "#7C3AED",
+    "reviewing": "#FF8A00",
+    "waiting": "#FACC15",
+    "success": "#10B981",
+    "error": "#FF308F"
+  },
+  "statusText": {
+    "light": {
+      "idle": "#475569",
+      "working": "#0369A1",
+      "validating": "#6D28D9",
+      "reviewing": "#92400E",
+      "waiting": "#854D0E",
+      "success": "#047857",
+      "error": "#BE185D"
+    },
+    "dark": {
+      "idle": "#94A3B8",
+      "working": "#06B6FF",
+      "validating": "#A78BFA",
+      "reviewing": "#FF8A00",
+      "waiting": "#FACC15",
+      "success": "#10B981",
+      "error": "#FF79B5"
+    }
+  },
+  "gradients": {
+    "signature": "linear-gradient(135deg, #06B6FF, #7C3AED, #FF308F, #FF8A00)",
+    "electric": "linear-gradient(135deg, #06B6FF, #7C3AED)",
+    "sunburst": "linear-gradient(135deg, #FF308F, #FF8A00)",
+    "midnight": "linear-gradient(135deg, #0F172A, #5B21B6)"
+  }
+}
