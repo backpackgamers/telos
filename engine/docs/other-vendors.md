@@ -12,7 +12,9 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
    outside the workspace, `RunRequest.skillsDir`, or refuse agents with skills. Claude
    Code uses `--add-dir`, which `--restricted` still allows. An agent with `edit` can
    write there too, which is why each run gets a fresh copy. Codex and Copilot
-   reportedly have something like it: not confirmed.
+   reportedly have something like it: not confirmed. Files the runner writes for a run,
+   such as the agent's instructions, go in `RunRequest.filesDir` when it's given, and
+   are left there for people to look at.
 3. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
    doesn't enforce, which its docs wouldn't have shown.
 

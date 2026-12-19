@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { parseGoal, resolveGoal, runGoal, supportedRunners, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@telos/engine";
 import { build } from "./build.ts";
 import { configFile, readConfig, saveConfig, type Config } from "./config.ts";
-import { deleteRun, isRunning, loadRun, runFile, saveRun, type Run } from "./runs.ts";
+import { deleteRun, isRunning, loadRun, runFolder, saveRun, type Run } from "./runs.ts";
 import { clean, indent, painter, progress, tokensText, usageText } from "./show.ts";
 
 export interface Terminal {
@@ -151,7 +151,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   const goalDir = path.dirname(goalFile);
   const workspacePath = values.workspace !== undefined ? path.resolve(terminal.cwd, values.workspace) : undefined;
 
-  const savedIn = runFile(terminal.runsDir, goalFile, workspacePath ?? path.resolve(goalDir, parsedGoal.goal.workspace.path ?? ""));
+  const savedIn = runFolder(terminal.runsDir, goalFile, workspacePath ?? path.resolve(goalDir, parsedGoal.goal.workspace.path ?? ""));
   const again = `${file}${values.workspace !== undefined ? ` --workspace "${values.workspace}"` : ""}`;
   let before: Run | undefined;
   try {
@@ -187,8 +187,11 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   const worktreesDir =
     values.worktrees !== undefined ? path.resolve(terminal.cwd, values.worktrees) : ((resume && before?.worktreesDir) ?? terminal.worktreesDir);
   let last: Run | undefined;
+  // Starting over: the agent runs from before don't belong to this one.
+  if (command === "run") await deleteRun(savedIn);
   const result = await runGoal(goal, {
     worktreesDir,
+    agentRunsDir: savedIn,
     save: (state) => saveRun(savedIn, (last = { goalFile, worktreesDir, pid: process.pid, state })),
     signal: terminal.signal,
     onEvent: progress(print, paint, values.verbose),
@@ -210,6 +213,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   if (result.status !== "passed" && last) {
     const raise = result.limit === "tokens" ? " (raise maxTokens in the goal file first)" : result.limit === "minutes" ? " (raise maxMinutes in the goal file first)" : "";
     print(`${next ? "" : "\n"}  Go on:     telos resume ${again}${raise}`);
+    print(`  Its runs:  ${savedIn}`);
   }
   return EXIT_CODES[result.status];
 }

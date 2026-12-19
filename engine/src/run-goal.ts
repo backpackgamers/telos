@@ -1,7 +1,7 @@
 // Runs a goal: each step is work, then its gates in order, again until they all
 // pass. Everything happens in one worktree, and each working run is committed.
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { claudeRunner } from "./claude-runner.ts";
@@ -36,6 +36,12 @@ export interface RunGoalOptions {
   signal?: AbortSignal;
   /** By the name agents use. Default: claude-code, with the real CLI. */
   runners?: Record<string, Runner>;
+  /**
+   * Where each agent run gets a new folder, kept for people to look at: what it was
+   * told, and the copies of its skills it could read. The caller deletes them. Without
+   * it, they're in temporary folders, deleted after each run.
+   */
+  agentRunsDir?: string;
 }
 
 export interface ApprovalRequest {
@@ -585,8 +591,10 @@ class GoalRun {
     const { prompt } = request;
     this.#emit(earlier ? { type: "agent_resumed", ...run, prompt } : { type: "agent_started", ...run, model: agent.model, prompt });
     const startedAt = performance.now();
+    const { agentRunsDir } = this.#options;
+    const filesDir = agentRunsDir && (await newAgentRunDir(agentRunsDir, `${step}-${round}-${role}`));
     // A fresh copy for each run: an agent that can edit can change it, and the next one mustn't see that.
-    const skillsDir = agent.skills.length > 0 ? await copySkills(agent.skills) : undefined;
+    const skillsDir = agent.skills.length > 0 ? await copySkills(agent.skills, filesDir) : undefined;
     const result = await runner.run({
       ...request,
       ...(earlier && { session: earlier.data }),
@@ -594,6 +602,7 @@ class GoalRun {
       instructions: this.#goal.instructions,
       cwd: this.#path,
       ...(skillsDir && { skillsDir }),
+      ...(filesDir && { filesDir }),
       keepSession: true, // it may ask something: there's no telling before it does
       signal: this.#stop.signal,
       onEvent: (event) => {
@@ -602,7 +611,7 @@ class GoalRun {
         // Mid-run, so one long run can't go far over.
         if (event.type === "tokens" && counted(this.#state.tokens) + counted(event.tokens) >= maxTokens) this.#stop.abort(tooMany());
       },
-    }).finally(() => skillsDir && rm(skillsDir, { recursive: true, force: true, maxRetries: 5 }));
+    }).finally(() => !filesDir && skillsDir && rm(skillsDir, { recursive: true, force: true, maxRetries: 5 }));
     for (const key of ["input", "output", "cacheRead", "cacheWrite"] as const) this.#state.tokens[key] += result.tokens[key];
     if (!earlier) this.#state.agentRuns++;
     for (const key of ["costUsd", "turns"] as const) {
@@ -747,9 +756,18 @@ class Clock {
   }
 }
 
-/** A new folder with a copy of each skill, in `skillFolder(name)`. Absolute. */
-async function copySkills(skills: ResolvedSkill[]): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "telos-skills-"));
+/** Numbered, so they list in the order they ran: 001-build-1-work. */
+async function newAgentRunDir(parent: string, name: string): Promise<string> {
+  await mkdir(parent, { recursive: true });
+  const taken = (await readdir(parent)).filter((entry) => /^\d+-/.test(entry)).length;
+  const dir = path.join(parent, `${String(taken + 1).padStart(3, "0")}-${name.replace(/[^\w.-]/g, "_")}`);
+  await mkdir(dir);
+  return dir;
+}
+
+/** A new folder with a copy of each skill, in `skillFolder(name)`: `skills` in `filesDir`, or a temporary one. Absolute. */
+async function copySkills(skills: ResolvedSkill[], filesDir: string | undefined): Promise<string> {
+  const dir = filesDir ? path.join(filesDir, "skills") : await mkdtemp(path.join(tmpdir(), "telos-skills-"));
   for (const skill of skills) {
     for (const [file, content] of Object.entries(skill.files)) {
       const to = path.join(dir, skillFolder(skill.name), file);

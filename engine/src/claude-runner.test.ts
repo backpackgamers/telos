@@ -57,6 +57,17 @@ describe("claudeRunner", () => {
     expect(none.args.some((arg: string) => arg.startsWith("--add-dir"))).toBe(false);
   });
 
+  it("writes its instructions in the folder it's given, and leaves them there", async () => {
+    const filesDir = mkdtempSync(path.join(tmpdir(), "telos-files-"));
+    try {
+      const { args } = JSON.parse((await run("echo", { instructions: ["House rules."], filesDir })).text);
+      expect(args).toContain(`--append-system-prompt-file=${path.join(filesDir, "instructions.md")}`);
+      expect(readFileSync(path.join(filesDir, "instructions.md"), "utf8")).toBe("You code.\n\nHouse rules.");
+    } finally {
+      rmSync(filesDir, { recursive: true, force: true });
+    }
+  });
+
   it("reports what the agent does, then the result", async () => {
     const events: RunEvent[] = [];
     const result = await run("work", { onEvent: (e) => events.push(e) });

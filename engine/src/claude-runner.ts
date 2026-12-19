@@ -51,7 +51,7 @@ export function claudeRunner({
       }
       const tools = claudeTools(request.agent.tools);
       // In a file, since Windows limits how long a command can be.
-      const folder = await mkdtemp(path.join(tmpdir(), "telos-run-"));
+      const folder = request.filesDir ?? (await mkdtemp(path.join(tmpdir(), "telos-run-")));
       try {
         const instructionsFile = path.join(folder, "instructions.md");
         await writeFile(instructionsFile, instructionsFor(request));
@@ -87,7 +87,7 @@ export function claudeRunner({
           ...(session && result.status === "failed" && !heard && { sessionLost: true }),
         };
       } finally {
-        await rm(folder, { recursive: true, force: true });
+        if (!request.filesDir) await rm(folder, { recursive: true, force: true });
       }
     },
   };

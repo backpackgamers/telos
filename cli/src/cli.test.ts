@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import type { Runner, RunRequest, RunResult } from "@telos/engine";
 import { telos, type Terminal } from "./cli.ts";
 
 let root: string;
-const at = (file: string) => path.join(root, file);
+const at = (...parts: string[]) => path.join(root, ...parts);
 const write = (file: string, text: string) => {
   mkdirSync(path.dirname(at(file)), { recursive: true });
   writeFileSync(at(file), text);
@@ -211,9 +211,33 @@ it("resumes a goal that failed, after its file was changed", async () => {
 it("starts over with --new", async () => {
   write("goals/demo.yaml", GOAL.replace("isolation: worktree\n  branch: goals/demo\n  base: main", "isolation: none"));
   await run(["run", "goals/demo.yaml"], { answers: [], act: () => ({ status: "failed" }) });
-  const { code, output } = await run(["run", "goals/demo.yaml", "--new"], { answers: ["y"] });
+  let during: string[] = [];
+  const { code, output } = await run(["run", "goals/demo.yaml", "--new"], {
+    answers: ["y"],
+    act: (request) => ((during = readdirSync(path.dirname(request.filesDir!))), coder(request)),
+  });
   expect(code, output).toBe(0);
   expect(output).not.toContain("going on");
+  expect(during).toEqual(["001-build-1-work", "run.json"]); // not the agent run from before
+});
+
+it("keeps a goal's progress and its agent runs in a folder, until it passes", async () => {
+  const failed = await run(["run", "goals/demo.yaml"], { answers: [], act: () => ({ status: "failed" }) });
+  const [folder] = readdirSync(at("runs"));
+  expect(folder).toMatch(/^demo-[0-9a-f]{12}$/);
+  expect(failed.output).toContain(`  Its runs:  ${at("runs", folder!)}`);
+  expect(readdirSync(at("runs", folder!))).toEqual(["001-build-1-work", "run.json"]);
+
+  // Where it was kept before: it's found, and moved.
+  renameSync(at("runs", folder!, "run.json"), at("runs", `${folder}.json`));
+  rmSync(at("runs", folder!), { recursive: true });
+  const failedAgain = await run(["resume", "goals/demo.yaml"], { answers: [], act: () => ({ status: "failed" }) });
+  expect(failedAgain.output).toContain("going on");
+  expect(readdirSync(at("runs"))).toEqual([folder]);
+
+  const { code, output } = await run(["resume", "goals/demo.yaml"], { answers: ["y"] });
+  expect(code, output).toBe(0);
+  expect(readdirSync(at("runs"))).toEqual([]);
 });
 
 it("doesn't run a goal twice at once", async () => {

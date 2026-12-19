@@ -174,6 +174,42 @@ describe("skills", () => {
   });
 });
 
+describe("agent runs' folders", () => {
+  it("are kept where the caller says, numbered, with the skills' copies, and a new one after an answer, as a new session or not", async () => {
+    const skills: ResolvedSkill[] = [{ name: "style", description: "Be neat.", files: { "SKILL.md": Buffer.from("Be neat.") } }];
+    const g = goal([{ gates: [review] }]);
+    g.agents.coder = { ...g.agents.coder!, skills };
+    const agentRunsDir = path.join(worktrees(), "runs");
+    const { result, requests } = await run(
+      g,
+      {
+        coder: (r, n) => {
+          // The engine leaves the rest of the folder to the runner.
+          writeFileSync(path.join(r.filesDir!, "instructions.md"), "Told.");
+          return n === 1 ? { answer: { reply: "", question: "Which?" } } : { answer: { reply: "Done.", question: "" } };
+        },
+        reviewer: () => pass,
+      },
+      { agentRunsDir, answer: async () => "That one." },
+    );
+    expect(result.status).toBe("passed");
+    expect(requests.map((r) => r.request.filesDir && path.relative(agentRunsDir, r.request.filesDir))).toEqual([
+      "001-s1-1-work",
+      "002-s1-1-work",
+      "003-s1-1-review",
+    ]);
+    expect(requests.map((r) => r.request.skillsDir && path.relative(agentRunsDir, r.request.skillsDir))).toEqual([
+      path.join("001-s1-1-work", "skills"),
+      path.join("002-s1-1-work", "skills"),
+      undefined,
+    ]);
+    // Kept, every one, for the caller to delete.
+    expect(readFileSync(path.join(agentRunsDir, "001-s1-1-work", "skills", "style", "SKILL.md"), "utf8")).toBe("Be neat.");
+    expect(readFileSync(path.join(agentRunsDir, "002-s1-1-work", "instructions.md"), "utf8")).toBe("Told.");
+    expect(existsSync(path.join(agentRunsDir, "003-s1-1-review"))).toBe(true);
+  });
+});
+
 describe("gates", () => {
   it("send a failed check's output back, and skip the gates after it", async () => {
     const gate = check("console.log('a is wrong'); process.exit(require('fs').readFileSync('a.txt', 'utf8') === 'b' ? 0 : 1)");

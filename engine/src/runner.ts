@@ -22,6 +22,12 @@ export interface RunRequest {
    * agent read it must refuse to run an agent with skills.
    */
   skillsDir?: string;
+  /**
+   * A folder for the runner's own files for this run, such as the agent's
+   * instructions, kept for people to look at. `skillsDir` may be in it; nothing else
+   * in it is for the agent. Missing: the runner uses a temporary one, and deletes it.
+   */
+  filesDir?: string;
   /** A JSON schema the agent has to answer in, e.g. a review's verdict. */
   answerSchema?: object;
   /** Keep the session, so it can be reopened: its result then has `session`. */
