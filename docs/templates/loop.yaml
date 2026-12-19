@@ -8,8 +8,7 @@ kind: Loop
 
 steps:
   - id: build
-    # A name in the agents file the goal is built with. One that isn't there is
-    # looked up in the repo (.claude/agents), or in a plugin as <plugin>:<name>.
+    # A name in the agents file the goal is built with: it must be there.
     agent: coder
     prompt: Do what the objective says, with tests.
     gates:

@@ -13,7 +13,7 @@ const agent: ResolvedAgent = {
   runner: "claude-code",
   model: "m",
   instructions: "You code.",
-  tools: { terms: "neutral", allow: { read: true, edit: false, shell: ["git diff *"], search: false, fetch: false } },
+  tools: { read: true, edit: false, shell: ["git diff *"], search: false, fetch: false },
   skills: [],
 };
 const run = (prompt: string, extra: Partial<RunRequest> = {}) => runner.run({ agent, instructions: [], prompt, cwd: import.meta.dirname, ...extra });
@@ -27,7 +27,7 @@ describe("claudeRunner", () => {
   });
 
   it("turns every tool off for an agent with none", async () => {
-    const none: ResolvedAgent = { ...agent, tools: { terms: "vendor", allow: [] } };
+    const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false } };
     const { args } = JSON.parse((await run("echo", { agent: none })).text);
     expect(args).toContain("--tools=");
     expect(args).not.toContain("--allowedTools");
@@ -92,7 +92,7 @@ describe("claudeRunner", () => {
   });
 
   it("says which tools the agent tried without having them", async () => {
-    const none: ResolvedAgent = { ...agent, tools: { terms: "vendor", allow: [] } };
+    const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false } };
     expect((await run("work", { agent: none })).denied).toEqual(["Write", "Read"]);
   });
 
@@ -183,10 +183,8 @@ describe("web-hook", () => {
 });
 
 describe("claudeTools", () => {
-  const vendor = (...allow: string[]) => () => claudeTools({ terms: "vendor", allow });
-
   it("translates neutral tools", () => {
-    expect(claudeTools({ terms: "neutral", allow: { read: false, edit: true, shell: true, search: false, fetch: ["hono.dev"] } })).toEqual({
+    expect(claudeTools({ read: false, edit: true, shell: true, search: false, fetch: ["hono.dev"] })).toEqual({
       available: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch"],
       allowed: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch(domain:hono.dev)"],
       sites: ["hono.dev"],
@@ -194,33 +192,22 @@ describe("claudeTools", () => {
   });
 
   it("can search anywhere while fetching only some sites", () => {
-    expect(claudeTools({ terms: "neutral", allow: { read: true, edit: false, shell: false, search: true, fetch: ["hono.dev"] } })).toEqual({
+    expect(claudeTools({ read: true, edit: false, shell: false, search: true, fetch: ["hono.dev"] })).toEqual({
       available: ["Read", "Glob", "Grep", "WebSearch", "WebFetch"],
       allowed: ["Read", "Glob", "Grep", "WebSearch", "WebFetch(domain:hono.dev)"],
       sites: ["hono.dev"],
     });
-    expect(claudeTools({ terms: "neutral", allow: { read: false, edit: false, shell: false, search: true, fetch: false } })).toEqual({
+    expect(claudeTools({ read: false, edit: false, shell: false, search: true, fetch: false })).toEqual({
       available: ["WebSearch"],
       allowed: ["WebSearch"],
     });
-    expect(claudeTools({ terms: "neutral", allow: { read: false, edit: false, shell: false, search: false, fetch: true } })).toEqual({
+    expect(claudeTools({ read: false, edit: false, shell: false, search: false, fetch: true })).toEqual({
       available: ["WebFetch"],
       allowed: ["WebFetch"],
     });
   });
 
-  it("keeps an agent file's own rules, leaving out helpers", () => {
-    expect(vendor("Read", "TodoWrite", "Bash(git diff *)", "Bash(git log *)")()).toEqual({
-      available: ["Read", "Bash"],
-      allowed: ["Read", "Bash(git diff *)", "Bash(git log *)"],
-    });
-  });
-
-  it("refuses what it can't enforce", () => {
-    expect(vendor("mcp__github__create_issue")).toThrow(/isn't supported/);
-    expect(vendor("Agent")).toThrow(/isn't supported/);
-    expect(vendor("*")).toThrow(/isn't supported/);
-    expect(vendor("Read(src/**)")).toThrow(/can't be limited like that/);
-    expect(vendor('WebFetch(domain:x.com" && rm)')).toThrow(/must name a site/);
+  it("refuses a site it couldn't put in a command safely", () => {
+    expect(() => claudeTools({ read: false, edit: false, shell: false, search: false, fetch: ['x.com" && rm'] })).toThrow(/must be a site/);
   });
 });

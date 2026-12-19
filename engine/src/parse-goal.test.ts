@@ -67,14 +67,19 @@ describe("a valid goal", () => {
       },
       agents: {
         coder: {
-          source: "goal",
           runner: "claude-code",
           model: "claude-sonnet-5-5",
           tools: { read: true, edit: true, shell: ["pnpm *", "git diff*"], search: false, fetch: false },
           skills: ["test-runner", "backend:api-style"],
           instructions: "You are a careful backend engineer.",
         },
-        reviewer: { source: "file", runner: "claude-code", use: "reviewer" },
+        reviewer: {
+          runner: "claude-code",
+          model: "claude-opus-5-5",
+          tools: { read: true, edit: false, shell: ["git diff*"], search: false, fetch: false },
+          skills: [],
+          instructions: "You review changes for bugs and missing tests.",
+        },
       },
       steps: [
         {
@@ -97,31 +102,13 @@ describe("a valid goal", () => {
     });
   });
 
-  it("takes a repo agent from another vendor, with tools its file leaves out", () => {
-    const goal = goalFrom(edit(["    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.", "    runner: codex\n    use: backend_dev\n    tools: [read, shell]"]));
-    expect(goal.agents).toEqual({
-      coder: { source: "file", runner: "codex", use: "backend_dev", tools: { read: true, edit: false, shell: true, search: false, fetch: false } },
-    });
-  });
-
-  it("looks up an agent the goal doesn't define in the repo, even one named like an object's built-ins", () => {
-    const goal = goalFrom(edit(["- type: check\n        command: pnpm test", "- type: review\n        agent: constructor\n        prompt: Review it."]));
-    expect(goal.agents.constructor).toEqual({ source: "file", runner: "claude-code", use: "constructor" });
-  });
-
   it("needs a runner at the top only for agents that don't name their own", () => {
     const own = edit(["runner: claude-code\n", ""], ["  coder:\n", "  coder:\n    runner: claude-code\n"]);
-    expect(goalFrom(own).agents.coder).toMatchObject({ source: "goal", runner: "claude-code" });
+    expect(goalFrom(own).agents.coder).toMatchObject({ runner: "claude-code" });
   });
 
-  it("needs no gates, agents or workspace path", () => {
-    const goal = goalFrom(
-      edit(
-        ["    gates:\n      - type: check\n        command: pnpm test\n", ""],
-        ["agents:\n  coder:\n    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.\n", ""],
-        ["  path: ../my-app\n", ""],
-      ),
-    );
+  it("needs no gates or workspace path", () => {
+    const goal = goalFrom(edit(["    gates:\n      - type: check\n        command: pnpm test\n", ""], ["  path: ../my-app\n", ""]));
     expect(goal.steps[0]?.gates).toEqual([]);
     expect(goal.workspace).toEqual({ isolation: "none" });
   });
@@ -155,15 +142,20 @@ describe("errors", () => {
     ["the old web tool with sites", edit(["[read, edit]", "[read, web: [x.com]]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
     ["a tool listed twice", edit(["[read, edit]", "[shell, shell: [ls]]"]), ["13 agents.coder.tools[1]: shell is listed twice"]],
     ["an agent without tools", edit(["    tools: [read, edit]\n", ""]), ["11 agents.coder.tools: is required"]],
-    ["instructions on a repo agent", edit(["model: claude-sonnet-5-5", "use: coder"]), ["14 agents.coder.instructions: unknown field"]],
+    ["an agent looked up with use", edit(["model: claude-sonnet-5-5", "use: coder"]), ["11 agents.coder: use: is gone: define the agent here, with model, tools and instructions"]],
     ["an agent of its own with no runner", edit(["runner: claude-code\n", ""]), ["10 agents.coder: needs a runner: set one here, or at the top of the file"]],
     [
-      "an agent to look for with no runner",
-      edit(["runner: claude-code\n", ""], ["agents:\n  coder:\n    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.\n", ""]),
-      ["11 steps[0].agent: isn't defined here, and there's no runner to look for it with: set runner at the top of the file"],
+      "an agent the goal doesn't define",
+      edit(["agents:\n  coder:\n    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.\n", ""]),
+      ['12 steps[0].agent: "coder" isn\'t in the goal\'s agents: define it there'],
     ],
-    ["an agent nothing uses", edit(["agent: coder", "agent: codr"]), ["11 agents.coder: isn't used by any step or review"]],
-    ["a name that could leave its folder", edit(["agent: coder", "agent: ../x"]), ['17 steps[0].agent: must be letters, digits, "-" and "_", or <plugin>:<name>']],
+    [
+      "one named like an object's built-ins",
+      edit(["- type: check\n        command: pnpm test", "- type: review\n        agent: constructor\n        prompt: Review it."]),
+      ['21 steps[0].gates[0].agent: "constructor" isn\'t in the goal\'s agents: define it there'],
+    ],
+    ["an agent nothing uses", edit(["agent: coder", "agent: codr"]), ["11 agents.coder: isn't used by any step or review", '17 steps[0].agent: "codr" isn\'t in the goal\'s agents: define it there']],
+    ["a name that could leave its folder", edit(["agent: coder", "agent: ../x"]), ['17 steps[0].agent: must be letters, digits, "-" and "_"']],
     ["an agent's bad name", edit(["  coder:", "  my coder:"]), ['11 agents.my coder: must be letters, digits, "-" and "_"']],
     ["a step id used twice", edit(["guardrails:", "  - { id: build, agent: coder, prompt: Again. }\nguardrails:"]), ['22 steps[1].id: "build" is already used by another step']],
     ["a field written twice", edit(["kind: Goal", "kind: Goal\nkind: Goal"]), ["3 : invalid YAML: Map keys must be unique"]],

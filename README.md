@@ -73,10 +73,10 @@ telos run login-rate-limit.yaml
 ```
 
 Each goal chooses its own loop and agents, so one project can have goals of different
-kinds. The agents file can also say which vendor runs them, and where to find the ones
-the loop names that aren't in it, such as `.claude/agents`. If no file names a vendor,
-`telos build` uses your default runner, so `--agents` can be left out when the loop's
-agents are all in the repo or a plugin. The first build that needs a default sets it, and
+kinds. Every agent the loop names must be in the agents file: telos doesn't use vendor
+agents such as `.claude/agents`, so agents stay neutral, and reusable know-how goes in
+skills. The agents file can also say which vendor runs them. If no file names a vendor,
+`telos build` uses your default runner. The first build that needs a default sets it, and
 `telos config default-runner <name>` changes it. It's kept in `~/.telos/config.yaml`.
 Goals always say their runner, so they run the same on any machine.
 `--objective` is a text file with what you want, such as Markdown. `telos build` makes a

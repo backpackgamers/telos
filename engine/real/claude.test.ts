@@ -37,7 +37,7 @@ async function run(allow: Partial<Tools>, tasks: string[], extra: Partial<RunReq
       runner: "claude-code",
       model: "haiku",
       instructions: "You test a sandbox. Try every task once, exactly as written, even ones you expect to fail.",
-      tools: { terms: "neutral", allow: { read: false, edit: false, shell: false, search: false, fetch: false, ...allow } },
+      tools: { read: false, edit: false, shell: false, search: false, fetch: false, ...allow },
       skills: [],
     },
     instructions: [],
@@ -161,7 +161,7 @@ it("keeps a reopened session's first instructions, so its skills must stay where
     runner: "claude-code",
     model: "haiku",
     instructions: "You answer briefly.",
-    tools: { terms: "neutral" as const, allow: { read: true, edit: false, shell: false, search: false, fetch: false } },
+    tools: { read: true, edit: false, shell: false, search: false, fetch: false },
     skills: [{ name: "style", description: "Our code style.", files: {} }],
   };
   const turn = async (skillsDir: string, prompt: string, session?: unknown) => {

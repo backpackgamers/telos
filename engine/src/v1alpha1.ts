@@ -75,19 +75,13 @@ const inlineAgent = z.strictObject({
   instructions: text,
 });
 
-const fileAgent = z.strictObject({
-  runner: vendorName.optional(),
-  use: lookupName,
-  model: text.optional(),
-  tools: tools.optional(),
-});
-
-type AgentEntry = z.output<typeof inlineAgent> | z.output<typeof fileAgent>;
-
-/** `use` decides which kind it is, so the errors are about that kind only. */
-const agent = z.unknown().transform((value, ctx): AgentEntry => {
-  const isFile = typeof value === "object" && value !== null && "use" in value;
-  const result = (isFile ? fileAgent : inlineAgent).safeParse(value);
+/** `use` looked an agent up in a vendor's folder: say what replaced it, rather than every field it lacks. */
+const agent = z.unknown().transform((value, ctx): z.output<typeof inlineAgent> => {
+  if (typeof value === "object" && value !== null && "use" in value) {
+    ctx.addIssue({ code: "custom", message: "use: is gone: define the agent here, with model, tools and instructions" });
+    return z.NEVER;
+  }
+  const result = inlineAgent.safeParse(value);
   if (result.success) return result.data;
   for (const issue of result.error.issues) ctx.addIssue({ ...issue } as Parameters<typeof ctx.addIssue>[0]);
   return z.NEVER;
@@ -97,7 +91,7 @@ const gate = z.discriminatedUnion(
   "type",
   [
     z.strictObject({ type: z.literal("check"), command: text }),
-    z.strictObject({ type: z.literal("review"), agent: lookupName, prompt: text }),
+    z.strictObject({ type: z.literal("review"), agent: vendorName, prompt: text }),
     z.strictObject({ type: z.literal("approval") }),
   ],
   { error: "must be check, review or approval" },
@@ -105,7 +99,7 @@ const gate = z.discriminatedUnion(
 
 const step = z.strictObject({
   id: slug,
-  agent: lookupName,
+  agent: vendorName,
   prompt: text,
   // It used to be allowed here, so say where it went.
   maxRounds: z.never("goes in guardrails, for all steps").optional(),
@@ -122,7 +116,7 @@ const file = z.strictObject({
   objective: text,
   instructionFiles: z.array(text).default([]),
   workspace,
-  // For every agent that doesn't name its own. It also says where one from a file is.
+  // For every agent that doesn't name its own.
   runner: vendorName.optional(),
   plugins: z.array(text).default([]),
   agents: z.record(vendorName, agent).default({}),
@@ -132,9 +126,6 @@ const file = z.strictObject({
 
 /** For the files a goal can be built from, so they follow the same rules. */
 export const partsV1alpha1 = { text, vendorName, gitRef, agent, inlineAgent, step, guardrails };
-
-/** For an agent only a step names. The builder says something else in its place. */
-export const NO_RUNNER = "isn't defined here, and there's no runner to look for it with: set runner at the top of the file";
 
 /** Where a step or review first names this agent. */
 function firstUse(steps: { agent: string; gates: { type: string; agent?: string }[] }[], name: string): PropertyKey[] {
@@ -155,8 +146,7 @@ export const goalV1alpha1 = file.transform((f, ctx): Goal => {
   });
 
   const used = new Set(f.steps.flatMap((s) => [s.agent, ...s.gates.flatMap((g) => (g.type === "review" ? [g.agent] : []))]));
-  // A name with no entry is looked up in files later, so a misspelled one
-  // can't be caught here. An entry nothing uses is the sign of one that can.
+  // Either way round, it's most likely a misspelling.
   for (const name of Object.keys(f.agents)) {
     if (!used.has(name)) ctx.addIssue({ code: "custom", path: ["agents", name], message: "isn't used by any step or review" });
   }
@@ -165,14 +155,9 @@ export const goalV1alpha1 = file.transform((f, ctx): Goal => {
   for (const name of used) {
     const entry = Object.hasOwn(f.agents, name) ? f.agents[name] : undefined;
     const runner = entry?.runner ?? f.runner;
-    if (!runner) {
-      // One with no entry is only named by a step: point there.
-      const path = entry ? ["agents", name] : firstUse(f.steps, name);
-      const message = entry ? "needs a runner: set one here, or at the top of the file" : NO_RUNNER;
-      ctx.addIssue({ code: "custom", path, message });
-    } else if (!entry) agents[name] = { source: "file", runner, use: name };
-    else if ("use" in entry) agents[name] = { source: "file", ...entry, runner };
-    else agents[name] = { source: "goal", ...entry, runner };
+    if (!entry) ctx.addIssue({ code: "custom", path: firstUse(f.steps, name), message: `"${name}" isn't in the goal's agents: define it there` });
+    else if (!runner) ctx.addIssue({ code: "custom", path: ["agents", name], message: "needs a runner: set one here, or at the top of the file" });
+    else agents[name] = { ...entry, runner };
   }
 
   return {

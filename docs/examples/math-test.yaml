@@ -1,6 +1,6 @@
 # Goal template. Copy it, then delete the parts you don't need.
 # DRAFT: goals/v1alpha1 may still change.
-# How the engine finds workspaces, agents, skills and plugins: engine/README.md
+# How the engine finds workspaces, skills and plugins: engine/README.md
 
 apiVersion: goals/v1alpha1
 kind: Goal
@@ -18,11 +18,10 @@ workspace:
   isolation: none # worktree: a separate checkout | none: the repo folder as it is
 
 # The vendor to use, unless an agent says otherwise. It also decides where repo
-# agents and skills are found. Only claude-code works for now.
+# skills are found. Only claude-code works for now.
 runner: claude-code
 
-# Optional: agents written for this goal only. One that already exists in the repo
-# (.claude/agents) or a plugin needs no entry here: steps just name it.
+# Every agent the steps use.
 agents:
   student:
     model: claude-sonnet-5-5 # must be a model the runner has
@@ -45,7 +44,7 @@ steps:
     prompt: Answer the math problem.
     gates:
       - type: review # another agent gives a pass or fail; no verdict is never a pass
-        agent: teacher # not defined above, so it comes from .claude/agents
+        agent: teacher
         prompt: Grade the student's answer
 
 # When a limit is reached, the engine stops and reports which one.

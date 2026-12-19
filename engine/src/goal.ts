@@ -25,27 +25,13 @@ export type Workspace = {
   | { isolation: "worktree"; branch: string; base?: string }
 );
 
-export type Agent = InlineAgent | FileAgent;
-
-/** Defined in the goal. */
-export interface InlineAgent {
-  source: "goal";
+/** Defined in the goal: agents aren't looked up in a vendor's folders, so they stay neutral. */
+export interface Agent {
   runner: string;
   model: string;
   tools: Tools;
   skills: string[];
   instructions: string;
-}
-
-/** Still to be found: in its runner's agents folder in the repo, or in a plugin. */
-export interface FileAgent {
-  source: "file";
-  runner: string;
-  /** Its name in the repo, or `<plugin>:<name>`. */
-  use: string;
-  /** Only for what the agent's own file leaves out. */
-  model?: string;
-  tools?: Tools;
 }
 
 /** What an agent may use. For shell and fetch: true is anything, a list is only those commands or sites. */

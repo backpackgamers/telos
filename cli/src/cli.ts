@@ -51,8 +51,7 @@ Options for run, resume and check
 Options for build
   --project <file>      The project it's for: the repo, limits and vars (required)
   --loop <file>         The steps and their gates (required)
-  --agents <file>       The agents the loop names, and the runner that finds the rest.
-                        Without it, your default runner finds them all
+  --agents <file>       The agents the loop names, and their runner (required)
   --objective <file>    What you want, in a text file such as Markdown (required)
   --force               Replace <name>.yaml if it exists
 
@@ -114,9 +113,10 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   if (misplaced?.kind === "option") return mistake(`--${misplaced.name} isn't for telos ${command}\nSee telos --help`);
 
   if (command === "build") {
-    if (!file || rest.length > 0) return mistake("give one name: telos build <name> --project <file> --loop <file> --objective <file>");
+    if (!file || rest.length > 0) return mistake("give one name: telos build <name> --project <file> --agents <file> --loop <file> --objective <file>");
     const { project, agents, loop, objective, force } = values;
     if (project === undefined) return mistake("say which project it's for: --project <file>");
+    if (agents === undefined) return mistake("say which agents to use: --agents <file>");
     if (loop === undefined) return mistake("say which loop to use: --loop <file>");
     if (objective === undefined) return mistake("say what you want, in a file: --objective <file>");
     let config: Config;
@@ -125,7 +125,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     } catch (err) {
       return mistake(messageOf(err));
     }
-    const args = { name: file, project, objective, loop, force, ...(agents !== undefined && { agents }) };
+    const args = { name: file, project, agents, objective, loop, force };
     let built = await build({ ...args, ...(config.defaultRunner !== undefined && { defaultRunner: config.defaultRunner }) }, terminal.cwd);
     // Nothing named a runner, and there's no default yet: choose one, the first time it's needed.
     if (!built.ok && built.noRunner && config.defaultRunner === undefined) {

@@ -289,10 +289,12 @@ it("doesn't run a goal twice at once", async () => {
 describe("a default runner", () => {
   beforeEach(() => {
     write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
+    // No runner, so it takes the default.
+    write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { model: haiku, tools: [read, edit], instructions: You code. }\n");
     write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
     write("goals/login.md", "Limit logins.\n");
   });
-  const args = ["build", "login", "--project", "../project.yaml", "--loop", "../shared/loop.yaml", "--objective", "login.md"];
+  const args = ["build", "login", "--project", "../project.yaml", "--agents", "../shared/agents.yaml", "--loop", "../shared/loop.yaml", "--objective", "login.md"];
   const config = () => readFileSync(at("config/config.yaml"), "utf8");
 
   it("is saved the first time a build needs one, when there's only one runner", async () => {
@@ -376,11 +378,13 @@ it("explains mistakes in building", async () => {
   write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Goal\n");
   write("y.md", "An objective.");
   write("loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps: [{ id: build, agent: coder, prompt: Build it. }]\n");
-  const project = ["--project", "project.yaml", "--loop", "loop.yaml"];
+  write("agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: { model: haiku, tools: [read], instructions: You code. }\n");
+  const project = ["--project", "project.yaml", "--agents", "agents.yaml", "--loop", "loop.yaml"];
   for (const [args, message] of [
     [["build"], "give one name"],
-    [["build", "x", "--loop", "loop.yaml", "--objective", "y.md"], "which project"],
-    [["build", "x", "--project", "project.yaml", "--objective", "y.md"], "which loop"],
+    [["build", "x", "--agents", "agents.yaml", "--loop", "loop.yaml", "--objective", "y.md"], "which project"],
+    [["build", "x", "--project", "project.yaml", "--loop", "loop.yaml", "--objective", "y.md"], "which agents"],
+    [["build", "x", "--project", "project.yaml", "--agents", "agents.yaml", "--objective", "y.md"], "which loop"],
     [["build", "x", ...project], "say what you want"],
     [["build", "x", ...project, "--objective-file", "y.md"], "Unknown option"],
     [["build", "x", ...project, "--objective", "nope.md"], "nope.md  couldn't read"],

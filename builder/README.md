@@ -27,17 +27,17 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   loop fits projects with different commands. One the project doesn't have is an error.
   `$${test}` stays as a plain `${test}`. The objective is never changed.
 - **Agents are roles:** a loop says `coder`, and the agents file says who that is. The goal
-  gets only the agents its loop uses. One that isn't in the file is left for the engine to
-  find, in the repo or a plugin, where the agents file's `runner` says.
+  gets only the agents its loop uses. Every one the loop names must be in the file, since
+  agents aren't looked up anywhere else.
 - **Agent files** hold one agent each. An agents file names one with `file:`, a path from
   its folder, and can change only its `model`. The goal gets a copy, with the project's vars
   filled in, and lists the file among its sources. It runs on its own `runner`, or else the
   agents file's, or else `defaultRunner`.
 - **The runner** comes from the agents file, or else `defaultRunner`, and the goal always
-  states it. With neither, a loop's agents that aren't in the file can't be found, and the
-  errors say `noRunner`, so a caller can ask for a default and build again.
+  states it. With neither, an agent with no runner of its own is an error that says
+  `noRunner`, so a caller can ask for a default and build again.
 - **Plugins** can be listed by the project, the agents file or both. The goal gets them all,
-  so a shared agents file can bring the plugins its agents need.
+  so a shared agents file can bring the plugins whose skills its agents use.
 - **Paths** start from the folder of the file they're in, and are rewritten to start from
   `goalDir`. Absolute ones stay as they are.
 - **The branch** is `goals/<name>`. To use another, change it in the built goal.

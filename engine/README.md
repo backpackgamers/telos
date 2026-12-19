@@ -64,9 +64,13 @@ Git URLs and other machines aren't supported: a path is a folder this machine ca
 
 ### Agents and skills
 
-They stay where the vendor expects them: `.claude/agents` and `.claude/skills`. A
-name like `backend:reviewer` comes from a plugin instead. A step's agent is looked
-up in the goal's `agents` first, then in files.
+**Agents are defined in the goal**, with neutral tools, and never looked up in a
+vendor's folders. Every agent a step or review names must be in the goal's `agents`.
+Reusable know-how belongs in skills, which every vendor can read. To share agents
+between goals, build goals from parts: an agents file, and agent files (`file:`).
+
+**Skills stay where the vendor expects them:** `.claude/skills` for Claude Code. A
+name like `backend:api-style` comes from a plugin instead.
 
 - **Skills can also be in `.agents/skills`**, the folder that Codex, Copilot and
   others share, so one there works for an agent of any runner. A skill in both it and
@@ -74,20 +78,11 @@ up in the goal's `agents` first, then in files.
   other. Otherwise it's an error.
 
 - **The runner says where to look.** An agent's `runner`, or else the goal's, both
-  runs it and picks the one folder it's looked for in: `claude-code` looks in
-  `.claude/agents`. With no runner, the goal can't run. A plugin holds Claude Code's
-  agents, so one of its agents needs `claude-code`.
-
-- **From the start commit:** repo agents and skills are read from the commit the
-  work starts at, so uncommitted ones aren't found (the error says so). With
-  `isolation: none`, they're read from the folder.
-- **Matched on `name`** inside the file, or the file's name if it has none.
-- **`use` fills gaps, never overrides:** a goal can set `model` or `tools` next to
-  `use` only if the file leaves them out.
-- **A model and tools are required.** Claude gives an agent file without `tools`
-  every tool, so a missing one is an error.
-- **`disallowedTools`, `hooks` and `permissionMode` are refused** in agent files. The
-  engine doesn't apply them, and ignoring a limit could loosen an agent.
+  runs it and picks the vendor folder its skills are looked for in, beside
+  `.agents/skills`. With no runner, the goal can't run.
+- **From the start commit:** repo skills are read from the commit the work starts at,
+  so uncommitted ones aren't found (the error says so). With `isolation: none`, they're
+  read from the folder.
 - **An agent gets only the skills it lists.** Its instructions list each one's
   `description`, from the frontmatter, and where its `SKILL.md` is. The agent reads one
   when it applies, so a run pays only for the skills it uses. The CLI doesn't load any
@@ -114,26 +109,26 @@ up in the goal's `agents` first, then in files.
   refreshed, since its session remembers what it changed in them anyway. Claude Code
   keeps the instructions a session started with, which point to that folder. If the
   folder is gone, the agent goes on in a new session instead, with a new folder.
-- **Agents and skills are read once**, all of a skill's files too, so an agent can't
-  rewrite its own reviewer or the skills it uses.
+- **Skills are read once**, all their files too, so an agent can't rewrite the skills
+  it or its reviewer uses.
 
 ### Plugins
 
-A goal lists Claude Code plugin folders. The engine takes their agents and skills.
+A goal lists Claude Code plugin folders. The engine takes only their skills: their
+agents aren't used, like any agent the goal doesn't define.
 
 - **Refused:** plugins that also have hooks, MCP or language servers, `bin`,
   monitors, workflows or settings. Those act outside an agent's `tools`.
-- **Not supported yet:** zip files, marketplaces, and manifests that move the `agents` or
-  `skills` folder.
+- **Not supported yet:** zip files, marketplaces, and manifests that move the `skills`
+  folder.
 - **No instructions of their own:** Claude Code ignores a plugin's `CLAUDE.md`. List
   the file in the goal's `instructionFiles` instead.
 
 ### Tools
 
-Tools in a goal use neutral names (`read`, `edit`, `shell`, `search`, `fetch`), which the runner
-translates. Tools in an agent file are already in the vendor's terms and are kept as
-written. `resolveGoal` refuses any the runner couldn't enforce, such as MCP tools,
-`Agent`, or `Read(src/**)`.
+Tools use neutral names (`read`, `edit`, `shell`, `search`, `fetch`), which the runner
+translates. `resolveGoal` refuses any it couldn't enforce, such as a site name that
+isn't safe to put in a command.
 
 ## `runGoal`
 

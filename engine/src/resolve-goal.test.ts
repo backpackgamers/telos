@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Goal, InlineAgent } from "./goal.ts";
+import type { Goal } from "./goal.ts";
 import { resolveGoal, type ResolveOptions } from "./resolve-goal.ts";
 import { VENDORS } from "./vendors.ts";
 
@@ -23,22 +23,21 @@ const git = (...args: string[]) =>
     stdio: "pipe",
   }).trim();
 
-const agentFile = (fields: string) => `---\n${fields}\n---\nYou review.\n`;
 const STYLE = "---\ndescription: Our API style.\n---\nStyle.";
-const REVIEWER = agentFile("name: reviewer\ndescription: d\nmodel: opus\ntools: Read, Bash(git diff *, git log *)");
+const TESTS = "---\ndescription: Runs the tests.\n---\nRun the tests.";
+const readOnly = { read: true, edit: false, shell: false, search: false, fetch: false };
 
 beforeEach(() => {
   root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-")));
   mkdirSync(at("goals"));
-  write("app/.claude/agents/reviewer.md", REVIEWER);
-  write("app/.claude/skills/test-runner/SKILL.md", "---\ndescription: Runs the tests.\n---\nRun the tests.");
+  write("app/.claude/skills/test-runner/SKILL.md", TESTS);
   git("init", "-q", "-b", "main");
   git("add", ".");
   git("commit", "-q", "-m", "first");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 
-/** A goal whose one step uses the repo's reviewer, in a new worktree. */
+/** A goal whose one step uses its reviewer, in a new worktree. */
 function goal(changes: Partial<Goal> = {}): Goal {
   return {
     name: "g",
@@ -46,17 +45,17 @@ function goal(changes: Partial<Goal> = {}): Goal {
     instructionFiles: [],
     plugins: [],
     workspace: { path: "../app", isolation: "worktree", branch: "goals/g", base: "main" },
-    agents: { reviewer: { source: "file", runner: "claude-code", use: "reviewer" } },
+    agents: { reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: [], instructions: "You review." } },
     steps: [{ id: "s", agent: "reviewer", prompt: "p", gates: [] }],
     guardrails: { maxRounds: 1, maxTokens: 1, maxMinutes: 1 },
     ...changes,
   };
 }
-const using = (use: string, extra = {}): Partial<Goal> => ({
-  agents: { reviewer: { source: "file", runner: "claude-code", use, ...extra } },
+/** The reviewer, with these skills. */
+const withSkills = (skills: string[], extra: Partial<Goal["agents"][string]> = {}): Partial<Goal> => ({
+  agents: { reviewer: { ...goal().agents["reviewer"]!, skills, ...extra } },
 });
 const inFolder = { workspace: { path: "../app", isolation: "none" } } as const;
-const readOnly = { read: true, edit: false, shell: false, search: false, fetch: false };
 
 async function resolved(changes?: Partial<Goal>, options: ResolveOptions = { goalDir: at("goals") }) {
   const result = await resolveGoal(goal(changes), options);
@@ -109,96 +108,32 @@ describe("the workspace", () => {
   });
 });
 
-describe("agents from the repo", () => {
-  it("are read with their tools in the vendor's terms", async () => {
-    expect((await resolved()).agents).toEqual({
-      reviewer: {
-        runner: "claude-code",
-        model: "opus",
-        instructions: "You review.",
-        tools: { terms: "vendor", allow: ["Read", "Bash(git diff *, git log *)"] },
-        skills: [],
-      },
-    });
+describe("agents", () => {
+  it("are the goal's, with neutral tools", async () => {
+    expect((await resolved()).agents.reviewer).toEqual({ runner: "claude-code", model: "m", instructions: "You review.", tools: readOnly, skills: [] });
   });
 
-  it("come from the start commit, not from uncommitted changes", async () => {
-    write("app/.claude/agents/reviewer.md", REVIEWER.replace("opus", "haiku"));
-    expect((await resolved()).agents.reviewer?.model).toBe("opus");
-    expect((await resolved(inFolder)).agents.reviewer?.model).toBe("haiku");
+  it("can't run on a vendor that isn't built", async () => {
+    expect(await errors(withSkills([], { runner: "codex" }))).toEqual(['agents.reviewer: runner "codex" isn\'t supported yet; use claude-code']);
   });
+});
 
+describe("skills", () => {
   it("say so when they're there but not committed", async () => {
-    write("app/.claude/agents/new.md", REVIEWER.replace("name: reviewer", "name: new"));
-    expect(await errors(using("new"))).toEqual([
-      "agents.reviewer: agent \"new\" isn't in the repo's .claude/agents; it's in the folder, but not in the commit the work starts from",
-    ]);
-  });
-
-  it("point at the step when nothing defines them", async () => {
-    const steps: Goal["steps"] = [
-      { id: "s", agent: "reviewer", prompt: "p", gates: [{ type: "review", agent: "ghost", prompt: "p" }] },
-    ];
-    const agents: Goal["agents"] = { ...goal().agents, ghost: { source: "file", runner: "claude-code", use: "ghost" } };
-    expect(await errors({ steps, agents })).toEqual(["steps[0].gates[0].agent: agent \"ghost\" isn't in the repo's .claude/agents"]);
-  });
-
-  it("need a model and tools, which the goal can fill in but not override", async () => {
-    write("app/.claude/agents/reviewer.md", agentFile("name: reviewer\nmodel: inherit"));
-    expect(await errors(inFolder)).toEqual([
-      expect.stringContaining("steps[0].agent: .claude/agents/reviewer.md doesn't set model"),
-      expect.stringContaining("steps[0].agent: .claude/agents/reviewer.md doesn't set tools"),
-    ]);
-    expect((await resolved({ ...inFolder, ...using("reviewer", { model: "m", tools: readOnly }) })).agents.reviewer).toMatchObject({
-      model: "m",
-      tools: { terms: "neutral", allow: readOnly },
-    });
-    expect(await errors(using("reviewer", { model: "m" }))).toEqual([
-      "agents.reviewer.model: .claude/agents/reviewer.md already sets model; remove one of them",
-    ]);
-  });
-
-  it.each([
-    ["no frontmatter", "You review.", "has no frontmatter"],
-    ["a limit the engine doesn't apply", agentFile("name: reviewer\nmodel: opus\ntools: Read\ndisallowedTools: Bash"), "sets disallowedTools"],
-    ["no instructions", "---\nname: reviewer\n---\n", "has no instructions"],
-  ])("are refused with %s", async (_, content, message) => {
-    write("app/.claude/agents/reviewer.md", content);
-    expect(await errors(inFolder)).toEqual([expect.stringContaining(message)]);
-  });
-
-  it("are refused when two files have the same name", async () => {
-    write("app/.claude/agents/team/other.md", REVIEWER);
-    expect(await errors(inFolder)).toEqual([
-      expect.stringContaining("is in both .claude/agents/reviewer.md and .claude/agents/team/other.md"),
-    ]);
-  });
-
-  it("are refused with a tool the runner can't enforce", async () => {
-    write("app/.claude/agents/reviewer.md", REVIEWER.replace("tools: Read", "tools: mcp__github__merge"));
-    expect(await errors(inFolder)).toEqual([expect.stringContaining('the tool "mcp__github__merge" isn\'t supported')]);
+    write("app/.claude/skills/new/SKILL.md", "---\ndescription: New.\n---\nNew.");
+    expect(await errors(withSkills(["new"]))).toEqual([expect.stringContaining("it's in the folder, but not in the commit the work starts from")]);
   });
 
   describe("with a second vendor", () => {
     // Claude Code's, in another folder: enough to show which folder is looked in.
-    beforeEach(() => void VENDORS.set("other", { ...VENDORS.get("claude-code")!, agentsDir: ".other/agents", skillsDir: ".other/skills" }));
+    beforeEach(() => void VENDORS.set("other", { ...VENDORS.get("claude-code")!, skillsDir: ".other/skills" }));
     afterEach(() => void VENDORS.delete("other"));
 
-    it("are looked for only in their runner's folder", async () => {
-      write("app/.other/agents/checker.md", REVIEWER.replace("name: reviewer", "name: checker"));
-      expect((await resolved({ ...inFolder, ...using("checker", { runner: "other" }) })).agents.reviewer?.runner).toBe("other");
-      expect(await errors({ ...inFolder, ...using("checker") })).toEqual(['agents.reviewer: agent "checker" isn\'t in the repo\'s .claude/agents']);
-      // In both, the runner chooses.
-      write("app/.other/agents/reviewer.md", REVIEWER.replace("opus", "haiku"));
-      expect((await resolved(inFolder)).agents.reviewer).toMatchObject({ runner: "claude-code", model: "opus" });
-      expect((await resolved({ ...inFolder, ...using("reviewer", { runner: "other" }) })).agents.reviewer).toMatchObject({ runner: "other", model: "haiku" });
+    it("are looked for in their runner's folder, not another vendor's", async () => {
+      write("app/.other/skills/checks/SKILL.md", "---\ndescription: Checks.\n---\nCheck.");
+      expect((await resolved({ ...inFolder, ...withSkills(["checks"], { runner: "other" }) })).agents.reviewer?.skills.map((s) => s.name)).toEqual(["checks"]);
+      expect(await errors({ ...inFolder, ...withSkills(["checks"]) })).toEqual([expect.stringContaining('skill "checks" isn\'t in the repo')]);
     });
-  });
-
-  it("can't run on a vendor that isn't built", async () => {
-    expect(await errors(using("reviewer", { runner: "codex" }))).toEqual([
-      'steps[0].agent: runner "codex" isn\'t supported yet; use claude-code',
-    ]);
   });
 });
 
@@ -206,18 +141,17 @@ describe("plugins and instruction files", () => {
   const plugins = ["../plugin"];
   beforeEach(() => {
     write("plugin/.claude-plugin/plugin.json", '{ "name": "backend", "version": "1.0.0" }');
-    write("plugin/agents/reviewer.md", REVIEWER.replace("model: opus", "model: sonnet\nskills: api-style, test-runner"));
+    // Agents are defined in goals, so a plugin's are ignored.
+    write("plugin/agents/reviewer.md", "---\nname: reviewer\n---\nYou review.");
     write("plugin/skills/api-style/SKILL.md", STYLE);
   });
 
-  it("give agents and skills named <plugin>:<name>, beside the repo's", async () => {
-    const result = await resolved({ plugins, ...using("backend:reviewer") });
-    expect(result.agents.reviewer).toMatchObject({ model: "sonnet",
-      skills: [
-        { name: "backend:api-style", description: "Our API style.", files: { "SKILL.md": Buffer.from(STYLE) } },
-        { name: "test-runner", description: "Runs the tests.", files: { "SKILL.md": Buffer.from("---\ndescription: Runs the tests.\n---\nRun the tests.") } },
-      ],
-    });
+  it("give skills named <plugin>:<name>, beside the repo's", async () => {
+    const result = await resolved({ plugins, ...withSkills(["backend:api-style", "test-runner"]) });
+    expect(result.agents.reviewer?.skills).toEqual([
+      { name: "backend:api-style", description: "Our API style.", files: { "SKILL.md": Buffer.from(STYLE) } },
+      { name: "test-runner", description: "Runs the tests.", files: { "SKILL.md": Buffer.from(TESTS) } },
+    ]);
   });
 
   it("read a skill's description, and all its files, from the start commit", async () => {
@@ -228,7 +162,7 @@ describe("plugins and instruction files", () => {
     git("commit", "-q", "-m", "skill");
     write("app/.claude/skills/test-runner/more.md", "Changed, not committed.");
     const agents: Goal["agents"] = {
-      reviewer: { source: "goal", runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: "i" },
+      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: "i" },
     };
     expect((await resolved({ agents })).agents.reviewer?.skills).toEqual([
       {
@@ -244,8 +178,8 @@ describe("plugins and instruction files", () => {
   });
 
   it("need a description, and an agent that can read them", async () => {
-    const agents = (extra: Partial<InlineAgent> = {}): Goal["agents"] => ({
-      reviewer: { source: "goal", runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: "i", ...extra },
+    const agents = (extra: Partial<Goal["agents"][string]> = {}): Goal["agents"] => ({
+      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: "i", ...extra },
     });
     write("app/.claude/skills/test-runner/SKILL.md", "Run the tests.");
     expect(await errors({ ...inFolder, agents: agents() })).toEqual([
@@ -262,7 +196,7 @@ describe("plugins and instruction files", () => {
 
   it("can be in the repo's shared .agents/skills too, but not differently in both", async () => {
     const agents: Goal["agents"] = {
-      reviewer: { source: "goal", runner: "claude-code", model: "m", tools: readOnly, skills: ["shared"], instructions: "i" },
+      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["shared"], instructions: "i" },
     };
     const SHARED = "---\ndescription: Shared.\n---\nFor any vendor.";
     write("app/.agents/skills/shared/SKILL.md", SHARED);
@@ -295,27 +229,21 @@ describe("plugins and instruction files", () => {
 
   it("give a plugin's skill all its files, up to a limit", async () => {
     write("plugin/skills/api-style/more.md", "More.");
-    const skills = async () => (await resolved({ plugins, ...using("backend:reviewer") })).agents.reviewer?.skills;
+    const skills = async () => (await resolved({ plugins, ...withSkills(["backend:api-style"]) })).agents.reviewer?.skills;
     expect((await skills())?.find((s) => s.name === "backend:api-style")?.files).toEqual({ "SKILL.md": Buffer.from(STYLE), "more.md": Buffer.from("More.") });
     writeFileSync(at("plugin/skills/api-style/big.bin"), Buffer.alloc(10 * 1024 * 1024 + 1));
-    expect(await errors({ plugins, ...using("backend:reviewer") })).toEqual([expect.stringContaining('skill "backend:api-style" has more than 10 MB of files')]);
-  });
-
-  it("hold only Claude Code's agents", async () => {
-    expect(await errors({ plugins, ...using("backend:reviewer", { runner: "codex" }) })).toEqual([
-      'agents.reviewer: "backend:reviewer" is a plugin\'s agent, and plugins hold claude-code agents: set runner: claude-code for it',
-    ]);
+    expect(await errors({ plugins, ...withSkills(["backend:api-style"]) })).toEqual([expect.stringContaining('skill "backend:api-style" has more than 10 MB of files')]);
   });
 
   it("go by the folder's name without a manifest", async () => {
     rmSync(at("plugin/.claude-plugin"), { recursive: true });
-    expect((await resolved({ plugins, ...using("plugin:reviewer") })).agents.reviewer?.model).toBe("sonnet");
+    expect((await resolved({ plugins, ...withSkills(["plugin:api-style"]) })).agents.reviewer?.skills.map((s) => s.name)).toEqual(["plugin:api-style"]);
   });
 
   it("check the skills of an agent the goal defines", async () => {
     const skills = ["test-runner", "backend:api-style", "nope", "backend:nope", "other:x"];
     const agents: Goal["agents"] = {
-      reviewer: { source: "goal", runner: "claude-code", model: "m", tools: readOnly, skills, instructions: "i" },
+      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills, instructions: "i" },
     };
     expect(await errors({ plugins, agents })).toEqual([
       'agents.reviewer.skills[2]: skill "nope" isn\'t in the repo (.agents/skills/nope/SKILL.md or .claude/skills/nope/SKILL.md)',
@@ -325,13 +253,13 @@ describe("plugins and instruction files", () => {
   });
 
   it.each([
-    ["hooks", "plugin/hooks/hooks.json", "{}", "has hooks; only plugins with just agents and skills are supported"],
+    ["hooks", "plugin/hooks/hooks.json", "{}", "has hooks; only plugins with just skills are supported"],
     ["MCP servers", "plugin/.mcp.json", "{}", "has .mcp.json"],
     ["hooks in the manifest", "plugin/.claude-plugin/plugin.json", '{ "name": "backend", "hooks": {} }', "sets hooks in .claude-plugin/plugin.json"],
     ["a broken manifest", "plugin/.claude-plugin/plugin.json", "{", "has invalid JSON"],
   ])("are refused with %s, reported once", async (_, file, content, message) => {
     write(file, content);
-    expect(await errors({ plugins, ...using("backend:reviewer") })).toEqual([expect.stringContaining(message)]);
+    expect(await errors({ plugins, ...withSkills(["backend:api-style"]) })).toEqual([expect.stringContaining(message)]);
   });
 
   it("are refused when two have the same name, or one isn't there", async () => {

@@ -30,6 +30,10 @@ agents:
     tools: [read, edit]
     skills: [notes]
     instructions: You fix small bugs, changing as little as you can.
+  reviewer:
+    model: haiku
+    tools: [read, shell: ["git diff *"]]
+    instructions: You review small changes.
 steps:
   - id: fix
     agent: coder
@@ -54,7 +58,6 @@ beforeEach(() => {
   write("goals/add.yaml", GOAL);
   write("app/add.mjs", "export const add = (a, b) => a - b;\n");
   write("app/check.mjs", 'import { add } from "./add.mjs";\nif (add(2, 3) !== 5) throw new Error("add(2, 3) should be 5");\n');
-  write("app/.claude/agents/reviewer.md", "---\nname: reviewer\nmodel: haiku\ntools: Read, Grep, Bash(git diff *)\n---\nYou review small changes.\n");
   // The agent sees only the description, so it must open SKILL.md, then word.txt beside it.
   write("app/.claude/skills/notes/SKILL.md", "---\nname: notes\ndescription: How to write NOTES.md. Use whenever you write or change NOTES.md.\n---\nStart every line in NOTES.md with the word in word.txt, in this skill's folder.\n");
   write("app/.claude/skills/notes/word.txt", "PELICAN\n");

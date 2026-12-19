@@ -5,8 +5,8 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
 
 ## What adding a vendor takes
 
-1. **A row in `VENDORS`** (`src/vendors.ts`): its folders, its agent file
-   extension, and a function that reads an agent file.
+1. **A row in `VENDORS`** (`src/vendors.ts`): its skills folder, and which tools its
+   runner can enforce.
 2. **A runner** (`src/runner.ts` has the interface): starts the CLI, reads its output,
    and translates and enforces tools. It must also let the agent read one folder
    outside the workspace, `RunRequest.skillsDir`, or refuse agents with skills. Claude
@@ -23,18 +23,16 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
 Skills need nothing else: `skillsSection` (in `src/runner.ts`) lists them in the agent's
 instructions, and their files are in `skillsDir`, for any vendor.
 
-Nothing in a goal's steps changes. A repo agent is looked for only in its runner's
-`agentsDir`, and plugins hold only Claude Code's agents (`PLUGIN_RUNNER`). Agent
-files aren't converted between vendors, so an agent for two vendors needs a file in
-each one's folder.
+Nothing in a goal changes. Agents are defined in goals with neutral tools, and vendor
+agent files (`.claude/agents`, `.codex/agents`) aren't used, so there's no agent format
+to read for a new vendor. Telos stopped reading Claude Code's on 2026-12-19, before a
+second vendor would have needed a second parser.
 
 ## Where things are
 
 | | Claude Code | Codex | Copilot CLI |
 |---|---|---|---|
-| Agents | `.claude/agents/*.md` | `.codex/agents/*.toml` | Not confirmed |
-| Instructions | Text after the frontmatter | `developer_instructions` | Text after the frontmatter |
-| Tools in the agent file | `tools` | None documented | `tools` |
+| Agents (not used by telos) | `.claude/agents/*.md` | `.codex/agents/*.toml` | Not confirmed |
 | Skills | `.claude/skills/` | `.agents/skills/` | `.github/skills/`, `.claude/skills/` or `.agents/skills/` |
 
 Every vendor's skill is a folder; Claude Code and Codex document a `SKILL.md` in it.
@@ -91,8 +89,7 @@ From news and blog posts on 2026-12-19, not yet checked against the spec
 
 For telos: skills from a plugin could come from either format, since their text
 goes in the agent's instructions for any vendor. Reading Agent Plugins folders
-needs only `plugin.ts` to find them. Agents from a plugin stay Claude Code's
-(`PLUGIN_RUNNER`) until a shared format has them.
+needs only `plugin.ts` to find them. A plugin's agents aren't used, in either format.
 
 ## Mixing vendors in one goal
 

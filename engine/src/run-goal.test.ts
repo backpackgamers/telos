@@ -59,7 +59,7 @@ const approval: Gate = { type: "approval" };
 const check = (script: string): Gate => ({ type: "check", command: `node -e "${script}"` });
 
 function goal(steps: Partial<Step>[], changes: Partial<ResolvedGoal> = {}): ResolvedGoal {
-  const agent = (name: string): ResolvedAgent => ({ runner: "fake", model: "m", instructions: name, tools: { terms: "vendor", allow: [] }, skills: [] });
+  const agent = (name: string): ResolvedAgent => ({ runner: "fake", model: "m", instructions: name, tools: { read: false, edit: false, shell: false, search: false, fetch: false }, skills: [] });
   return {
     name: "g",
     objective: "The objective.",

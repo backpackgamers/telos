@@ -4,10 +4,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { commitFiles, folderFiles, git, isFolder, type Files } from "./files.ts";
-import type { FileAgent, Goal, Guardrails, Step, Tools } from "./goal.ts";
-import { loadPlugin, PLUGIN_RUNNER, type Plugin } from "./plugin.ts";
+import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
+import { loadPlugin, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
-import { FRONTMATTER, SHARED_SKILLS_DIR, VENDORS, type AgentFile, type Vendor } from "./vendors.ts";
+import { FRONTMATTER, SHARED_SKILLS_DIR, VENDORS, type Vendor } from "./vendors.ts";
 
 export interface ResolveOptions {
   /** The folder the goal file is in: relative paths start here. Absolute. */
@@ -43,8 +43,8 @@ export interface ResolvedAgent {
   runner: string;
   model: string;
   instructions: string;
-  /** From the goal, in neutral names; or from an agent file, in its vendor's. */
-  tools: { terms: "neutral"; allow: Tools } | { terms: "vendor"; allow: string[] };
+  /** In neutral names: the runner translates them. */
+  tools: Tools;
   skills: ResolvedSkill[];
 }
 
@@ -140,11 +140,11 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       const { files, uncommitted } = found;
       // The shared folder first. Codex's own is the same one.
       const skillsDirs = [...new Set([SHARED_SKILLS_DIR, vendor.skillsDir])];
-      return { files, uncommitted, agentsDir: vendor.agentsDir, skillsDirs, prefix: "", rest: name };
+      return { files, uncommitted, skillsDirs, prefix: "", rest: name };
     }
     const plugin = plugins.get(name.slice(0, colon));
     if (!plugin) return pluginFailed ? undefined : fail(at, `no plugin is named "${name.slice(0, colon)}"`);
-    return { files: plugin.files, agentsDir: "agents", skillsDirs: ["skills"], prefix: `${plugin.name}:`, rest: name.slice(colon + 1) };
+    return { files: plugin.files, skillsDirs: ["skills"], prefix: `${plugin.name}:`, rest: name.slice(colon + 1) };
   };
 
   const readSkill = async (at: string, name: string, vendor: Vendor): Promise<ResolvedSkill | undefined> => {
@@ -194,78 +194,25 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     return { name, description: description.trim(), files };
   };
 
-  /** Looked for in its runner's folder, or in a plugin, which holds Claude Code's agents. */
-  const readAgent = async (at: string, agent: FileAgent): Promise<ResolvedAgent | undefined> => {
-    if (agent.use.includes(":") && agent.runner !== PLUGIN_RUNNER) {
-      return fail(at, `"${agent.use}" is a plugin's agent, and plugins hold ${PLUGIN_RUNNER} agents: set runner: ${PLUGIN_RUNNER} for it`);
-    }
-    const vendor = VENDORS.get(agent.runner);
-    if (!vendor) return fail(at, unsupported(agent.runner));
-    const place = placeOf(at, agent.use, vendor);
-    if (!place) return undefined;
-    const [match, second] = await findAgents(place.files, place, vendor);
-    if (!match) {
-      const uncommitted = place.uncommitted && (await findAgents(place.uncommitted, place, vendor)).length > 0;
-      return fail(at, `agent "${agent.use}" isn't in ${place.prefix ? "the plugin's" : "the repo's"} ${place.agentsDir}${uncommitted ? UNCOMMITTED : ""}`);
-    }
-    if (second) return fail(at, `agent "${agent.use}" is in both ${match.file} and ${second.file}`);
-    if ("error" in match) return fail(at, `${match.file} ${match.error}`);
-
-    const { definition, file } = match;
-    const before = errors.length;
-    for (const key of ["model", "tools"] as const) {
-      if (agent[key] && definition[key]) fail(`${at}.${key}`, `${file} already sets ${key}; remove one of them`);
-      if (!agent[key] && !definition[key]) fail(at, `${file} doesn't set ${key}; set it there, or next to "use: ${agent.use}" in the goal's agents`);
-    }
-
-    const skills: ResolvedSkill[] = [];
-    for (const name of definition.skills) {
-      // A plugin's agent can name its own plugin's skills without the prefix.
-      const own = place.prefix !== "" && SKILL_NAME.test(place.prefix + name) && (await place.files.exists(`${place.skillsDirs[0]}/${name}/SKILL.md`));
-      const skill = own ? place.prefix + name : name;
-      if (!SKILL_NAME.test(skill)) fail(at, `${file} lists the skill "${name}", which isn't a valid name`);
-      const read = SKILL_NAME.test(skill) && (await readSkill(at, skill, vendor));
-      if (read) skills.push(read);
-    }
-
-    const model = agent.model ?? definition.model;
-    const tools: ResolvedAgent["tools"] | undefined = agent.tools
-      ? { terms: "neutral", allow: agent.tools }
-      : definition.tools && { terms: "vendor", allow: definition.tools };
-    if (errors.length > before || !model || !tools) return undefined;
-    return { runner: agent.runner, model, instructions: definition.instructions, tools, skills };
-  };
-
   const agents: Record<string, ResolvedAgent> = {};
   for (const [name, agent] of Object.entries(goal.agents)) {
-    // One that only a step names has no entry in the file: point at the step.
-    const implied = agent.source === "file" && agent.use === name && !agent.model && !agent.tools;
-    const at = implied ? firstUse(goal.steps, name) : `agents.${name}`;
-    if (agent.source === "goal") {
-      const vendor = VENDORS.get(agent.runner);
-      if (!vendor) {
-        fail(at, unsupported(agent.runner));
-        continue;
-      }
-      const skills: ResolvedSkill[] = [];
-      for (const [i, name] of agent.skills.entries()) {
-        const skill = await readSkill(`${at}.skills[${i}]`, name, vendor);
-        if (skill) skills.push(skill);
-      }
-      const { runner, model, instructions, tools } = agent;
-      agents[name] = { runner, model, instructions, tools: { terms: "neutral", allow: tools }, skills };
-    } else {
-      const resolved = await readAgent(at, agent);
-      if (resolved) agents[name] = resolved;
+    const at = `agents.${name}`;
+    const vendor = VENDORS.get(agent.runner);
+    if (!vendor) {
+      fail(at, unsupported(agent.runner));
+      continue;
     }
-    const resolved = agents[name];
-    const vendor = resolved && VENDORS.get(resolved.runner);
-    if (!resolved || !vendor) continue;
-    const { tools } = resolved;
+    const skills: ResolvedSkill[] = [];
+    for (const [i, skillName] of agent.skills.entries()) {
+      const skill = await readSkill(`${at}.skills[${i}]`, skillName, vendor);
+      if (skill) skills.push(skill);
+    }
+    const { runner, model, instructions, tools } = agent;
+    agents[name] = { runner, model, instructions, tools, skills };
     try {
       vendor.checkTools(tools);
       // It's told only what each skill is for, and reads the rest itself.
-      if (resolved.skills.length > 0 && !vendor.readsFiles(tools)) fail(at, "has skills, but can't read files to open them: give it read");
+      if (skills.length > 0 && !vendor.readsFiles(tools)) fail(at, "has skills, but can't read files to open them: give it read");
     } catch (err) {
       fail(at, messageOf(err));
     }
@@ -315,37 +262,12 @@ interface Place {
   files: Files;
   /** The repo's folder, when `files` is a commit: to say why something isn't found. */
   uncommitted?: Files;
-  agentsDir: string;
   /** Where a skill can be, in order. */
   skillsDirs: string[];
   /** `<plugin>:`, or empty for the repo. */
   prefix: string;
   /** The name without the prefix. */
   rest: string;
-}
-
-type Match = { file: string } & ({ definition: AgentFile } | { error: string });
-
-/** The agent files for `place.rest`. One that can't be read goes by its file name. */
-async function findAgents(files: Files, place: Place, vendor: Vendor): Promise<Match[]> {
-  const matches: Match[] = [];
-  for (const relative of await files.list(place.agentsDir)) {
-    if (!relative.endsWith(vendor.agentExtension)) continue;
-    const file = `${place.agentsDir}/${relative}`;
-    const folders = relative.split("/");
-    let name = (folders.pop() ?? "").slice(0, -vendor.agentExtension.length);
-    let match: Match;
-    try {
-      const definition = vendor.parseAgent(await files.read(file));
-      name = definition.name ?? name;
-      match = { file, definition };
-    } catch (err) {
-      match = { file, error: messageOf(err) };
-    }
-    // In a plugin, Claude Code makes a subfolder part of the name.
-    if ((place.prefix ? [...folders, name].join(":") : name) === place.rest) matches.push(match);
-  }
-  return matches;
 }
 
 async function resolveWorkspace(

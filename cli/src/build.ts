@@ -6,7 +6,7 @@ import { buildGoal } from "@telos/builder";
 export interface BuildArgs {
   name: string;
   project: string;
-  agents?: string;
+  agents: string;
   loop: string;
   /** A text file with the objective. */
   objective: string;
@@ -22,7 +22,7 @@ export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; f
 
   const built = await buildGoal({
     project: at(args.project),
-    ...(args.agents !== undefined && { agents: at(args.agents) }),
+    agents: at(args.agents),
     loop: at(args.loop),
     name: args.name,
     objective: { file: at(args.objective) },

@@ -33,6 +33,10 @@ agents:
     model: sonnet
     tools: [read, shell: ["\${pm} *"]]
     instructions: You code.
+  reviewer:
+    model: opus
+    tools: [read]
+    instructions: You review.
   unused:
     model: \${missing}
     tools: [read]
@@ -48,7 +52,7 @@ steps:
       - type: check
         command: \${test} && \${pm} lint
       - type: review
-        agent: backend:reviewer
+        agent: reviewer
         prompt: Review it.
 `;
 
@@ -106,6 +110,11 @@ agents:
       - shell:
           - pnpm *
     instructions: You code.
+  reviewer:
+    model: opus
+    tools:
+      - read
+    instructions: You review.
 
 steps:
   - id: build
@@ -115,7 +124,7 @@ steps:
       - type: check
         command: pnpm test && pnpm lint
       - type: review
-        agent: backend:reviewer
+        agent: reviewer
         prompt: Review it.
 
 guardrails:
@@ -139,28 +148,23 @@ it("combines the plugins of the project and the agents file", async () => {
   expect((await goalPlugins()).plugins).toEqual(all);
 
   write("projects/app.yaml", PROJECT.replace("plugins: [../plugins/backend]\n", ""));
-  write("shared/loop.yaml", LOOP.replace("agent: coder", "agent: backend:coder"));
   expect(await goalPlugins()).toEqual({ plugins: all, sources: expect.arrayContaining([at("shared/agents.yaml")]) });
 });
 
-it("works with only a runner from the agents file, and without worktree or vars", async () => {
+it("works without worktree or vars", async () => {
   write("projects/app.yaml", PROJECT.replace("  isolation: worktree\n  base: main", "  isolation: none").replace("path: ../app", "path: .").replace(/vars:[^]*/, ""));
-  write("shared/loop.yaml", LOOP.replace(/\$\{test\}.*/, "make").replace("agent: coder", "agent: builder"));
-  write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents: {}\n");
+  write("shared/loop.yaml", LOOP.replace(/\$\{test\}.*/, "make"));
+  write("shared/agents.yaml", AGENTS.replace(', shell: ["${pm} *"]', "").replace(/  unused:[^]*/, ""));
   const result = await build({ goalDir: at("projects") });
   expect(result).toMatchObject({ ok: true, text: expect.stringContaining("workspace:\n  path: .\n  isolation: none\n\nrunner: claude-code\n") });
-  // Its agents are in the repo or a plugin, looked for in claude-code's places.
-  expect(result.ok && result.text).not.toContain("\nagents:");
-  expect(result.ok && result.sources).toHaveLength(3);
+});
 
-  // Without a runner, they can't be looked for.
-  expect(await errors({ agents: undefined, goalDir: at("projects") })).toEqual([
-    "loop.yaml:5 steps[0].agent: isn't in the agents file, and there's no runner to look for it with: build with an agents file that sets runner, or a default runner",
-    "loop.yaml:11 steps[0].gates[1].agent: isn't in the agents file, and there's no runner to look for it with: build with an agents file that sets runner, or a default runner",
+it("needs every agent the loop names in the agents file, since agents aren't looked up", async () => {
+  write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents: {}\n");
+  expect(await errors()).toEqual([
+    'loop.yaml:5 steps[0].agent: "coder" isn\'t in the agents file (agents.yaml): add it there',
+    'loop.yaml:11 steps[0].gates[1].agent: "reviewer" isn\'t in the agents file (agents.yaml): add it there',
   ]);
-  expect((await build({ agents: undefined, goalDir: at("projects") })).ok).toBe(false);
-  const fromDefault = await build({ agents: undefined, goalDir: at("projects"), defaultRunner: "claude-code" });
-  expect(fromDefault).toMatchObject({ ok: true, text: expect.stringContaining("\nrunner: claude-code\n") });
 });
 
 it("keeps the objective's text, whatever is in it", async () => {
@@ -238,7 +242,7 @@ it("takes the runner from the agents file, or else the default", async () => {
   write("shared/agents.yaml", AGENTS.replace("runner: claude-code\n", ""));
   expect(await errors()).toEqual([
     "agents.yaml:4 agents.coder: needs a runner: set one here, at the top of the file, or a default runner",
-    "loop.yaml:11 steps[0].gates[1].agent: isn't in the agents file, and there's no runner to look for it with: set runner in the agents file, or a default runner",
+    "agents.yaml:8 agents.reviewer: needs a runner: set one here, at the top of the file, or a default runner",
   ]);
   const fromDefault = await build({ defaultRunner: "other" });
   expect(fromDefault).toMatchObject({ ok: true, text: expect.stringContaining("\nrunner: other\n") });
@@ -258,7 +262,7 @@ describe("agent files", () => {
     `apiVersion: goals/v1alpha1\nkind: Agents\n${top}agents:\n  coder: { ${coder} }\n  reviewer: { ${reviewer} }\n  unused: { file: ./nope.yaml }\n`;
   beforeEach(() => {
     write("shared/team/coder.yaml", AGENT);
-    write("shared/loop.yaml", LOOP.replace("agent: backend:reviewer", "agent: reviewer"));
+    write("shared/loop.yaml", LOOP.replace("agent: reviewer", "agent: reviewer"));
   });
 
   it("are copied in, once however many roles they play", async () => {
@@ -267,7 +271,7 @@ describe("agent files", () => {
     expect(result.ok && result.sources).toEqual([at("projects/app.yaml"), at("shared/agents.yaml"), at("shared/team/coder.yaml"), at("shared/loop.yaml")]);
     const goal = result.ok && parseGoal(result.text);
     expect(goal && goal.ok && goal.goal.agents).toEqual({
-      coder: { source: "goal", runner: "claude-code", model: "sonnet", tools: { read: true, edit: false, shell: ["pnpm *"], search: false, fetch: false }, skills: ["house-style"], instructions: "You code." },
+      coder: { runner: "claude-code", model: "sonnet", tools: { read: true, edit: false, shell: ["pnpm *"], search: false, fetch: false }, skills: ["house-style"], instructions: "You code." },
       // Only its model can be changed.
       reviewer: expect.objectContaining({ model: "opus", instructions: "You code." }),
     });

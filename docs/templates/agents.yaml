@@ -1,17 +1,16 @@
-# Agents template: agents that projects can share. A built goal gets a copy of the
-# ones its loop uses. goal.yaml explains the fields.
+# Agents template: agents that projects can share. A loop names them, and every one it
+# names must be here. A built goal gets a copy of the ones its loop uses. goal.yaml
+# explains the fields.
 # DRAFT: goals/v1alpha1 may still change.
 
 apiVersion: goals/v1alpha1
 kind: Agents
 
-# The vendor that runs these agents, unless one names its own, and the ones the loop
-# names that aren't here. It also says where to find one from a file: claude-code
-# looks in .claude/agents. Optional: otherwise your default runner, from
-# telos config. Only claude-code works for now.
+# The vendor that runs these agents, unless one names its own. Optional: otherwise your
+# default runner, from telos config. Only claude-code works for now.
 runner: claude-code
 
-# Optional: plugins that agents here come from, beside the project's own. Absolute, or
+# Optional: plugins whose skills agents here use, beside the project's own. Absolute, or
 # relative to this file's folder: prefer relative, unless goals will be moved alone.
 plugins:
   - ../plugins/backend
@@ -35,9 +34,3 @@ agents:
   platform:
     file: ./platform-engineer.yaml
     # model: claude-haiku-5-5
-
-  # An agent that's defined somewhere else. A loop can also name one directly, as
-  # code-reviewer or backend:security-reviewer. The goal gets only what its loop uses.
-  security:
-    use: backend:security-reviewer # from a plugin; a plain name is from the repo's .claude/agents
-    # tools: [read] # model and tools only if the agent's own file doesn't set them

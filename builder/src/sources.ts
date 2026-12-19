@@ -57,8 +57,7 @@ const entry = z.unknown().transform((value, ctx): z.output<typeof fromFile> | z.
 const agents = z.strictObject({
   apiVersion,
   kind: z.literal("Agents", "must be Agents"),
-  // For every agent here that doesn't name its own, and every one the loop names
-  // that isn't here. It also says where one from a file is.
+  // For every agent here that doesn't name its own.
   runner: vendorName.optional(),
   plugins: z.array(text).optional(),
   agents: z.record(vendorName, entry),

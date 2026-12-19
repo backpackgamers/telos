@@ -1,5 +1,5 @@
-// Claude Code plugins: a folder with agents/ and skills/, and optionally a
-// manifest. The engine takes only agents and skills from one.
+// Claude Code plugins: a folder with skills/, and optionally a manifest. The engine
+// takes only skills from one: agents are defined in goals, so its agents/ is ignored.
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -11,9 +11,6 @@ export interface Plugin {
   dir: string;
   files: Files;
 }
-
-/** The only vendor whose agents a plugin holds. */
-export const PLUGIN_RUNNER = "claude-code";
 
 const MANIFEST = ".claude-plugin/plugin.json";
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -44,7 +41,7 @@ const DESCRIPTIVE = [
 export async function loadPlugin(dir: string): Promise<Plugin> {
   const present = new Set((await readdir(dir)).map((f) => f.toLowerCase()));
   const refused = REFUSED.filter((f) => present.has(f));
-  if (refused.length > 0) throw new Error(`has ${refused.join(", ")}; only plugins with just agents and skills are supported`);
+  if (refused.length > 0) throw new Error(`has ${refused.join(", ")}; only plugins with just skills are supported, since these would act outside an agent's tools`);
 
   let name = path.basename(dir); // what Claude Code uses when there's no manifest
   const file = path.join(dir, MANIFEST);
@@ -59,7 +56,7 @@ export async function loadPlugin(dir: string): Promise<Plugin> {
     if (!manifest.success) throw new Error(`has no name in ${MANIFEST}`);
     const extra = Object.keys(manifest.data).filter((key) => !DESCRIPTIVE.includes(key));
     if (extra.length > 0) {
-      throw new Error(`sets ${extra.join(", ")} in ${MANIFEST}, which isn't supported; use the agents/ and skills/ folders`);
+      throw new Error(`sets ${extra.join(", ")} in ${MANIFEST}, which isn't supported; use the skills/ folder`);
     }
     name = manifest.data.name;
   }
