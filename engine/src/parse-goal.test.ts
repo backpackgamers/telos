@@ -74,8 +74,7 @@ describe("a valid goal", () => {
           skills: ["test-runner", "backend:api-style"],
           instructions: "You are a careful backend engineer.",
         },
-        // Its runner is the vendor whose folder has it.
-        reviewer: { source: "file", use: "reviewer" },
+        reviewer: { source: "file", runner: "claude-code", use: "reviewer" },
       },
       steps: [
         {
@@ -107,14 +106,12 @@ describe("a valid goal", () => {
 
   it("looks up an agent the goal doesn't define in the repo, even one named like an object's built-ins", () => {
     const goal = goalFrom(edit(["- type: check\n        command: pnpm test", "- type: review\n        agent: constructor\n        prompt: Review it."]));
-    expect(goal.agents.constructor).toEqual({ source: "file", use: "constructor" });
+    expect(goal.agents.constructor).toEqual({ source: "file", runner: "claude-code", use: "constructor" });
   });
 
-  it("needs a runner only for the agents it defines", () => {
+  it("needs a runner at the top only for agents that don't name their own", () => {
     const own = edit(["runner: claude-code\n", ""], ["  coder:\n", "  coder:\n    runner: claude-code\n"]);
     expect(goalFrom(own).agents.coder).toMatchObject({ source: "goal", runner: "claude-code" });
-    const fromFiles = edit(["runner: claude-code\n", ""], ["agents:\n  coder:\n    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.\n", ""]);
-    expect(goalFrom(fromFiles).agents.coder).toEqual({ source: "file", use: "coder" });
   });
 
   it("needs no gates, agents or workspace path", () => {
@@ -160,6 +157,11 @@ describe("errors", () => {
     ["an agent without tools", edit(["    tools: [read, edit]\n", ""]), ["11 agents.coder.tools: is required"]],
     ["instructions on a repo agent", edit(["model: claude-sonnet-5-5", "use: coder"]), ["14 agents.coder.instructions: unknown field"]],
     ["an agent of its own with no runner", edit(["runner: claude-code\n", ""]), ["10 agents.coder: needs a runner: set one here, or at the top of the file"]],
+    [
+      "an agent to look for with no runner",
+      edit(["runner: claude-code\n", ""], ["agents:\n  coder:\n    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.\n", ""]),
+      ["11 steps[0].agent: isn't defined here, and there's no runner to look for it with: set runner at the top of the file"],
+    ],
     ["an agent nothing uses", edit(["agent: coder", "agent: codr"]), ["11 agents.coder: isn't used by any step or review"]],
     ["a name that could leave its folder", edit(["agent: coder", "agent: ../x"]), ['17 steps[0].agent: must be letters, digits, "-" and "_", or <plugin>:<name>']],
     ["an agent's bad name", edit(["  coder:", "  my coder:"]), ['11 agents.my coder: must be letters, digits, "-" and "_"']],

@@ -80,3 +80,8 @@ export const VENDORS = new Map<string, Vendor>([
     { agentsDir: ".claude/agents", skillsDir: ".claude/skills", agentExtension: ".md", parseAgent: parseClaudeAgent, checkTools: claudeTools },
   ],
 ]);
+
+/** The runners telos can use, e.g. to choose a default. */
+export function supportedRunners(): string[] {
+  return [...VENDORS.keys()];
+}

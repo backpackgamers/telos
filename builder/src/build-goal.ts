@@ -2,10 +2,10 @@
 // that needs none of them. Only reads: the caller decides where the goal is saved.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { parseFile, parseGoal, type FileResult } from "@telos/engine";
+import { NO_RUNNER, parseFile, parseGoal, type FileResult } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
-import { AGENTS, LOOP, PROJECT, type AgentsFile, type LoopFile, type ProjectFile } from "./sources.ts";
+import { AGENT, AGENTS, LOOP, PROJECT, type AgentFile, type AgentsFile, type LoopFile, type ProjectFile } from "./sources.ts";
 
 /** Every path is absolute. */
 export interface BuildOptions {
@@ -19,6 +19,8 @@ export interface BuildOptions {
   objective: string | { file: string };
   /** The folder the goal will be saved in: its relative paths start there. */
   goalDir: string;
+  /** The runner when no file names one, e.g. from the user's settings. The goal says it either way. */
+  defaultRunner?: string;
 }
 
 export interface BuildError {
@@ -29,6 +31,8 @@ export interface BuildError {
   /** e.g. `steps[0].prompt`. Empty when it's about the whole file. */
   path: string;
   message: string;
+  /** Nothing named a runner, so a default would have fixed it. */
+  noRunner?: true;
 }
 
 /** `sources` are the files it was built from. */
@@ -102,8 +106,41 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   };
 
   const { workspace, instructionFiles, plugins, guardrails } = project.data;
-  // Only for the agents copied from the file: the rest say their own.
-  const runner = goalAgents?.length ? agents?.data.runner : undefined;
+  const runner = agents?.data.runner ?? options.defaultRunner;
+
+  // Each agent the loop uses, as the goal gets it. One from an agent file is copied in,
+  // and each agent file is read once, however many roles it plays.
+  const agentFiles = new Map<string, { source: Source<AgentFile>; runner: string; fields: object } | undefined>();
+  const fromFile = new Map<string, string>(); // role → its agent file
+  const goalAgentEntries: [string, unknown][] = [];
+  for (const [key, written] of agents ? (goalAgents ?? []) : []) {
+    if (!(typeof written === "object" && written !== null && "file" in written)) {
+      goalAgentEntries.push([key, fill(agents!, written, ["agents", key])]);
+      continue;
+    }
+    const { file: relative, model } = written as { file: string; model?: string };
+    const file = path.resolve(path.dirname(agents!.file), relative);
+    if (!agentFiles.has(file)) {
+      const source = await read<AgentFile>(file, AGENT);
+      const { apiVersion: _, kind: __, runner: own, ...fields } = source?.data ?? {};
+      const agentRunner = own ?? runner;
+      if (source && !agentRunner) errors.push({ file, ...source.errorAt([], `needs a runner: set one here, at the top of the agents file, or ${A_DEFAULT}`), noRunner: true });
+      agentFiles.set(file, source && agentRunner ? { source, runner: agentRunner, fields: fill(source, fields, []) } : undefined);
+    }
+    const found = agentFiles.get(file);
+    if (!found) continue;
+    fromFile.set(key, file);
+    goalAgentEntries.push([
+      key,
+      {
+        // Only when it isn't the goal's.
+        ...(found.runner !== runner && { runner: found.runner }),
+        ...found.fields,
+        ...(model !== undefined && { model: fill(agents!, model, ["agents", key, "model"]) }),
+      },
+    ]);
+  }
+
   const { path: workspacePath, isolation, ...rest } = workspace;
   const allPlugins = [
     ...(plugins ?? []).map((written) => move(written)),
@@ -120,13 +157,13 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     workspace: { path: move(workspacePath), isolation, ...(isolation === "worktree" && { branch: `goals/${name}` }), ...rest },
     ...(runner && { runner }),
     ...(allPlugins.length > 0 && { plugins: allPlugins }),
-    ...(agents && goalAgents?.length && { agents: Object.fromEntries(goalAgents.map(([key, agent]) => [key, fill(agents, agent, ["agents", key])])) }),
+    ...(goalAgentEntries.length > 0 && { agents: Object.fromEntries(goalAgentEntries) }),
     steps,
     guardrails,
   };
   if (errors.length > 0) return { ok: false, errors };
 
-  const sources = [project.file, ...(agents && (goalAgents?.length || agents.data.plugins?.length) ? [agents.file] : []), loop.file, ...(objectiveFile !== undefined ? [objectiveFile] : [])];
+  const sources = [project.file, ...(agents ? [agents.file] : []), ...new Set(fromFile.values()), loop.file, ...(objectiveFile !== undefined ? [objectiveFile] : [])];
   const text = print(goal, sources.map((file) => path.basename(file)));
 
   // What can only be wrong now: the name, the objective, or how the parts fit together.
@@ -139,11 +176,23 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       if (at === "workspace.branch") return [];
       if (at === "metadata.name") return { path: "name", message };
       if (at === "objective") return { ...(objectiveFile !== undefined && { file: objectiveFile }), path: at, message };
-      const file = at.startsWith("steps") ? loop.file : at.startsWith("agents") && agents ? agents.file : project.file;
+      const role = /^agents\.([^.[]+)/.exec(at)?.[1];
+      const file = at.startsWith("steps") ? loop.file : role && fromFile.has(role) ? fromFile.get(role)! : at.startsWith("agents") && agents ? agents.file : project.file;
+      // The goal's runner comes from the agents file. Only a step names this agent, so point at its line.
+      if (message === NO_RUNNER) {
+        const keys = at.split(/[.[\]]+/).filter(Boolean).map((key) => (/^\d+$/.test(key) ? Number(key) : key));
+        const fix = agents ? `set runner in the agents file, or ${A_DEFAULT}` : `build with an agents file that sets runner, or ${A_DEFAULT}`;
+        return { file, ...loop.errorAt(keys, `isn't in the agents file, and there's no runner to look for it with: ${fix}`), noRunner: true };
+      }
+      if (agents && /^agents\.[^.]+$/.test(at) && message.startsWith("needs a runner")) {
+        return { file, ...agents.errorAt(["agents", at.slice("agents.".length)], `needs a runner: set one here, at the top of the file, or ${A_DEFAULT}`), noRunner: true };
+      }
       return { file, path: at, message };
     }),
   };
 }
+
+const A_DEFAULT = "a default runner";
 
 function print(goal: object, sources: string[]): string {
   const doc = new Document(goal, { aliasDuplicateObjects: false });

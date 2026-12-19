@@ -67,10 +67,10 @@ They stay where the vendor expects them: `.claude/agents` and `.claude/skills`. 
 name like `backend:reviewer` comes from a plugin instead. A step's agent is looked
 up in the goal's `agents` first, then in files.
 
-- **The folder says the vendor.** A repo agent is looked for in every vendor's agents
-  folder, and runs on the vendor whose folder has it. One in two vendors' folders is
-  an error until the goal chooses, with `runner` next to `use`. A plugin's agents run
-  on `claude-code`. The goal's own `runner` is only for the agents written in it.
+- **The runner says where to look.** An agent's `runner`, or else the goal's, both
+  runs it and picks the one folder it's looked for in: `claude-code` looks in
+  `.claude/agents`. With no runner, the goal can't run. A plugin holds Claude Code's
+  agents, so one of its agents needs `claude-code`.
 
 - **From the start commit:** repo agents and skills are read from the commit the
   work starts at, so uncommitted ones aren't found (the error says so). With

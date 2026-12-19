@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Runner, RunRequest, RunResult } from "@telos/engine";
 import { telos, type Terminal } from "./cli.ts";
 
@@ -80,6 +80,7 @@ async function run(args: string[], { answers, act = coder, ...options }: Partial
     signal: new AbortController().signal,
     worktreesDir: at("worktrees"),
     runsDir: at("runs"),
+    configDir: at("config"),
     runners: { "claude-code": runner },
     ...(answers && {
       ask: async (question) => {
@@ -227,6 +228,50 @@ it("doesn't run a goal twice at once", async () => {
   expect(second).toMatchObject({ code: 2, output: expect.stringContaining("running already") });
 });
 
+describe("a default runner", () => {
+  beforeEach(() => {
+    write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
+    write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
+    write("goals/login.md", "Limit logins.\n");
+  });
+  const args = ["build", "login", "--project", "../project.yaml", "--loop", "../shared/loop.yaml", "--objective", "login.md"];
+  const config = () => readFileSync(at("config/config.yaml"), "utf8");
+
+  it("is saved the first time a build needs one, when there's only one runner", async () => {
+    const first = await run(args, { cwd: at("goals") });
+    expect(first.code, first.output).toBe(0);
+    expect(first.output).toContain(`Default runner: claude-code, saved in ${at("config/config.yaml")}`);
+    expect(config()).toBe("defaultRunner: claude-code\n");
+    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("\nrunner: claude-code\n");
+    const second = await run([...args, "--force"], { cwd: at("goals") });
+    expect(second.output).not.toContain("Default runner");
+  });
+
+  it("is asked for when there's more than one, or explained when nobody can answer", async () => {
+    const runners = { "claude-code": { run: async () => ({}) }, other: { run: async () => ({}) } } as unknown as Terminal["runners"];
+    const chosen = await run(args, { cwd: at("goals"), runners, answers: ["other"] });
+    expect(chosen.code, chosen.output).toBe(0);
+    expect(chosen.output).toContain("Which runner should telos use when no file names one? (claude-code, other) other");
+    expect(config()).toBe("defaultRunner: other\n");
+
+    rmSync(at("config"), { recursive: true });
+    const unasked = await run(args, { cwd: at("goals"), runners });
+    expect(unasked).toMatchObject({ code: 2, output: expect.stringContaining("To set a default runner: telos config default-runner <name>, with one of claude-code, other") });
+    expect(existsSync(at("config"))).toBe(false);
+  });
+
+  it("can be shown and changed with telos config", async () => {
+    expect(await run(["config"])).toEqual({ code: 0, output: `Settings in ${at("config/config.yaml")}\n  default-runner: (not set)` });
+    expect(await run(["config", "default-runner", "claude-code"])).toMatchObject({ code: 0 });
+    expect(await run(["config"])).toMatchObject({ output: expect.stringContaining("default-runner: claude-code") });
+    expect(await run(["config", "default-runner", "nope"])).toEqual({ code: 2, output: 'there\'s no runner "nope"; use claude-code' });
+    expect(await run(["config", "colour", "red"])).toEqual({ code: 2, output: 'unknown setting "colour"; there\'s default-runner' });
+    write("config/config.yaml", "defaultRunner: claude-code\ncolour: red\n");
+    expect(await run(["config"])).toMatchObject({ code: 2, output: expect.stringContaining("has a setting telos doesn't know: colour") });
+    expect(await run(args, { cwd: at("goals") })).toMatchObject({ code: 2, output: expect.stringContaining("has a setting telos doesn't know: colour") });
+  });
+});
+
 it("builds a goal that's ready to run", async () => {
   write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: { model: haiku, tools: [read, edit], instructions: You code. }\n");
   write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it., gates: [{ type: approval }] }\n");
@@ -264,7 +309,7 @@ guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }
   const overObjective = await run(["build", "notes", ...args.slice(2), "--objective", "notes.yaml", "--force"], { cwd });
   expect(overObjective).toMatchObject({ code: 2, output: expect.stringContaining("choose another name") });
   expect(readFileSync(at("goals/notes.yaml"), "utf8")).toBe("An objective.");
-  const replacing = await run(["build", "project", "--project", "project.yaml", "--loop", "shared/loop.yaml", "--objective", "goals/login.md", "--force"]);
+  const replacing = await run(["build", "project", "--project", "project.yaml", "--loop", "shared/loop.yaml", "--agents", "shared/agents.yaml", "--objective", "goals/login.md", "--force"]);
   expect(replacing).toMatchObject({ code: 2, output: expect.stringContaining("choose another name") });
   expect(readFileSync(at("project.yaml"), "utf8")).toBe(project);
 });

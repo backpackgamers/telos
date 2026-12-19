@@ -17,11 +17,5 @@ agents:
       The only shell command you may run is `${test}`, on its own. Run it before you finish.
       Look at files with your other tools.
 
-  reviewer:
-    model: claude-haiku-5-5
-    tools:
-      - read
-      - shell: ["git diff*"]
-    instructions: |
-      You review changes for bugs, and point to the lines that cause them.
-      The only shell command you may run is git diff, on its own.
+  # In its own file, so other agents files could share it too.
+  reviewer: { file: ./reviewer.yaml }

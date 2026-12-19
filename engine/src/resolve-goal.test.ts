@@ -45,14 +45,14 @@ function goal(changes: Partial<Goal> = {}): Goal {
     instructionFiles: [],
     plugins: [],
     workspace: { path: "../app", isolation: "worktree", branch: "goals/g", base: "main" },
-    agents: { reviewer: { source: "file", use: "reviewer" } },
+    agents: { reviewer: { source: "file", runner: "claude-code", use: "reviewer" } },
     steps: [{ id: "s", agent: "reviewer", prompt: "p", gates: [] }],
     guardrails: { maxRounds: 1, maxTokens: 1, maxMinutes: 1 },
     ...changes,
   };
 }
 const using = (use: string, extra = {}): Partial<Goal> => ({
-  agents: { reviewer: { source: "file", use, ...extra } },
+  agents: { reviewer: { source: "file", runner: "claude-code", use, ...extra } },
 });
 const inFolder = { workspace: { path: "../app", isolation: "none" } } as const;
 const readOnly = { read: true, edit: false, shell: false, search: false, fetch: false };
@@ -138,7 +138,7 @@ describe("agents from the repo", () => {
     const steps: Goal["steps"] = [
       { id: "s", agent: "reviewer", prompt: "p", gates: [{ type: "review", agent: "ghost", prompt: "p" }] },
     ];
-    const agents: Goal["agents"] = { ...goal().agents, ghost: { source: "file", use: "ghost" } };
+    const agents: Goal["agents"] = { ...goal().agents, ghost: { source: "file", runner: "claude-code", use: "ghost" } };
     expect(await errors({ steps, agents })).toEqual(["steps[0].gates[0].agent: agent \"ghost\" isn't in the repo's .claude/agents"]);
   });
 
@@ -179,26 +179,18 @@ describe("agents from the repo", () => {
   });
 
   describe("with a second vendor", () => {
-    // Claude Code's, in another folder: enough to show which folder decides.
+    // Claude Code's, in another folder: enough to show which folder is looked in.
     beforeEach(() => void VENDORS.set("other", { ...VENDORS.get("claude-code")!, agentsDir: ".other/agents", skillsDir: ".other/skills" }));
     afterEach(() => void VENDORS.delete("other"));
 
-    it("run on the vendor whose folder has them", async () => {
+    it("are looked for only in their runner's folder", async () => {
       write("app/.other/agents/checker.md", REVIEWER.replace("name: reviewer", "name: checker"));
-      expect((await resolved({ ...inFolder, ...using("checker") })).agents.reviewer?.runner).toBe("other");
-      expect((await resolved(inFolder)).agents.reviewer?.runner).toBe("claude-code");
-    });
-
-    it("are refused when two vendors have them, unless the goal chooses", async () => {
-      write("app/.other/agents/reviewer.md", REVIEWER);
-      expect(await errors(inFolder)).toEqual([
-          'steps[0].agent: agent "reviewer" is in both .claude/agents/reviewer.md and .other/agents/reviewer.md; choose one by setting runner next to "use: reviewer" in the goal\'s agents',
-      ]);
-      expect((await resolved({ ...inFolder, ...using("reviewer", { runner: "other" }) })).agents.reviewer?.runner).toBe("other");
-    });
-
-    it("say every folder they were looked for in", async () => {
-      expect(await errors(using("ghost"))).toEqual(['agents.reviewer: agent "ghost" isn\'t in the repo\'s .claude/agents or .other/agents']);
+      expect((await resolved({ ...inFolder, ...using("checker", { runner: "other" }) })).agents.reviewer?.runner).toBe("other");
+      expect(await errors({ ...inFolder, ...using("checker") })).toEqual(['agents.reviewer: agent "checker" isn\'t in the repo\'s .claude/agents']);
+      // In both, the runner chooses.
+      write("app/.other/agents/reviewer.md", REVIEWER.replace("opus", "haiku"));
+      expect((await resolved(inFolder)).agents.reviewer).toMatchObject({ runner: "claude-code", model: "opus" });
+      expect((await resolved({ ...inFolder, ...using("reviewer", { runner: "other" }) })).agents.reviewer).toMatchObject({ runner: "other", model: "haiku" });
     });
   });
 
@@ -241,6 +233,12 @@ describe("plugins and instruction files", () => {
   it("refuse a plugin's skill with other files, which agents couldn't read", async () => {
     write("plugin/skills/api-style/more.md", "More.");
     expect(await errors({ plugins, ...using("backend:reviewer") })).toEqual([expect.stringContaining("has files besides SKILL.md")]);
+  });
+
+  it("hold only Claude Code's agents", async () => {
+    expect(await errors({ plugins, ...using("backend:reviewer", { runner: "codex" }) })).toEqual([
+      'agents.reviewer: "backend:reviewer" is a plugin\'s agent, and plugins hold claude-code agents: set runner: claude-code for it',
+    ]);
   });
 
   it("go by the folder's name without a manifest", async () => {

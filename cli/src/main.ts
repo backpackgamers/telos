@@ -34,4 +34,5 @@ process.exitCode = await telos(process.argv.slice(2), {
   signal: stop.signal,
   worktreesDir: path.join(homedir(), ".telos", "worktrees"),
   runsDir: path.join(homedir(), ".telos", "runs"),
+  configDir: path.join(homedir(), ".telos"),
 });

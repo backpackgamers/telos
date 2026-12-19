@@ -1,0 +1,15 @@
+# Agent template: one agent in its own file, which agents files can share. An agents
+# file names it with file:, and a built goal gets a copy. goal.yaml explains the fields.
+# DRAFT: goals/v1alpha1 may still change.
+
+apiVersion: goals/v1alpha1
+kind: Agent
+
+runner: claude-code # optional: otherwise the agents file's, or your default
+model: claude-sonnet-5-5
+tools:
+  - read
+  - edit
+  - shell: ["${package-manager} *", "git diff*"] # from the project's vars
+skills: [test-runner] # optional
+instructions: You are a careful engineer.

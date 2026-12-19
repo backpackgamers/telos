@@ -157,34 +157,21 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     return { name, instructions: text, dir };
   };
 
-  /** Looked for in every vendor's folder, unless the goal names one: the one that has it runs it. */
+  /** Looked for in its runner's folder, or in a plugin, which holds Claude Code's agents. */
   const readAgent = async (at: string, agent: FileAgent): Promise<ResolvedAgent | undefined> => {
-    const runners = agent.runner ? [agent.runner] : agent.use.includes(":") ? [PLUGIN_RUNNER] : [...VENDORS.keys()];
-    const looked: { runner: string; vendor: Vendor; place: Place }[] = [];
-    const found: { runner: string; vendor: Vendor; place: Place; match: Match }[] = [];
-    for (const runner of runners) {
-      const vendor = VENDORS.get(runner);
-      if (!vendor) return fail(at, unsupported(runner));
-      const place = placeOf(at, agent.use, vendor);
-      if (!place) return undefined;
-      looked.push({ runner, vendor, place });
-      const [match, second] = await findAgents(place.files, place, vendor);
-      if (second) return fail(at, `agent "${agent.use}" is in both ${match!.file} and ${second.file}`);
-      if (match) found.push({ runner, vendor, place, match });
+    if (agent.use.includes(":") && agent.runner !== PLUGIN_RUNNER) {
+      return fail(at, `"${agent.use}" is a plugin's agent, and plugins hold ${PLUGIN_RUNNER} agents: set runner: ${PLUGIN_RUNNER} for it`);
     }
-    if (found.length === 0) {
-      let uncommitted = false;
-      for (const { vendor, place } of looked) {
-        if (place.uncommitted && (await findAgents(place.uncommitted, place, vendor)).length > 0) uncommitted = true;
-      }
-      const where = looked[0]!.place.prefix ? "the plugin's" : "the repo's";
-      return fail(at, `agent "${agent.use}" isn't in ${where} ${looked.map(({ place }) => place.agentsDir).join(" or ")}${uncommitted ? UNCOMMITTED : ""}`);
+    const vendor = VENDORS.get(agent.runner);
+    if (!vendor) return fail(at, unsupported(agent.runner));
+    const place = placeOf(at, agent.use, vendor);
+    if (!place) return undefined;
+    const [match, second] = await findAgents(place.files, place, vendor);
+    if (!match) {
+      const uncommitted = place.uncommitted && (await findAgents(place.uncommitted, place, vendor)).length > 0;
+      return fail(at, `agent "${agent.use}" isn't in ${place.prefix ? "the plugin's" : "the repo's"} ${place.agentsDir}${uncommitted ? UNCOMMITTED : ""}`);
     }
-    if (found.length > 1) {
-      const files = found.map(({ match }) => match.file).join(" and ");
-      return fail(at, `agent "${agent.use}" is in both ${files}; choose one by setting runner next to "use: ${agent.use}" in the goal's agents`);
-    }
-    const { runner, vendor, place, match } = found[0]!;
+    if (second) return fail(at, `agent "${agent.use}" is in both ${match.file} and ${second.file}`);
     if ("error" in match) return fail(at, `${match.file} ${match.error}`);
 
     const { definition, file } = match;
@@ -209,7 +196,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       ? { terms: "neutral", allow: agent.tools }
       : definition.tools && { terms: "vendor", allow: definition.tools };
     if (errors.length > before || !model || !tools) return undefined;
-    return { runner, model, instructions: definition.instructions, tools, skills };
+    return { runner: agent.runner, model, instructions: definition.instructions, tools, skills };
   };
 
   const agents: Record<string, ResolvedAgent> = {};

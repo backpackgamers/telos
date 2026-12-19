@@ -53,12 +53,13 @@ before you resume it. Progress and worktrees are kept in `~/.telos`.
 
 ### Build goals from shared parts
 
-Writing whole goal files gets repetitive. Instead, keep the parts they share in three
+Writing whole goal files gets repetitive. Instead, keep the parts they share in a few
 files, and build each goal from them. To see it work, try the
 [example](docs/examples/shared-parts/README.md). Then copy these to start:
 
 - [`project.yaml`](docs/templates/project.yaml): the repo, limits and house rules.
 - [`agents.yaml`](docs/templates/agents.yaml): agents, for any project.
+- [`agent.yaml`](docs/templates/agent.yaml): optional, one agent that agents files share.
 - [`loop.yaml`](docs/templates/loop.yaml): steps and their gates, for any project.
 
 ```sh
@@ -67,7 +68,12 @@ telos run login-rate-limit.yaml
 ```
 
 Each goal chooses its own loop and agents, so one project can have goals of different
-kinds. `--agents` can be left out when the loop's agents are all in the repo or a plugin.
+kinds. The agents file can also say which vendor runs them, and where to find the ones
+the loop names that aren't in it, such as `.claude/agents`. If no file names a vendor,
+`telos build` uses your default runner, so `--agents` can be left out when the loop's
+agents are all in the repo or a plugin. The first build that needs a default sets it, and
+`telos config default-runner <name>` changes it. It's kept in `~/.telos/config.yaml`.
+Goals always say their runner, so they run the same on any machine.
 `--objective` is a text file with what you want, such as Markdown. `telos build` makes a
 complete goal file in the current folder, which you can edit. Later changes to the shared
 files and the objective don't reach it.

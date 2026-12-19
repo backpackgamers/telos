@@ -9,17 +9,18 @@ import { buildGoal } from "@telos/builder";
 const built = await buildGoal({
   project, // these three are files. Every path is absolute
   loop,
-  agents, // optional: when the loop's agents are all in the repo or a plugin
+  agents, // optional: the loop's agents may all be in the repo or a plugin
   name: "login-rate-limit",
   objective: "Limit failed logins to 5 per minute per IP.", // or { file }, any text file
   goalDir, // the folder you'll save it in, absolute
+  defaultRunner, // optional: when no file names a runner, e.g. from the user's settings
 });
 if (!built.ok) return built.errors; // [{ file, line: 9, path: "steps[0].prompt", message: "is required" }]
 built.text; // the goal file. Saving it is up to you
 ```
 
 The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
-[`agents.yaml`](../docs/templates/agents.yaml) and
+[`agents.yaml`](../docs/templates/agents.yaml), [`agent.yaml`](../docs/templates/agent.yaml) and
 [`loop.yaml`](../docs/templates/loop.yaml).
 
 - **Variables:** `${test}` in a loop or an agent becomes the project's `vars.test`, so one
@@ -27,7 +28,14 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   `$${test}` stays as a plain `${test}`. The objective is never changed.
 - **Agents are roles:** a loop says `coder`, and the agents file says who that is. The goal
   gets only the agents its loop uses. One that isn't in the file is left for the engine to
-  find, in the repo or a plugin.
+  find, in the repo or a plugin, where the agents file's `runner` says.
+- **Agent files** hold one agent each. An agents file names one with `file:`, a path from
+  its folder, and can change only its `model`. The goal gets a copy, with the project's vars
+  filled in, and lists the file among its sources. It runs on its own `runner`, or else the
+  agents file's, or else `defaultRunner`.
+- **The runner** comes from the agents file, or else `defaultRunner`, and the goal always
+  states it. With neither, a loop's agents that aren't in the file can't be found, and the
+  errors say `noRunner`, so a caller can ask for a default and build again.
 - **Plugins** can be listed by the project, the agents file or both. The goal gets them all,
   so a shared agents file can bring the plugins its agents need.
 - **Paths** start from the folder of the file they're in, and are rewritten to start from

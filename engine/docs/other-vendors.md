@@ -14,10 +14,10 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
 
 Skills need nothing: their text goes in the agent's instructions for any vendor.
 
-Nothing in a goal's steps changes. A repo agent runs on the vendor whose folder has
-it: `resolveGoal` looks in every row's `agentsDir`. Agent files aren't converted
-between vendors, so one that's in two vendors' folders needs `runner` next to `use`
-in the goal to say which.
+Nothing in a goal's steps changes. A repo agent is looked for only in its runner's
+`agentsDir`, and plugins hold only Claude Code's agents (`PLUGIN_RUNNER`). Agent
+files aren't converted between vendors, so an agent for two vendors needs a file in
+each one's folder.
 
 ## Where things are
 

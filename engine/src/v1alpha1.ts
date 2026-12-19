@@ -122,7 +122,7 @@ const file = z.strictObject({
   objective: text,
   instructionFiles: z.array(text).default([]),
   workspace,
-  // For agents written here. One from a file runs on the vendor whose folder has it.
+  // For every agent that doesn't name its own. It also says where one from a file is.
   runner: vendorName.optional(),
   plugins: z.array(text).default([]),
   agents: z.record(vendorName, agent).default({}),
@@ -131,7 +131,20 @@ const file = z.strictObject({
 });
 
 /** For the files a goal can be built from, so they follow the same rules. */
-export const partsV1alpha1 = { text, vendorName, gitRef, agent, step, guardrails };
+export const partsV1alpha1 = { text, vendorName, gitRef, agent, inlineAgent, step, guardrails };
+
+/** For an agent only a step names. The builder says something else in its place. */
+export const NO_RUNNER = "isn't defined here, and there's no runner to look for it with: set runner at the top of the file";
+
+/** Where a step or review first names this agent. */
+function firstUse(steps: { agent: string; gates: { type: string; agent?: string }[] }[], name: string): PropertyKey[] {
+  for (const [i, step] of steps.entries()) {
+    if (step.agent === name) return ["steps", i, "agent"];
+    const j = step.gates.findIndex((g) => g.type === "review" && g.agent === name);
+    if (j !== -1) return ["steps", i, "gates", j, "agent"];
+  }
+  return ["agents", name];
+}
 
 /** Checks a file's data and turns it into a Goal. */
 export const goalV1alpha1 = file.transform((f, ctx): Goal => {
@@ -151,13 +164,15 @@ export const goalV1alpha1 = file.transform((f, ctx): Goal => {
   const agents: Record<string, Agent> = {};
   for (const name of used) {
     const entry = Object.hasOwn(f.agents, name) ? f.agents[name] : undefined;
-    if (!entry) agents[name] = { source: "file", use: name };
-    else if ("use" in entry) agents[name] = { source: "file", ...entry };
-    else {
-      const runner = entry.runner ?? f.runner;
-      if (runner) agents[name] = { source: "goal", ...entry, runner };
-      else ctx.addIssue({ code: "custom", path: ["agents", name], message: "needs a runner: set one here, or at the top of the file" });
-    }
+    const runner = entry?.runner ?? f.runner;
+    if (!runner) {
+      // One with no entry is only named by a step: point there.
+      const path = entry ? ["agents", name] : firstUse(f.steps, name);
+      const message = entry ? "needs a runner: set one here, or at the top of the file" : NO_RUNNER;
+      ctx.addIssue({ code: "custom", path, message });
+    } else if (!entry) agents[name] = { source: "file", runner, use: name };
+    else if ("use" in entry) agents[name] = { source: "file", ...entry, runner };
+    else agents[name] = { source: "goal", ...entry, runner };
   }
 
   return {

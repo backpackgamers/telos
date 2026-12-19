@@ -38,6 +38,9 @@ importers:
       '@telos/engine':
         specifier: workspace:*
         version: link:../engine
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   engine:
     dependencies:

@@ -11,10 +11,12 @@ export interface BuildArgs {
   /** A text file with the objective. */
   objective: string;
   force: boolean;
+  /** From the user's settings. */
+  defaultRunner?: string;
 }
 
 /** Saves `<name>.yaml` in `cwd`. Every file is relative to `cwd`. Returns that file name, or what's wrong. */
-export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; file: string } | { ok: false; message: string }> {
+export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; file: string } | { ok: false; message: string; noRunner?: true }> {
   const wrong = (message: string) => ({ ok: false as const, message });
   const at = (file: string) => path.resolve(cwd, file);
 
@@ -25,13 +27,13 @@ export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; f
     name: args.name,
     objective: { file: at(args.objective) },
     goalDir: cwd,
+    ...(args.defaultRunner !== undefined && { defaultRunner: args.defaultRunner }),
   });
   if (!built.ok) {
-    return wrong(
-      built.errors
-        .map((e) => `${e.file ? `${path.relative(cwd, e.file)}${e.line ? `:${e.line}` : ""}  ` : ""}${e.path ? `${e.path}: ` : ""}${e.message}`)
-        .join("\n"),
-    );
+    const message = built.errors
+      .map((e) => `${e.file ? `${path.relative(cwd, e.file)}${e.line ? `:${e.line}` : ""}  ` : ""}${e.path ? `${e.path}: ` : ""}${e.message}`)
+      .join("\n");
+    return { ...wrong(message), ...(built.errors.some((e) => e.noRunner) && { noRunner: true as const }) };
   }
 
   const file = `${args.name}.yaml`;

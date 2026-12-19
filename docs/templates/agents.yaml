@@ -5,9 +5,10 @@
 apiVersion: goals/v1alpha1
 kind: Agents
 
-# The vendor for the agents written here, unless one says otherwise. Agents from the
-# repo or a plugin don't need it: the folder they're in says their vendor. Only
-# claude-code works for now.
+# The vendor that runs these agents, unless one names its own, and the ones the loop
+# names that aren't here. It also says where to find one from a file: claude-code
+# looks in .claude/agents. Optional: otherwise your default runner, from
+# telos config. Only claude-code works for now.
 runner: claude-code
 
 # Optional: plugins that agents here come from, beside the project's own. Absolute, or
@@ -28,6 +29,12 @@ agents:
     model: claude-opus-5-5
     tools: [read]
     instructions: You review changes for bugs, and point to the lines that cause them.
+
+  # An agent in its own file (see agent.yaml), from this file's folder. The goal gets
+  # a copy. Only its model can be changed here.
+  platform:
+    file: ./platform-engineer.yaml
+    # model: claude-haiku-5-5
 
   # An agent that's defined somewhere else. A loop can also name one directly, as
   # code-reviewer or backend:security-reviewer. The goal gets only what its loop uses.
