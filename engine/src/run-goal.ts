@@ -1,6 +1,7 @@
 // Runs a goal: each step is work, then its gates in order, again until they all
 // pass. Everything happens in one worktree, and each working run is committed.
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -592,9 +593,15 @@ class GoalRun {
     this.#emit(earlier ? { type: "agent_resumed", ...run, prompt } : { type: "agent_started", ...run, model: agent.model, prompt });
     const startedAt = performance.now();
     const { agentRunsDir } = this.#options;
-    const filesDir = agentRunsDir && (await newAgentRunDir(agentRunsDir, `${step}-${round}-${role}`));
-    // A fresh copy for each run: an agent that can edit can change it, and the next one mustn't see that.
-    const skillsDir = agent.skills.length > 0 ? await copySkills(agent.skills, filesDir) : undefined;
+    // Going on in the same session, it keeps its folder: a vendor may keep the instructions
+    // the session started with, as Claude Code does, and their paths to its skills.
+    const kept = earlier?.filesDir !== undefined && existsSync(earlier.filesDir) ? earlier.filesDir : undefined;
+    const filesDir = kept ?? (agentRunsDir && (await newAgentRunDir(agentRunsDir, `${step}-${round}-${role}`)));
+    if (filesDir) await writePrompt(filesDir, request.prompt);
+    // A fresh copy for each run: an agent that can edit can change it, and the next one mustn't
+    // see that. Its own session already knows what it changed in it.
+    const skillsDir =
+      agent.skills.length === 0 ? undefined : kept && existsSync(path.join(kept, "skills")) ? path.join(kept, "skills") : await copySkills(agent.skills, filesDir);
     const result = await runner.run({
       ...request,
       ...(earlier && { session: earlier.data }),
@@ -621,7 +628,7 @@ class GoalRun {
     const used = addUsed(result, Math.round(performance.now() - startedAt), earlier?.used);
     if (result.status === "done" && questionIn(result) && result.session !== undefined) {
       this.#emit({ type: "agent_paused", ...run, ...used });
-      return { result, paused: { agentRun: run.agentRun, used } };
+      return { result, paused: { agentRun: run.agentRun, used, ...(filesDir && { filesDir }) } };
     }
     const { text: _, answer: __, session: ___, ...ending } = result;
     this.#emit({ type: "agent_finished", ...run, model: agent.model, ...ending, ...used, reply: role === "work" ? replyIn(result) : "" });
@@ -653,7 +660,7 @@ class GoalRun {
 /** `paused`: it has a question, and its session can be reopened. */
 interface AgentEnd {
   result: RunResult;
-  paused?: Pick<Session, "agentRun" | "used">;
+  paused?: Pick<Session, "agentRun" | "used" | "filesDir">;
 }
 
 const addTokens = (a: Tokens, b?: Tokens): Tokens =>
@@ -763,6 +770,12 @@ async function newAgentRunDir(parent: string, name: string): Promise<string> {
   const dir = path.join(parent, `${String(taken + 1).padStart(3, "0")}-${name.replace(/[^\w.-]/g, "_")}`);
   await mkdir(dir);
   return dir;
+}
+
+/** prompt.md, then prompt-2.md and so on for each time it goes on after an answer. */
+async function writePrompt(dir: string, prompt: string): Promise<void> {
+  const written = (await readdir(dir)).filter((entry) => /^prompt(-\d+)?\.md$/.test(entry)).length;
+  await writeFile(path.join(dir, written === 0 ? "prompt.md" : `prompt-${written + 1}.md`), prompt);
 }
 
 /** A new folder with a copy of each skill, in `skillFolder(name)`: `skills` in `filesDir`, or a temporary one. Absolute. */

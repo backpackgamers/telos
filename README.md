@@ -51,7 +51,8 @@ commands to see, merge and clean up the work. The estimated cost is what the tok
 cost through the API, not a bill. Nothing is merged or pushed for you. **Ctrl+C** stops a run and keeps its work so far. You can change the goal file
 before you resume it. Progress and worktrees are kept in `~/.telos`. Each goal's progress
 is in a folder in `~/.telos/runs`, with a folder for each agent run: what the agent was
-told, and the skills it could read. It's deleted when the goal passes.
+told (`prompt.md` and `instructions.md`), and the skills it could read. It's deleted when
+the goal passes.
 
 ### Build goals from shared parts
 

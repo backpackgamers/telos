@@ -61,6 +61,8 @@ export const goalState = z.object({
               told: z.string(),
               /** The commit the agent left. */
               head: z.string().optional(),
+              /** Its folder, from `agentRunsDir`: it goes on with the same one, where its instructions say its skills are. */
+              filesDir: z.string().optional(),
             })
             .optional(),
         })

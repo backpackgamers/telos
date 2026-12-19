@@ -14,7 +14,9 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
    write there too, which is why each run gets a fresh copy. Codex and Copilot
    reportedly have something like it: not confirmed. Files the runner writes for a run,
    such as the agent's instructions, go in `RunRequest.filesDir` when it's given, and
-   are left there for people to look at.
+   are left there for people to look at. A reopened session gets the same `skillsDir`,
+   since Claude Code keeps the instructions a session started with (a real test
+   checks it). A vendor that takes new instructions when it reopens one is fine too.
 3. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
    doesn't enforce, which its docs wouldn't have shown.
 

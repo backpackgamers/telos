@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -175,7 +175,7 @@ describe("skills", () => {
 });
 
 describe("agent runs' folders", () => {
-  it("are kept where the caller says, numbered, with the skills' copies, and a new one after an answer, as a new session or not", async () => {
+  it("are kept where the caller says, numbered, with the skills' copies, and a new one after an answer in a new session", async () => {
     const skills: ResolvedSkill[] = [{ name: "style", description: "Be neat.", files: { "SKILL.md": Buffer.from("Be neat.") } }];
     const g = goal([{ gates: [review] }]);
     g.agents.coder = { ...g.agents.coder!, skills };
@@ -206,7 +206,7 @@ describe("agent runs' folders", () => {
     // Kept, every one, for the caller to delete.
     expect(readFileSync(path.join(agentRunsDir, "001-s1-1-work", "skills", "style", "SKILL.md"), "utf8")).toBe("Be neat.");
     expect(readFileSync(path.join(agentRunsDir, "002-s1-1-work", "instructions.md"), "utf8")).toBe("Told.");
-    expect(existsSync(path.join(agentRunsDir, "003-s1-1-review"))).toBe(true);
+    expect(readFileSync(path.join(agentRunsDir, "003-s1-1-review", "prompt.md"), "utf8")).toBe(requests[2]!.request.prompt);
   });
 });
 
@@ -430,6 +430,37 @@ describe("questions", () => {
       expect(prompts[2]).toContain("were changed while you waited");
       expect(readFileSync(path.join(result.path ?? "", "a.txt"), "utf8")).toBe("mine");
       expect(log()).toEqual(["g: s1, round 1", "g: s1, round 1, changed while waiting for an answer"]);
+    });
+
+    it("keep their folder, so what they were told stays the same, even in a new program", async () => {
+      const skills: ResolvedSkill[] = [{ name: "style", description: "Be neat.", files: { "SKILL.md": Buffer.from("Be neat.") } }];
+      const g = goal([{ gates: [review] }]);
+      g.agents.coder = { ...g.agents.coder!, skills };
+      const agentRunsDir = path.join(worktrees(), "runs");
+      const saved: GoalState[] = [];
+      const save = (state: GoalState) => void saved.push(JSON.parse(JSON.stringify(state)));
+      const coderDirs: string[] = [];
+      const coder: Act = (r, n) => {
+        coderDirs.push(r.skillsDir!);
+        // What it changes in its copy, its session remembers: going on, it still has it.
+        if (n === 1) writeFileSync(path.join(r.skillsDir!, "style", "SKILL.md"), "Mine.");
+        else expect(readFileSync(path.join(r.skillsDir!, "style", "SKILL.md"), "utf8")).toBe("Mine.");
+        return n === 1 ? ask("Which?") : done;
+      };
+      const paused = await runKept(g, { coder, reviewer: () => pass }, { agentRunsDir, save });
+      expect(paused.result.status).toBe("needs_input");
+
+      const workspace = { ...g.workspace, create: false } as ResolvedGoal["workspace"];
+      const resume = saved.at(-1) as GoalState;
+      const same = await runKept({ ...g, workspace, resume }, { coder: (r) => coder(r, 2), reviewer: () => pass }, { agentRunsDir, answer: async () => "This." });
+      expect(same.result.status).toBe("passed");
+      expect(same.lives).toEqual(["resumed finished", "started finished"]);
+      expect(coderDirs[1]).toBe(coderDirs[0]);
+      const first = path.join(agentRunsDir, "001-s1-1-work");
+      expect(readdirSync(agentRunsDir)).toEqual(["001-s1-1-work", "002-s1-1-review"]);
+      expect(readdirSync(first).sort()).toEqual(["prompt-2.md", "prompt.md", "skills"]);
+      expect(readFileSync(path.join(first, "prompt.md"), "utf8")).toBe(paused.prompts[0]);
+      expect(readFileSync(path.join(first, "prompt-2.md"), "utf8")).toContain("The answer: This.");
     });
 
     it("keep the session while the goal waits, unless what the agent was told has changed", async () => {

@@ -100,11 +100,16 @@ up in the goal's `agents` first, then in files.
   worktree that only that run's agent can read. It's a fresh copy every run, since an
   agent that can edit can change it. Nothing is copied into the worktree, so nothing is
   committed. A skill's files can add up to 10 MB; `.git` isn't copied.
-- **Each agent run can have a folder that's kept**, with what the agent was told
-  (`instructions.md` for Claude Code) and its skills' copies, if the caller gives
-  `agentRunsDir`. They're numbered in the order they ran: `001-build-1-work`,
-  `002-build-1-review`. An agent that goes on after an answer gets a new one. Without
-  `agentRunsDir`, they're temporary and deleted after each run. The `telos` command
+- **Each agent run can have a folder that's kept**, if the caller gives `agentRunsDir`.
+  It has what the agent was told: `prompt.md`, and `instructions.md` for Claude Code.
+  It also has its skills' copies. They're numbered in the order they ran:
+  `001-build-1-work`, `002-build-1-review`. Without `agentRunsDir`, they're temporary
+  and deleted after each run.
+- **An agent that goes on after an answer keeps its folder**, when its session is
+  reopened. What it's told then is added as `prompt-2.md`, and so on. Its copies aren't
+  refreshed, since its session remembers what it changed in them anyway. Claude Code
+  keeps the instructions a session started with, so a new folder would leave its
+  instructions pointing at the old one. In a new session it gets a new folder. The `telos` command
   keeps them next to the goal's progress, in `~/.telos/runs/<goal>-<id>/`, and deletes
   them when the goal passes or starts over.
 - **Agents and skills are read once**, all of a skill's files too, so an agent can't

@@ -150,3 +150,29 @@ it("gives an answer in the form asked for", async () => {
   });
   expect(result.answer, log).toEqual({ passed: false });
 });
+
+// When an agent goes on after an answer, its session is reopened. Claude Code keeps the
+// instructions it started with, the skills' paths in them too, so runGoal keeps the
+// agent's folder for it. It costs the cache nothing either way. (2026-12-19: Haiku read
+// 6,048 tokens from the cache both ways, and wrote 60 or 172.)
+it("keeps a reopened session's first instructions, so its skills must stay where they were", async () => {
+  const runner = claudeRunner();
+  const agent = {
+    runner: "claude-code",
+    model: "haiku",
+    instructions: "You answer briefly.",
+    tools: { terms: "neutral" as const, allow: { read: true, edit: false, shell: false, search: false, fetch: false } },
+    skills: [{ name: "style", description: "Our code style.", files: {} }],
+  };
+  const turn = async (skillsDir: string, prompt: string, session?: unknown) => {
+    const result = await runner.run({ agent, instructions: [], prompt, cwd: at("app"), skillsDir, keepSession: true, ...(session !== undefined && { session }) });
+    expect(result.status, JSON.stringify(result)).toBe("done");
+    return result;
+  };
+  // Nothing in the session says where the skills are, except its instructions.
+  const first = await turn(at("cache/before"), "Reply OK, and nothing else. Don't read anything.");
+  const moved = await turn(at("cache/after"), "Reply with only the full path of the style skill's SKILL.md, as your instructions give it.", first.session);
+  if (moved.session !== undefined) await runner.forget?.(moved.session);
+  expect(moved.text).toContain(path.join("cache", "before", "style"));
+  expect(moved.tokens.cacheRead, JSON.stringify(moved.tokens)).toBeGreaterThan(moved.tokens.cacheWrite);
+});
