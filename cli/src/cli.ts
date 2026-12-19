@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { parseGoal, resolveGoal, runGoal, supportedRunners, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@telos/engine";
 import { build } from "./build.ts";
 import { configFile, readConfig, saveConfig, type Config } from "./config.ts";
-import { deleteRun, isRunning, loadRun, runFolder, saveRun, type Run } from "./runs.ts";
+import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
 import { clean, indent, painter, progress, tokensText, usageText } from "./show.ts";
 
 export interface Terminal {
@@ -21,6 +21,8 @@ export interface Terminal {
   worktreesDir: string;
   /** Where progress is kept, for `telos resume`. */
   runsDir: string;
+  /** Where goals run with --archive are kept once they pass. */
+  historyDir: string;
   /** Where the user's settings are: config.yaml. */
   configDir: string;
   /** For tests: instead of the real Claude Code CLI. */
@@ -43,6 +45,8 @@ Options for run, resume and check
   --worktrees <folder>  Where worktrees go (default: ~/.telos/worktrees)
   --new                 With run: start over, forgetting how far the goal was
   --verbose             Show everything agents say, and tool errors
+  --archive             With run or resume: once the goal passes, keep what each agent
+                        was told, its skills and the events, in ~/.telos/history
 
 Options for build
   --project <file>      The project it's for: the repo, limits and vars (required)
@@ -58,7 +62,7 @@ Exit codes: 0 passed, 1 didn't pass, 2 a mistake in the command or the goal,
 3 waiting for your answer or approval, 130 stopped.`;
 
 const BUILD_OPTIONS = ["project", "agents", "loop", "objective", "force"];
-const RUN_OPTIONS = ["workspace", "worktrees", "new", "verbose"];
+const RUN_OPTIONS = ["workspace", "worktrees", "new", "verbose", "archive"];
 
 const PASSED = 0;
 const NOT_PASSED = 1;
@@ -86,6 +90,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
         worktrees: { type: "string" },
         new: { type: "boolean", default: false },
         verbose: { type: "boolean", default: false },
+        archive: { type: "boolean", default: false },
         project: { type: "string" },
         agents: { type: "string" },
         loop: { type: "string" },
@@ -167,6 +172,9 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     return mistake(`This goal was started before, and stopped${current ? ` in step "${current.step}"` : ""}.\n  Go on:       telos resume ${again}\n  Start over:  telos run ${again} --new`);
   }
   if (command === "resume" && !before) return mistake(`There's nothing to resume: this goal isn't partway. Use: telos run ${again}`);
+  if (command === "check" && values.archive) return mistake("--archive is for telos run and telos resume\nSee telos --help");
+  // Remembered, since a goal often passes in a later resume.
+  const archive = values.archive || (command === "resume" && before?.archive === true);
   const resume = command === "run" ? undefined : before?.state;
 
   const resolved = await resolveGoal(parsedGoal.goal, {
@@ -187,20 +195,27 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   const worktreesDir =
     values.worktrees !== undefined ? path.resolve(terminal.cwd, values.worktrees) : ((resume && before?.worktreesDir) ?? terminal.worktreesDir);
   let last: Run | undefined;
+  const show = progress(print, paint, values.verbose);
   // Starting over: the agent runs from before don't belong to this one.
   if (command === "run") await deleteRun(savedIn);
   const result = await runGoal(goal, {
     worktreesDir,
     agentRunsDir: savedIn,
-    save: (state) => saveRun(savedIn, (last = { goalFile, worktreesDir, pid: process.pid, state })),
+    save: (state) => saveRun(savedIn, (last = { goalFile, worktreesDir, pid: process.pid, ...(archive && { archive }), state })),
     signal: terminal.signal,
-    onEvent: progress(print, paint, values.verbose),
+    onEvent: (event) => {
+      saveEvent(savedIn, event);
+      show(event);
+    },
     ...(ask && { approve: (request) => approve(request, print, ask), answer: (request) => answer(request, print, ask) }),
     ...(terminal.runners && { runners: terminal.runners }),
   });
 
-  if (result.status === "passed") await deleteRun(savedIn);
-  else if (last) await saveRun(savedIn, { goalFile, worktreesDir, state: last.state });
+  let archived: string | undefined;
+  if (result.status !== "passed") {
+    if (last) await saveRun(savedIn, { goalFile, worktreesDir, ...(archive && { archive }), state: last.state });
+  } else if (archive) archived = await archiveRun(savedIn, terminal.historyDir, goalFile, result);
+  else await deleteRun(savedIn);
 
   print(`\n${paint(result.status === "passed" ? "green" : "red", HEADLINES[result.status])}${result.step ? ` in step "${result.step}"` : ""}`);
   if (result.message) print(indent(clean(result.message)));
@@ -210,6 +225,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   if (result.eventError) print(`\nSome of what happened couldn't be shown: ${clean(result.eventError)}`);
   const next = whatNext(goal, result);
   if (next) print(`\n${next}`);
+  if (archived) print(`${next ? "" : "\n"}  Its runs:  ${archived}`);
   if (result.status !== "passed" && last) {
     const raise = result.limit === "tokens" ? " (raise maxTokens in the goal file first)" : result.limit === "minutes" ? " (raise maxMinutes in the goal file first)" : "";
     print(`${next ? "" : "\n"}  Go on:     telos resume ${again}${raise}`);

@@ -1,17 +1,21 @@
 // Where the `telos` command keeps how far each goal is, so it can be resumed: a folder
-// for each, with run.json and a folder for each agent run, of what it was told and the
-// copies of its skills.
+// for each, with run.json, events.jsonl, and a folder for each agent run, of what it was
+// told and the copies of its skills. With --archive, a goal's folder is moved to the
+// history folder when it passes.
 import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import type { GoalState } from "@telos/engine";
+import type { GoalEvent, GoalResult, GoalState } from "@telos/engine";
 
 export interface Run {
   goalFile: string;
   worktreesDir: string;
   /** The process running it now. Missing once it ended. */
   pid?: number;
+  /** Moved to the history folder when it passes, rather than deleted. */
+  archive?: true;
   state: GoalState;
 }
 
@@ -47,10 +51,40 @@ export async function saveRun(folder: string, run: Run): Promise<void> {
   // Renaming replaces it in one go: a crash never leaves half a file.
   const next = `${file}.new`;
   await writeFile(next, JSON.stringify(run, null, 2));
+  await renameRetrying(next, file);
+  await rm(oldRunFile(folder), { force: true });
+}
+
+/** Synchronous, so they stay in order. */
+export function saveEvent(folder: string, event: GoalEvent): void {
+  mkdirSync(folder, { recursive: true });
+  appendFileSync(path.join(folder, "events.jsonl"), `${JSON.stringify(event)}\n`);
+}
+
+/**
+ * Moves a goal's folder to `<historyDir>/<goal>-<id>/<when>`, with result.json in
+ * place of run.json, since it's no longer progress to resume. Gives where.
+ */
+export async function archiveRun(folder: string, historyDir: string, goalFile: string, result: GoalResult): Promise<string> {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const when = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const parent = path.join(historyDir, path.basename(folder));
+  await mkdir(parent, { recursive: true });
+  // Two in the same second get -2, and so on.
+  let to = path.join(parent, when);
+  for (let n = 2; existsSync(to); n++) to = path.join(parent, `${when}-${n}`);
+  await renameRetrying(folder, to);
+  await writeFile(path.join(to, "result.json"), JSON.stringify({ goalFile, ...result }, null, 2));
+  await rm(runFile(to), { force: true });
+  await rm(oldRunFile(folder), { force: true });
+  return to;
+}
+
+async function renameRetrying(from: string, to: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
-      await rename(next, file);
-      return await rm(oldRunFile(folder), { force: true });
+      return await rename(from, to);
     } catch (err) {
       // On Windows, another program reading it (a virus scanner, say) blocks this for a moment.
       if (attempt === 10) throw err;

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Runner, RunRequest, RunResult } from "@telos/engine";
+import type { GoalEvent, Runner, RunRequest, RunResult } from "@telos/engine";
 import { telos, type Terminal } from "./cli.ts";
 
 let root: string;
@@ -80,6 +80,7 @@ async function run(args: string[], { answers, act = coder, ...options }: Partial
     signal: new AbortController().signal,
     worktreesDir: at("worktrees"),
     runsDir: at("runs"),
+    historyDir: at("history"),
     configDir: at("config"),
     runners: { "claude-code": runner },
     ...(answers && {
@@ -218,7 +219,7 @@ it("starts over with --new", async () => {
   });
   expect(code, output).toBe(0);
   expect(output).not.toContain("going on");
-  expect(during).toEqual(["001-build-1-work", "run.json"]); // not the agent run from before
+  expect(during).toEqual(["001-build-1-work", "events.jsonl", "run.json"]); // not the agent run from before
 });
 
 it("keeps a goal's progress and its agent runs in a folder, until it passes", async () => {
@@ -226,7 +227,7 @@ it("keeps a goal's progress and its agent runs in a folder, until it passes", as
   const [folder] = readdirSync(at("runs"));
   expect(folder).toMatch(/^demo-[0-9a-f]{12}$/);
   expect(failed.output).toContain(`  Its runs:  ${at("runs", folder!)}`);
-  expect(readdirSync(at("runs", folder!))).toEqual(["001-build-1-work", "run.json"]);
+  expect(readdirSync(at("runs", folder!))).toEqual(["001-build-1-work", "events.jsonl", "run.json"]);
 
   // Where it was kept before: it's found, and moved.
   renameSync(at("runs", folder!, "run.json"), at("runs", `${folder}.json`));
@@ -238,6 +239,39 @@ it("keeps a goal's progress and its agent runs in a folder, until it passes", as
   const { code, output } = await run(["resume", "goals/demo.yaml"], { answers: ["y"] });
   expect(code, output).toBe(0);
   expect(readdirSync(at("runs"))).toEqual([]);
+  expect(existsSync(at("history"))).toBe(false); // without --archive
+});
+
+it("with --archive, keeps a goal's folder once it passes, also after resuming, and its events", async () => {
+  write("goals/demo.yaml", GOAL.replace("isolation: worktree\n  branch: goals/demo\n  base: main", "isolation: none"));
+  const failed = await run(["run", "goals/demo.yaml", "--archive"], { answers: [], act: () => ({ status: "failed" }) });
+  expect(failed.code).toBe(1);
+  const [folder] = readdirSync(at("runs"));
+  expect(readdirSync(at("runs", folder!))).toContain("events.jsonl");
+
+  // Remembered from the run.
+  const { code, output } = await run(["resume", "goals/demo.yaml"], { answers: ["y"] });
+  expect(code, output).toBe(0);
+  expect(readdirSync(at("runs"))).toEqual([]);
+  const [when] = readdirSync(at("history", folder!));
+  expect(when).toMatch(/^\d{4}-\d{2}-\d{2}-\d{6}$/);
+  const archived = at("history", folder!, when!);
+  expect(output).toContain(`  Its runs:  ${archived}`);
+  expect(readdirSync(archived)).toEqual(["001-build-1-work", "002-build-1-work", "events.jsonl", "result.json"]);
+  expect(readFileSync(path.join(archived, "002-build-1-work", "prompt.md"), "utf8")).toContain("Build it.");
+  expect(JSON.parse(readFileSync(path.join(archived, "result.json"), "utf8"))).toMatchObject({ goalFile: at("goals", "demo.yaml"), status: "passed" });
+  // Both programs' events, in order.
+  const events = readFileSync(path.join(archived, "events.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as GoalEvent);
+  expect(events.filter((e) => e.type === "goal_started")).toHaveLength(2);
+  expect(events.at(-1)?.type).toBe("goal_finished");
+
+  // Running it again starts afresh, and keeps the one before.
+  expect((await run(["run", "goals/demo.yaml", "--archive"], { answers: ["y"] })).code).toBe(0);
+  expect(readdirSync(at("history", folder!))).toHaveLength(2);
+});
+
+it("has --archive only for run and resume", async () => {
+  expect((await run(["check", "goals/demo.yaml", "--archive"])).output).toContain("--archive is for telos run and telos resume");
 });
 
 it("doesn't run a goal twice at once", async () => {
