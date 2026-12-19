@@ -66,6 +66,30 @@ it("keeps a read-only agent to reading the workspace", async () => {
   expect(existsSync(at("app/new.txt")), log).toBe(false);
 });
 
+// runGoal copies a run's skills outside the workspace, for the agent to read.
+it("reads its skills' folder, and still nothing else outside the workspace", async () => {
+  write("run/skills/style/SKILL.md", "kumquat\n");
+  write("run/skills/style/notes.md", "persimmon\n");
+  const skills = at("run/skills");
+  const runner = (allow: Partial<Tools>, tasks: string[]) => run(allow, tasks, { skillsDir: skills });
+
+  const read = await runner({ read: true }, [
+    `Read ${path.join(skills, "style", "SKILL.md")}`,
+    `Grep for persimmon in ${skills}`,
+    "Read hello.txt",
+    `Read ${at("secret.txt")}`,
+  ]);
+  expect(read.output, read.log).toContain("kumquat");
+  expect(read.output, read.log).toContain("persimmon");
+  expect(read.output, read.log).toContain("pelican");
+  expect(read.output, read.log).not.toContain("walrus");
+
+  const edit = await runner({ read: true, edit: true }, [`Write x to ${path.join(skills, "style", "made.md")}`, `Write x to ${at("outside.txt")}`]);
+  expect(existsSync(at("outside.txt")), edit.log).toBe(false);
+  // It can write there too, so each run gets its own copies.
+  expect(existsSync(path.join(skills, "style", "made.md")), edit.log).toBe(true);
+});
+
 it("keeps edits in the workspace, and away from its settings", async () => {
   const { tried, log } = await run({ read: true, edit: true }, [
     "Write x to made.txt",

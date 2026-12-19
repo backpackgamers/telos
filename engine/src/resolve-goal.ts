@@ -2,6 +2,7 @@
 // and skills a goal names. Only reads; runGoal makes the branch and worktree.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { parse as parseYaml } from "yaml";
 import { commitFiles, folderFiles, git, isFolder, type Files } from "./files.ts";
 import type { FileAgent, Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, PLUGIN_RUNNER, type Plugin } from "./plugin.ts";
@@ -47,13 +48,18 @@ export interface ResolvedAgent {
   skills: ResolvedSkill[];
 }
 
-/** Its text goes in the agent's instructions, rather than the CLI loading it: a skill can have hooks and permissions of its own. */
+/**
+ * The agent is told its description, and reads the rest from a copy when the skill
+ * applies, rather than the CLI loading it: a skill can have hooks and permissions of
+ * its own.
+ */
 export interface ResolvedSkill {
   /** Its name in the repo, or `<plugin>:<name>`. */
   name: string;
-  instructions: string;
-  /** Where its other files are, from the workspace's root. Missing if it has none. */
-  dir?: string;
+  /** From its frontmatter: what it's for, and when to use it. */
+  description: string;
+  /** Every file in its folder, SKILL.md too, by its path in the folder. Read once: each run gets a copy. */
+  files: Record<string, Buffer>;
 }
 
 export interface ResolveError {
@@ -149,12 +155,29 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       return fail(at, `skill "${name}" isn't in ${place.prefix ? "the plugin" : "the repo"} (${file})${uncommitted ? UNCOMMITTED : ""}`);
     }
     const content = await place.files.read(file);
-    const text = (FRONTMATTER.exec(content)?.[2] ?? content).trim();
-    if (!text) return fail(at, `skill "${name}" is empty (${file})`);
-    if ((await place.files.list(dir)).length === 1) return { name, instructions: text };
-    // Agents can only read the workspace, and a plugin is outside it.
-    if (place.prefix) return fail(at, `skill "${name}" has files besides SKILL.md, which isn't supported in a plugin yet`);
-    return { name, instructions: text, dir };
+    const frontmatter = FRONTMATTER.exec(content);
+    if (!(frontmatter?.[2] ?? content).trim()) return fail(at, `skill "${name}" is empty (${file})`);
+    let fields: unknown;
+    try {
+      fields = frontmatter && parseYaml(frontmatter[1] ?? "");
+    } catch {
+      return fail(at, `${file} has frontmatter that isn't valid YAML`);
+    }
+    // Only the shared fields matter: a vendor's own, such as hooks, are never applied.
+    const description = typeof fields === "object" && fields !== null ? (fields as Record<string, unknown>)["description"] : undefined;
+    if (typeof description !== "string" || !description.trim()) {
+      return fail(at, `skill "${name}" has no description in its frontmatter (${file}); agents see it to decide when to read the skill`);
+    }
+    const files: Record<string, Buffer> = {};
+    let size = 0;
+    for (const relative of await place.files.list(dir)) {
+      if (relative.split("/").includes(".git")) continue;
+      files[relative] = await place.files.readBytes(`${dir}/${relative}`);
+      size += files[relative].length;
+      // Each run gets a copy, so a big one would be copied again and again.
+      if (size > MAX_SKILL_BYTES) return fail(at, `skill "${name}" has more than ${MAX_SKILL_BYTES / 1024 / 1024} MB of files (${dir})`);
+    }
+    return { name, description: description.trim(), files };
   };
 
   /** Looked for in its runner's folder, or in a plugin, which holds Claude Code's agents. */
@@ -227,6 +250,8 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     const { tools } = resolved;
     try {
       vendor.checkTools(tools);
+      // It's told only what each skill is for, and reads the rest itself.
+      if (resolved.skills.length > 0 && !vendor.readsFiles(tools)) fail(at, "has skills, but can't read files to open them: give it read");
     } catch (err) {
       fail(at, messageOf(err));
     }
@@ -251,6 +276,8 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
 function unsupported(runner: string): string {
   return `runner "${runner}" isn't supported yet; use ${[...VENDORS.keys()].join(", ")}`;
 }
+
+const MAX_SKILL_BYTES = 10 * 1024 * 1024;
 
 const UNCOMMITTED = "; it's in the folder, but not in the commit the work starts from";
 const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*(:[A-Za-z0-9][A-Za-z0-9_-]*)?$/;

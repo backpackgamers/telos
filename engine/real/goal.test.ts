@@ -55,7 +55,9 @@ beforeEach(() => {
   write("app/add.mjs", "export const add = (a, b) => a - b;\n");
   write("app/check.mjs", 'import { add } from "./add.mjs";\nif (add(2, 3) !== 5) throw new Error("add(2, 3) should be 5");\n');
   write("app/.claude/agents/reviewer.md", "---\nname: reviewer\nmodel: haiku\ntools: Read, Grep, Bash(git diff *)\n---\nYou review small changes.\n");
-  write("app/.claude/skills/notes/SKILL.md", "---\nname: notes\ndescription: d\n---\nStart every line in NOTES.md with the word PELICAN.\n");
+  // The agent sees only the description, so it must open SKILL.md, then word.txt beside it.
+  write("app/.claude/skills/notes/SKILL.md", "---\nname: notes\ndescription: How to write NOTES.md. Use whenever you write or change NOTES.md.\n---\nStart every line in NOTES.md with the word in word.txt, in this skill's folder.\n");
+  write("app/.claude/skills/notes/word.txt", "PELICAN\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: path.join(root, "app") });
   git("init", "-q", "-b", "main");
   git("config", "user.name", "t");
@@ -116,7 +118,7 @@ it("takes a goal from its file to a finished branch", async () => {
   expect(result.status, log).toBe("passed");
   const inWorktree = (file: string) => readFileSync(path.join(result.path ?? "", file), "utf8");
   expect(inWorktree("add.mjs"), log).toContain("a + b");
-  expect(inWorktree("NOTES.md"), log).toContain("PELICAN"); // the skill reached the agent
+  expect(inWorktree("NOTES.md"), log).toContain("PELICAN"); // the skill, and its other file, reached the agent
   expect(readFileSync(path.join(root, "app/add.mjs"), "utf8")).toContain("a - b"); // the repo's folder is untouched
   const commits = execFileSync("git", ["log", "--format=%s", "main..goals/add"], { cwd: path.join(root, "app"), encoding: "utf8" });
   expect(commits.trim().split("\n").at(-1), log).toBe("add: fix, round 1");

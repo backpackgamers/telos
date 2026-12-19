@@ -8,11 +8,16 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
 1. **A row in `VENDORS`** (`src/vendors.ts`): its folders, its agent file
    extension, and a function that reads an agent file.
 2. **A runner** (`src/runner.ts` has the interface): starts the CLI, reads its output,
-   and translates and enforces tools.
+   and translates and enforces tools. It must also let the agent read one folder
+   outside the workspace, `RunRequest.skillsDir`, or refuse agents with skills. Claude
+   Code uses `--add-dir`, which `--restricted` still allows. An agent with `edit` can
+   write there too, which is why each run gets a fresh copy. Codex and Copilot
+   reportedly have something like it: not confirmed.
 3. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
    doesn't enforce, which its docs wouldn't have shown.
 
-Skills need nothing: their text goes in the agent's instructions for any vendor.
+Skills need nothing else: `skillsSection` (in `src/runner.ts`) lists them in the agent's
+instructions, and their files are in `skillsDir`, for any vendor.
 
 Nothing in a goal's steps changes. A repo agent is looked for only in its runner's
 `agentsDir`, and plugins hold only Claude Code's agents (`PLUGIN_RUNNER`). Agent

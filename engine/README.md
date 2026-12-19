@@ -82,12 +82,22 @@ up in the goal's `agents` first, then in files.
   every tool, so a missing one is an error.
 - **`disallowedTools`, `hooks` and `permissionMode` are refused** in agent files. The
   engine doesn't apply them, and ignoring a limit could loosen an agent.
-- **An agent gets only the skills it lists**, as text in its instructions. The CLI
-  doesn't load any itself, since a skill can carry hooks and permissions that would
-  widen the agent. The cost: a skill's full `SKILL.md` is in every run of that agent,
-  so keep them short. Its other files are read only when needed.
-- **Agents and skills are read once**, so an agent can't rewrite its own reviewer. A
-  skill's other files aren't: they're read from the worktree.
+- **An agent gets only the skills it lists.** Its instructions list each one's
+  `description`, from the frontmatter, and where its `SKILL.md` is. The agent reads one
+  when it applies, so a run pays only for the skills it uses. The CLI doesn't load any
+  itself, since a skill can carry hooks and permissions that would widen the agent.
+  Other frontmatter fields are ignored.
+- **A skill needs a `description`,** and the agent needs `read` to open it.
+- **Rules every run must follow go in `instructionFiles`**, which are in full in every
+  run. Skills are for know-how the agent uses when it's relevant, since it may not
+  open one it doesn't think applies.
+- **A skill's whole folder is copied for each run**, into a folder outside the
+  worktree that only that run's agent can read, and deleted after. It's a fresh copy
+  every run, since an agent that can edit can change it. Nothing is copied into the
+  worktree, so nothing is committed. A skill's files can add up to 10 MB; `.git` isn't
+  copied.
+- **Agents and skills are read once**, all of a skill's files too, so an agent can't
+  rewrite its own reviewer or the skills it uses.
 
 ### Plugins
 
@@ -95,8 +105,8 @@ A goal lists Claude Code plugin folders. The engine takes their agents and skill
 
 - **Refused:** plugins that also have hooks, MCP or language servers, `bin`,
   monitors, workflows or settings. Those act outside an agent's `tools`.
-- **Not supported yet:** zip files, marketplaces, manifests that move the `agents` or
-  `skills` folder, and skills with files besides `SKILL.md`.
+- **Not supported yet:** zip files, marketplaces, and manifests that move the `agents` or
+  `skills` folder.
 - **No instructions of their own:** Claude Code ignores a plugin's `CLAUDE.md`. List
   the file in the goal's `instructionFiles` instead.
 

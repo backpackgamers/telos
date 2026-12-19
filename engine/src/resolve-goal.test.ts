@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Goal } from "./goal.ts";
+import type { Goal, InlineAgent } from "./goal.ts";
 import { resolveGoal, type ResolveOptions } from "./resolve-goal.ts";
 import { VENDORS } from "./vendors.ts";
 
@@ -24,13 +24,14 @@ const git = (...args: string[]) =>
   }).trim();
 
 const agentFile = (fields: string) => `---\n${fields}\n---\nYou review.\n`;
+const STYLE = "---\ndescription: Our API style.\n---\nStyle.";
 const REVIEWER = agentFile("name: reviewer\ndescription: d\nmodel: opus\ntools: Read, Bash(git diff *, git log *)");
 
 beforeEach(() => {
   root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-")));
   mkdirSync(at("goals"));
   write("app/.claude/agents/reviewer.md", REVIEWER);
-  write("app/.claude/skills/test-runner/SKILL.md", "Run the tests.");
+  write("app/.claude/skills/test-runner/SKILL.md", "---\ndescription: Runs the tests.\n---\nRun the tests.");
   git("init", "-q", "-b", "main");
   git("add", ".");
   git("commit", "-q", "-m", "first");
@@ -206,33 +207,65 @@ describe("plugins and instruction files", () => {
   beforeEach(() => {
     write("plugin/.claude-plugin/plugin.json", '{ "name": "backend", "version": "1.0.0" }');
     write("plugin/agents/reviewer.md", REVIEWER.replace("model: opus", "model: sonnet\nskills: api-style, test-runner"));
-    write("plugin/skills/api-style/SKILL.md", "Style.");
+    write("plugin/skills/api-style/SKILL.md", STYLE);
   });
 
   it("give agents and skills named <plugin>:<name>, beside the repo's", async () => {
     const result = await resolved({ plugins, ...using("backend:reviewer") });
     expect(result.agents.reviewer).toMatchObject({ model: "sonnet",
       skills: [
-        { name: "backend:api-style", instructions: "Style." },
-        { name: "test-runner", instructions: "Run the tests." },
+        { name: "backend:api-style", description: "Our API style.", files: { "SKILL.md": Buffer.from(STYLE) } },
+        { name: "test-runner", description: "Runs the tests.", files: { "SKILL.md": Buffer.from("---\ndescription: Runs the tests.\n---\nRun the tests.") } },
       ],
     });
   });
 
-  it("read a skill's text without its frontmatter, and say where its other files are", async () => {
-    write("app/.claude/skills/test-runner/SKILL.md", "---\nname: test-runner\nallowed-tools: Bash\n---\nRun them.");
+  it("read a skill's description, and all its files, from the start commit", async () => {
+    write("app/.claude/skills/test-runner/SKILL.md", "---\nname: test-runner\ndescription: >\n  Runs them.\nallowed-tools: Bash\n---\nRun them.");
     write("app/.claude/skills/test-runner/more.md", "More.");
+    writeFileSync(at("app/.claude/skills/test-runner/logo.png"), Buffer.from([0x89, 0x50, 0x00, 0xff]));
+    git("add", ".");
+    git("commit", "-q", "-m", "skill");
+    write("app/.claude/skills/test-runner/more.md", "Changed, not committed.");
     const agents: Goal["agents"] = {
       reviewer: { source: "goal", runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: "i" },
     };
-    expect((await resolved({ ...inFolder, agents })).agents.reviewer?.skills).toEqual([
-      { name: "test-runner", instructions: "Run them.", dir: ".claude/skills/test-runner" },
+    expect((await resolved({ agents })).agents.reviewer?.skills).toEqual([
+      {
+        name: "test-runner",
+        description: "Runs them.",
+        files: {
+          "SKILL.md": Buffer.from("---\nname: test-runner\ndescription: >\n  Runs them.\nallowed-tools: Bash\n---\nRun them."),
+          "logo.png": Buffer.from([0x89, 0x50, 0x00, 0xff]),
+          "more.md": Buffer.from("More."),
+        },
+      },
     ]);
   });
 
-  it("refuse a plugin's skill with other files, which agents couldn't read", async () => {
+  it("need a description, and an agent that can read them", async () => {
+    const agents = (extra: Partial<InlineAgent> = {}): Goal["agents"] => ({
+      reviewer: { source: "goal", runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: "i", ...extra },
+    });
+    write("app/.claude/skills/test-runner/SKILL.md", "Run the tests.");
+    expect(await errors({ ...inFolder, agents: agents() })).toEqual([
+      'agents.reviewer.skills[0]: skill "test-runner" has no description in its frontmatter (.claude/skills/test-runner/SKILL.md); agents see it to decide when to read the skill',
+    ]);
+    write("app/.claude/skills/test-runner/SKILL.md", "---\ndescription: [unclosed\n---\nRun the tests.");
+    expect(await errors({ ...inFolder, agents: agents() })).toEqual(["agents.reviewer.skills[0]: .claude/skills/test-runner/SKILL.md has frontmatter that isn't valid YAML"]);
+
+    write("app/.claude/skills/test-runner/SKILL.md", "---\ndescription: Runs the tests.\n---\nRun the tests.");
+    const noRead = { read: false, edit: true, shell: ["pnpm test"], search: false, fetch: false };
+    expect(await errors({ ...inFolder, agents: agents({ tools: noRead }) })).toEqual(["agents.reviewer: has skills, but can't read files to open them: give it read"]);
+    expect(await errors({ ...inFolder, agents: agents({ tools: noRead, skills: [] }) })).toEqual([]);
+  });
+
+  it("give a plugin's skill all its files, up to a limit", async () => {
     write("plugin/skills/api-style/more.md", "More.");
-    expect(await errors({ plugins, ...using("backend:reviewer") })).toEqual([expect.stringContaining("has files besides SKILL.md")]);
+    const skills = async () => (await resolved({ plugins, ...using("backend:reviewer") })).agents.reviewer?.skills;
+    expect((await skills())?.find((s) => s.name === "backend:api-style")?.files).toEqual({ "SKILL.md": Buffer.from(STYLE), "more.md": Buffer.from("More.") });
+    writeFileSync(at("plugin/skills/api-style/big.bin"), Buffer.alloc(10 * 1024 * 1024 + 1));
+    expect(await errors({ plugins, ...using("backend:reviewer") })).toEqual([expect.stringContaining('skill "backend:api-style" has more than 10 MB of files')]);
   });
 
   it("hold only Claude Code's agents", async () => {

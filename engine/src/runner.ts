@@ -1,6 +1,7 @@
 // What every vendor's runner does: run one agent once, and say how it went.
 // Steps, gates and limits are runGoal's job, so a runner knows nothing of them.
-import type { ResolvedAgent } from "./resolve-goal.ts";
+import path from "node:path";
+import type { ResolvedAgent, ResolvedSkill } from "./resolve-goal.ts";
 
 export interface Runner {
   run(request: RunRequest): Promise<RunResult>;
@@ -15,6 +16,12 @@ export interface RunRequest {
   prompt: string;
   /** The folder to work in. Absolute. */
   cwd: string;
+  /**
+   * A copy of each of the agent's skills, in `skillFolder(name)` here, for it to read.
+   * Absolute, and outside `cwd`. Missing if it has none. A runner that can't let the
+   * agent read it must refuse to run an agent with skills.
+   */
+  skillsDir?: string;
   /** A JSON schema the agent has to answer in, e.g. a review's verdict. */
   answerSchema?: object;
   /** Keep the session, so it can be reopened: its result then has `session`. */
@@ -64,4 +71,23 @@ export interface Tokens {
   cacheWrite: number;
   /** False: the run ended early, so these are what was seen until then, and may be low. */
   complete: boolean;
+}
+
+/** Where a skill's copy is in `RunRequest.skillsDir`: `backend:api-style` is in backend/api-style. */
+export function skillFolder(name: string): string {
+  return name.replaceAll(":", "/");
+}
+
+/**
+ * What every runner tells an agent about its skills: what each is for, and where its
+ * SKILL.md is. The agent reads one when it applies. Empty when it has none.
+ */
+export function skillsSection(skills: ResolvedSkill[], skillsDir: string | undefined): string {
+  if (skills.length === 0 || !skillsDir) return "";
+  const list = skills.map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, " ")}\n  ${path.join(skillsDir, skillFolder(s.name), "SKILL.md")}`);
+  return [
+    "# Skills",
+    "These skills may help with this task. When one applies, read its SKILL.md first and follow it. A skill's other files are in the same folder.",
+    list.join("\n"),
+  ].join("\n\n");
 }

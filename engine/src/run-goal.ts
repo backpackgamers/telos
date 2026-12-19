@@ -1,13 +1,15 @@
 // Runs a goal: each step is work, then its gates in order, again until they all
 // pass. Everything happens in one worktree, and each working run is committed.
 import { createHash, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { claudeRunner } from "./claude-runner.ts";
 import type { EventBody, GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
-import type { ResolvedAgent, ResolvedGoal } from "./resolve-goal.ts";
-import type { Runner, RunRequest, RunResult, Tokens } from "./runner.ts";
+import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
+import { skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 import type { GoalState, Session, StepState } from "./state.ts";
 import { Worktree } from "./worktree.ts";
 
@@ -583,12 +585,15 @@ class GoalRun {
     const { prompt } = request;
     this.#emit(earlier ? { type: "agent_resumed", ...run, prompt } : { type: "agent_started", ...run, model: agent.model, prompt });
     const startedAt = performance.now();
+    // A fresh copy for each run: an agent that can edit can change it, and the next one mustn't see that.
+    const skillsDir = agent.skills.length > 0 ? await copySkills(agent.skills) : undefined;
     const result = await runner.run({
       ...request,
       ...(earlier && { session: earlier.data }),
       agent,
       instructions: this.#goal.instructions,
       cwd: this.#path,
+      ...(skillsDir && { skillsDir }),
       keepSession: true, // it may ask something: there's no telling before it does
       signal: this.#stop.signal,
       onEvent: (event) => {
@@ -597,7 +602,7 @@ class GoalRun {
         // Mid-run, so one long run can't go far over.
         if (event.type === "tokens" && counted(this.#state.tokens) + counted(event.tokens) >= maxTokens) this.#stop.abort(tooMany());
       },
-    });
+    }).finally(() => skillsDir && rm(skillsDir, { recursive: true, force: true, maxRetries: 5 }));
     for (const key of ["input", "output", "cacheRead", "cacheWrite"] as const) this.#state.tokens[key] += result.tokens[key];
     if (!earlier) this.#state.agentRuns++;
     for (const key of ["costUsd", "turns"] as const) {
@@ -740,4 +745,17 @@ class Clock {
     const running = this.#startedAt === undefined ? 0 : performance.now() - this.#startedAt;
     return (this.#usedMs + running) / 60_000;
   }
+}
+
+/** A new folder with a copy of each skill, in `skillFolder(name)`. Absolute. */
+async function copySkills(skills: ResolvedSkill[]): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), "telos-skills-"));
+  for (const skill of skills) {
+    for (const [file, content] of Object.entries(skill.files)) {
+      const to = path.join(dir, skillFolder(skill.name), file);
+      await mkdir(path.dirname(to), { recursive: true });
+      await writeFile(to, content);
+    }
+  }
+  return dir;
 }

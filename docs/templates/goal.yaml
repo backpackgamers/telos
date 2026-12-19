@@ -11,8 +11,9 @@ metadata:
 objective: |
   Limit failed logins to 5 per minute per IP. Return 429 with Retry-After.
 
-# Optional: files added to every agent run, e.g. house rules. Absolute, or relative
-# to this file's folder. Every run pays for their tokens, so keep them short.
+# Optional: files added to every agent run, in full, e.g. house rules: for what every run
+# must follow. Absolute, or relative to this file's folder. Every run pays for their
+# tokens, so keep them short. Know-how that's only sometimes needed is better as a skill.
 instructionFiles:
   - ./house-rules.md
 
@@ -49,7 +50,9 @@ agents:
       - shell: ["pnpm *", "git diff*"] # these, and harmless ones like cat; plain "shell" allows any
       # - search # search the web; searching files is part of read
       # - fetch: ["hono.dev"] # read pages on these sites; plain "fetch" allows any
-    skills: [test-runner, backend:api-style] # from .claude/skills, and from a plugin; in full in every run
+    # From .claude/skills, and from a plugin. The agent sees each one's description, and
+    # reads the rest when it applies, so it needs read.
+    skills: [test-runner, backend:api-style]
     instructions: You are a careful backend engineer.
   # To use an agent file under another name, or fill in what it leaves out:
   # reviewer:

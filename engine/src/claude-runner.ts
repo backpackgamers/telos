@@ -6,7 +6,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { claudeTools } from "./claude-tools.ts";
 import { killTree, OWN_GROUP } from "./process.ts";
-import type { RunEvent, Runner, RunRequest, RunResult, Tokens } from "./runner.ts";
+import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 
 export interface ClaudeOptions {
   /** The program and any first arguments. Tests give a fake CLI. */
@@ -73,6 +73,8 @@ export function claudeRunner({
           `--tools=${tools.available.join(",")}`,
           ...(tools.sites ? [`--settings=${JSON.stringify(webHook(tools.sites))}`] : []),
           ...(request.answerSchema ? [`--json-schema=${JSON.stringify(request.answerSchema)}`] : []),
+          // Its skills' files: readable there, though nothing else outside the workspace is.
+          ...(request.skillsDir ? [`--add-dir=${request.skillsDir}`] : []),
           // Takes every argument after it, so it goes last.
           ...(tools.allowed.length > 0 ? ["--allowedTools", ...tools.allowed] : []),
         ];
@@ -97,11 +99,8 @@ function webHook(sites: string[]): object {
   return { hooks: { PreToolUse: [{ matcher: "WebFetch", hooks: [{ type: "command", command: quoted.join(" ") }] }] } };
 }
 
-function instructionsFor({ agent, instructions }: RunRequest): string {
-  const skills = agent.skills.map(
-    (s) => `# Skill: ${s.name}\n\n${s.dir ? `This skill's other files are in ${s.dir}.\n\n` : ""}${s.instructions}`,
-  );
-  return [agent.instructions, ...instructions, ...skills].join("\n\n");
+function instructionsFor({ agent, instructions, skillsDir }: RunRequest): string {
+  return [agent.instructions, ...instructions, skillsSection(agent.skills, skillsDir)].filter(Boolean).join("\n\n");
 }
 
 /** `total`: the session's cost. `heard`: whether the agent said or did anything. */

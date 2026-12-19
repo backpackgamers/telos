@@ -15,6 +15,8 @@ export interface Vendor {
   parseAgent(content: string): AgentFile;
   /** Throws an Error with a readable message if the runner couldn't enforce them. */
   checkTools(tools: ResolvedAgent["tools"]): void;
+  /** Whether they let the agent read files: it needs to, to use its skills. Only for tools `checkTools` accepts. */
+  readsFiles(tools: ResolvedAgent["tools"]): boolean;
 }
 
 export interface AgentFile {
@@ -77,7 +79,14 @@ function parseClaudeAgent(content: string): AgentFile {
 export const VENDORS = new Map<string, Vendor>([
   [
     "claude-code",
-    { agentsDir: ".claude/agents", skillsDir: ".claude/skills", agentExtension: ".md", parseAgent: parseClaudeAgent, checkTools: claudeTools },
+    {
+      agentsDir: ".claude/agents",
+      skillsDir: ".claude/skills",
+      agentExtension: ".md",
+      parseAgent: parseClaudeAgent,
+      checkTools: claudeTools,
+      readsFiles: (tools) => claudeTools(tools).available.includes("Read"),
+    },
   ],
 ]);
 

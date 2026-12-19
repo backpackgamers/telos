@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
-import type { ResolvedAgent, ResolvedGoal } from "./resolve-goal.ts";
+import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { summarize } from "./summarize.ts";
 import { runGoal, type ApprovalRequest, type RunGoalOptions } from "./run-goal.ts";
 import type { Runner, RunRequest, RunResult } from "./runner.ts";
@@ -139,6 +139,38 @@ describe("one worktree for the whole goal", () => {
     expect(result.branch).toBeUndefined();
     expect(git("status", "--porcelain").split("\n")).toHaveLength(3);
     expect(git("rev-list", "--count", "HEAD")).toBe("1");
+  });
+});
+
+describe("skills", () => {
+  it("are copied fresh for each run that has them, outside the worktree, and deleted after", async () => {
+    const skills: ResolvedSkill[] = [
+      { name: "style", description: "Be neat.", files: { "SKILL.md": Buffer.from("Be neat."), "notes/more.md": Buffer.from("More.") } },
+      { name: "backend:api", description: "Use REST.", files: { "SKILL.md": Buffer.from("Use REST.") } },
+    ];
+    const g = goal([{ gates: [review] }]);
+    g.agents.coder = { ...g.agents.coder!, skills };
+    const seen: { dir: string; more: string; api: boolean }[] = [];
+    const { result, requests } = await run(g, {
+      coder: (request) => {
+        const dir = request.skillsDir!;
+        seen.push({ dir, more: readFileSync(path.join(dir, "style", "notes", "more.md"), "utf8"), api: existsSync(path.join(dir, "backend", "api", "SKILL.md")) });
+        // An agent that can edit can change its copy: the next run mustn't see that.
+        writeFileSync(path.join(dir, "style", "notes", "more.md"), "Changed.");
+        return {};
+      },
+      reviewer: (_, n) => (n === 1 ? fail("Again.") : pass),
+    });
+    expect(result.status).toBe("passed");
+    expect(seen.map(({ more, api }) => ({ more, api }))).toEqual([
+      { more: "More.", api: true },
+      { more: "More.", api: true },
+    ]);
+    expect(seen[0]!.dir).not.toBe(seen[1]!.dir);
+    expect(path.relative(app(), seen[0]!.dir).startsWith("..")).toBe(true);
+    expect(seen.some(({ dir }) => existsSync(dir))).toBe(false);
+    // The reviewer has none, so it gets no folder.
+    expect(requests.filter((r) => r.name === "reviewer").map((r) => r.request.skillsDir)).toEqual([undefined, undefined]);
   });
 });
 

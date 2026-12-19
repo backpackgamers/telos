@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { claudeRunner } from "./claude-runner.ts";
 import { claudeTools } from "./claude-tools.ts";
-import type { ResolvedAgent } from "./resolve-goal.ts";
+import type { ResolvedAgent, ResolvedSkill } from "./resolve-goal.ts";
 import type { RunEvent, RunRequest } from "./runner.ts";
 
 const runner = claudeRunner({ command: [process.execPath, path.join(import.meta.dirname, "fake-claude.mjs")] });
@@ -33,15 +33,28 @@ describe("claudeRunner", () => {
     expect(args).not.toContain("--allowedTools");
   });
 
-  it("joins the agent's, the goal's and the skills' instructions", async () => {
-    const skills = [
-      { name: "a", instructions: "Do A." },
-      { name: "b", instructions: "Do B.", dir: ".claude/skills/b" },
+  it("joins the agent's and the goal's instructions with a list of its skills, and lets it read their copies", async () => {
+    const skills: ResolvedSkill[] = [
+      { name: "a", description: "Does A.\nUse when A.", files: { "SKILL.md": Buffer.from("Do A.") } },
+      { name: "backend:b", description: "Does B.", files: { "SKILL.md": Buffer.from("Do B."), "notes.md": Buffer.from("More.") } },
     ];
-    const { instructions } = JSON.parse((await run("echo", { agent: { ...agent, skills }, instructions: ["House rules."] })).text);
+    const skillsDir = path.join(tmpdir(), "telos-skills-x");
+    const { args, instructions } = JSON.parse((await run("echo", { agent: { ...agent, skills }, instructions: ["House rules."], skillsDir })).text);
     expect(instructions).toBe(
-      "You code.\n\nHouse rules.\n\n# Skill: a\n\nDo A.\n\n# Skill: b\n\nThis skill's other files are in .claude/skills/b.\n\nDo B.",
+      [
+        "You code.",
+        "House rules.",
+        "# Skills",
+        "These skills may help with this task. When one applies, read its SKILL.md first and follow it. A skill's other files are in the same folder.",
+        `- a: Does A. Use when A.\n  ${path.join(skillsDir, "a", "SKILL.md")}\n- backend:b: Does B.\n  ${path.join(skillsDir, "backend", "b", "SKILL.md")}`,
+      ].join("\n\n"),
     );
+    expect(args).toContain(`--add-dir=${skillsDir}`);
+
+    // Without skills: no list, and no folder.
+    const none = JSON.parse((await run("echo", { instructions: ["House rules."] })).text);
+    expect(none.instructions).toBe("You code.\n\nHouse rules.");
+    expect(none.args.some((arg: string) => arg.startsWith("--add-dir"))).toBe(false);
   });
 
   it("reports what the agent does, then the result", async () => {

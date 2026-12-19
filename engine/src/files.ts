@@ -8,6 +8,8 @@ export interface Files {
   /** Every file under `dir`, relative to it. None if it isn't there. */
   list(dir: string): Promise<string[]>;
   read(file: string): Promise<string>;
+  /** As it is, for files that may not be text. */
+  readBytes(file: string): Promise<Buffer>;
   exists(file: string): Promise<boolean>;
 }
 
@@ -27,6 +29,7 @@ export function folderFiles(root: string): Files {
       }
     },
     read: (file) => readFile(path.join(root, file), "utf8"),
+    readBytes: (file) => readFile(path.join(root, file)),
     exists: (file) => isFile(path.join(root, file)),
   };
 }
@@ -45,6 +48,13 @@ export function commitFiles(root: string, commit: string): Files {
       if (out === undefined) throw new Error(`git couldn't read ${file} in ${commit}`);
       return out;
     },
+    readBytes: (file) =>
+      new Promise((resolve, reject) => {
+        execFile("git", ["show", `${commit}:${file}`], { cwd: root, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
+          if (err) reject(new Error(`git couldn't read ${file} in ${commit}`));
+          else resolve(stdout);
+        });
+      }),
     exists: async (file) => (await list(file)).includes(file),
   };
 }
