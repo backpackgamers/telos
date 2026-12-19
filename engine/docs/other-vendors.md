@@ -57,8 +57,30 @@ sites), because two of the three vendors split them that way. From search summar
   Claude reads any `.md`. A `helper.agent.md` may therefore suit both: not tested.
 - **Copilot** documents installing a local plugin (`copilot plugin install ./x`).
   No flag for loading one for a single session was found.
-- **Codex** has plugins with skills. Its docs don't mention agents in them, and the
-  manifest's location wasn't found.
+- **Codex** has plugins with skills, hooks and MCP servers, with a manifest at
+  `.codex-plugin/plugin.json` that points to its skills. Its docs don't mention
+  agents in them. Some OpenAI pages call that layout "compatibility", beside the
+  "portable" Agent Plugins one below.
+
+### Agent Plugins, the shared format
+
+From news and blog posts on 2026-12-19, not yet checked against the spec
+(`agentplugins/agent-plugins-spec`):
+
+- **Agent Plugins 1.0.0** (around August 2026) is backed by OpenAI, Microsoft,
+  AWS, Cursor and Vercel. Codex, Copilot, VS Code (in preview), Cursor and Kiro
+  are said to load it. **Claude Code doesn't.**
+- **A plugin is** a folder with `plugin.json` at its root, an optional `skills/`
+  of Agent Skills, and an optional `mcp.json`.
+- **It has no agents**, nor commands or hooks. Installing and permissions are left
+  to each client.
+- **Agent Skills** (`SKILL.md`) is the one part every vendor reads, Claude Code
+  included.
+
+For telos: skills from a plugin could come from either format, since their text
+goes in the agent's instructions for any vendor. Reading Agent Plugins folders
+needs only `plugin.ts` to find them. Agents from a plugin stay Claude Code's
+(`PLUGIN_RUNNER`) until a shared format has them.
 
 ## Mixing vendors in one goal
 
@@ -73,6 +95,25 @@ reviews. Two things to handle when the second runner is added:
 - **Check every runner can start before the first step.** `runGoal` checks only that
   each agent's runner is registered. A missing or signed-out CLI would otherwise fail
   at the review, after the build has spent its tokens.
+
+## MCP
+
+Telos needs no MCP server of its own. GroundCTRL asks a person (`ask_human`) and
+takes a verdict (`submit_verdict`) over MCP, so each CLI's MCP timeouts had to be
+tuned for long waits. Telos uses each vendor's structured output instead: a run ends
+with a `question`, or a reviewer's `{ passed, findings, question }`, and a board
+answers through `runGoal`'s `answer` and `approve`. A runner therefore needs:
+
+- **Answers in a JSON schema** (`RunRequest.answerSchema`). Claude Code has
+  `--json-schema`. Codex and Copilot: not confirmed.
+- **No MCP servers.** The Claude runner passes `--strict-mcp-config`, so the user's
+  servers, a repo's `.mcp.json` and claude.ai connectors never load. Codex loads
+  `mcp_servers` from its config, and Copilot reportedly has GitHub's server built in.
+  Each runner must keep them out, or an agent gets tools its goal never granted.
+  Not confirmed how.
+
+Servers that goals choose, such as a browser, aren't supported yet. When they are,
+every runner must limit an agent to the tools it was given on each server, or refuse.
 
 ## Open questions
 
