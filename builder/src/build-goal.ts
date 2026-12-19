@@ -10,10 +10,9 @@ import { AGENTS, LOOP, PROJECT, type AgentsFile, type LoopFile, type ProjectFile
 /** Every path is absolute. */
 export interface BuildOptions {
   project: string;
-  /** Instead of the project's own. */
+  /** Optional: a loop can use only agents from the repo or a plugin. */
   agents?: string;
-  /** Instead of the project's own. */
-  loop?: string;
+  loop: string;
   /** Also names the branch: goals/<name>. */
   name: string;
   /** Its text, or a text file with it. */
@@ -39,8 +38,8 @@ type Source<T> = { file: string; data: T; errorAt: Extract<FileResult<unknown>, 
 
 export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const objectiveFile = typeof options.objective === "string" ? undefined : options.objective.file;
-  const { project: projectFile, agents: otherAgents, loop: otherLoop, name, goalDir } = options;
-  for (const [key, value] of Object.entries({ project: projectFile, agents: otherAgents, loop: otherLoop, objective: objectiveFile, goalDir })) {
+  const { project: projectFile, agents: agentsFile, loop: loopFile, name, goalDir } = options;
+  for (const [key, value] of Object.entries({ project: projectFile, agents: agentsFile, loop: loopFile, objective: objectiveFile, goalDir })) {
     if (value !== undefined && !path.isAbsolute(value)) throw new Error(`${key} must be an absolute path: ${value}`);
   }
   const errors: BuildError[] = [];
@@ -66,15 +65,10 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
 
   const objective = typeof options.objective === "string" ? options.objective : await readText(options.objective.file);
   const project = await read<ProjectFile>(projectFile, PROJECT);
-  if (!project) return { ok: false, errors };
+  const agents = agentsFile !== undefined ? await read<AgentsFile>(agentsFile, AGENTS) : undefined;
+  const loop = await read<LoopFile>(loopFile, LOOP);
+  if (errors.length > 0 || !project || !loop || objective === undefined) return { ok: false, errors };
   const projectDir = path.dirname(project.file);
-
-  const agentsFile = otherAgents ?? (project.data.agents && path.resolve(projectDir, project.data.agents));
-  const loopFile = otherLoop ?? (project.data.loop && path.resolve(projectDir, project.data.loop));
-  const agents = agentsFile ? await read<AgentsFile>(agentsFile, AGENTS) : undefined;
-  const loop = loopFile ? await read<LoopFile>(loopFile, LOOP) : undefined;
-  if (!loopFile) errors.push({ file: project.file, path: "loop", message: "isn't set; set it, or choose a loop when building" });
-  if (errors.length > 0 || !loop || objective === undefined) return { ok: false, errors };
 
   const vars = project.data.vars ?? {};
   /** A copy with each ${name} replaced. `at` is where it is in its file. */

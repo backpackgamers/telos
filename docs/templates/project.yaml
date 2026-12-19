@@ -25,10 +25,6 @@ instructionFiles:
 plugins:
   - ../plugins/backend
 
-# Optional: what to use when `telos build` isn't given --agents or --loop.
-agents: ./agents.yaml
-loop: ./loop.yaml
-
 # Optional: what the loop and the agents call ${test} and ${package-manager}.
 vars:
   test: pnpm test

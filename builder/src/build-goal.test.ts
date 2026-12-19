@@ -22,8 +22,6 @@ runner: claude-code
 instructionFiles: [./rules.md]
 plugins: [../plugins/backend]
 guardrails: { maxRounds: 3, maxTokens: 1000, maxMinutes: 5 }
-agents: ../shared/agents.yaml
-loop: ../shared/loop.yaml
 vars:
   test: pnpm test
   pm: pnpm
@@ -63,7 +61,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 
 const build = (options: Partial<BuildOptions> = {}) =>
-  buildGoal({ project: at("projects/app.yaml"), name: "login", objective: "Limit logins.\n", goalDir: at("goals/2026"), ...options });
+  buildGoal({ project: at("projects/app.yaml"), agents: at("shared/agents.yaml"), loop: at("shared/loop.yaml"), name: "login", objective: "Limit logins.\n", goalDir: at("goals/2026"), ...options });
 
 async function errors(options?: Partial<BuildOptions>) {
   const result = await build(options);
@@ -128,13 +126,6 @@ guardrails:
   });
 });
 
-it("uses other agents and another loop when told to", async () => {
-  write("other/agents.yaml", AGENTS.replace("sonnet", "opus"));
-  write("other/loop.yaml", LOOP.replace("id: build", "id: other"));
-  const result = await build({ agents: at("other/agents.yaml"), loop: at("other/loop.yaml") });
-  expect(result).toMatchObject({ ok: true, text: expect.stringMatching(/model: opus[^]*id: other/) });
-});
-
 it("combines the plugins of the project and the agents file", async () => {
   const plugins = `plugins: [../plugins/backend, ./mine, ${JSON.stringify(at("plugins/far"))}]\n`;
   write("shared/agents.yaml", AGENTS.replace("agents:\n", `${plugins}agents:\n`));
@@ -153,9 +144,9 @@ it("combines the plugins of the project and the agents file", async () => {
 });
 
 it("works without agents, worktree or vars", async () => {
-  write("projects/app.yaml", PROJECT.replace("  isolation: worktree\n  base: main", "  isolation: none").replace("path: ../app", "path: .").replace("agents: ../shared/agents.yaml\n", "").replace(/vars:[^]*/, ""));
+  write("projects/app.yaml", PROJECT.replace("  isolation: worktree\n  base: main", "  isolation: none").replace("path: ../app", "path: .").replace(/vars:[^]*/, ""));
   write("shared/loop.yaml", LOOP.replace(/\$\{test\}.*/, "make"));
-  const result = await build({ goalDir: at("projects") });
+  const result = await build({ agents: undefined, goalDir: at("projects") });
   expect(result).toMatchObject({ ok: true, text: expect.stringContaining("workspace:\n  path: .\n  isolation: none\n\n") });
   expect(result.ok && result.text).not.toContain("\nagents:");
   expect(result.ok && result.sources).toHaveLength(2);
@@ -195,6 +186,9 @@ it("says which file and line a mistake is in", async () => {
     "app.yaml:3 workspace.base: is required",
     "app.yaml:6 workspace.branch: isn't set here: each goal gets its own, goals/<name>",
     "app.yaml:10 guardrails.maxRounds: is required",
+    // Every file's mistakes at once.
+    expect.stringContaining("agents.yaml:6"),
+    expect.stringContaining("loop.yaml:8"),
   ]);
 });
 
@@ -207,12 +201,19 @@ it("says what's wrong with a variable, an unused agent's aside", async () => {
 });
 
 it("says when a file is missing, or the wrong kind", async () => {
-  expect(await errors({ loop: at("shared/agents.yaml"), agents: at("nope.yaml") })).toEqual([
+  expect(await errors({ project: at("shared/loop.yaml"), loop: at("shared/agents.yaml"), agents: at("nope.yaml") })).toEqual([
+    "loop.yaml:2 kind: must be Project",
     expect.stringMatching(/^nope\.yaml:- : couldn't read it: ENOENT/),
     "agents.yaml:2 kind: must be Loop",
   ]);
-  write("projects/app.yaml", PROJECT.replace("loop: ../shared/loop.yaml\n", ""));
-  expect(await errors()).toEqual(["app.yaml:- loop: isn't set; set it, or choose a loop when building"]);
+});
+
+it("refuses a project that names its agents or loop, which each build chooses", async () => {
+  write("projects/app.yaml", `${PROJECT}agents: ../shared/agents.yaml\nloop: ../shared/loop.yaml\n`);
+  expect(await errors()).toEqual([
+    "app.yaml:14 agents: isn't set here: choose agents for each goal when building",
+    "app.yaml:15 loop: isn't set here: choose a loop for each goal when building",
+  ]);
 });
 
 it("checks the name, the objective, and the steps together", async () => {
@@ -230,7 +231,7 @@ it("refuses relative paths, which would depend on where it's started", async () 
 
 it("builds from the templates", async () => {
   const docs = path.join(import.meta.dirname, "../../docs/templates");
-  const result = await build({ project: path.join(docs, "project.yaml"), goalDir: docs });
+  const result = await build({ project: path.join(docs, "project.yaml"), agents: path.join(docs, "agents.yaml"), loop: path.join(docs, "loop.yaml"), goalDir: docs });
   expect(result).toMatchObject({ ok: true, text: expect.stringContaining("command: pnpm test\n") });
   expect(result.ok && result.text).toContain("path: ../my-app");
 });
@@ -240,7 +241,8 @@ it.each([
   ["greeter", "node --test"],
 ])("builds from the shared-parts example: %s", async (project, test) => {
   const dir = path.join(import.meta.dirname, "../../docs/examples/shared-parts");
-  const result = await build({ project: path.join(dir, `${project}.yaml`), goalDir: dir });
+  const shared = path.join(dir, "shared");
+  const result = await build({ project: path.join(dir, `${project}.yaml`), agents: path.join(shared, "agents.yaml"), loop: path.join(shared, "build-and-review.yaml"), goalDir: dir });
   const parsed = result.ok && parseGoal(result.text);
   expect(parsed).toMatchObject({
     ok: true,

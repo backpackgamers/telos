@@ -7,13 +7,13 @@ export interface BuildArgs {
   name: string;
   project: string;
   agents?: string;
-  loop?: string;
-  /** A file is relative to `cwd`, like the others. */
-  objective: string | { file: string };
+  loop: string;
+  /** A text file with the objective. */
+  objective: string;
   force: boolean;
 }
 
-/** Saves `<name>.yaml` in `cwd`. Returns that file name, or what's wrong. */
+/** Saves `<name>.yaml` in `cwd`. Every file is relative to `cwd`. Returns that file name, or what's wrong. */
 export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; file: string } | { ok: false; message: string }> {
   const wrong = (message: string) => ({ ok: false as const, message });
   const at = (file: string) => path.resolve(cwd, file);
@@ -21,9 +21,9 @@ export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; f
   const built = await buildGoal({
     project: at(args.project),
     ...(args.agents !== undefined && { agents: at(args.agents) }),
-    ...(args.loop !== undefined && { loop: at(args.loop) }),
+    loop: at(args.loop),
     name: args.name,
-    objective: typeof args.objective === "string" ? args.objective : { file: at(args.objective.file) },
+    objective: { file: at(args.objective) },
     goalDir: cwd,
   });
   if (!built.ok) {

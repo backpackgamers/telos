@@ -237,12 +237,12 @@ kind: Project
 workspace: { path: ./app, isolation: worktree, base: main }
 runner: claude-code
 guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }
-agents: shared/agents.yaml
 `,
   );
   const cwd = at("goals");
-  const args = ["build", "login", "--project", "../project.yaml", "--loop", "../shared/loop.yaml"];
-  const withObjective = [...args, "--objective", "Limit logins."];
+  const args = ["build", "login", "--project", "../project.yaml", "--loop", "../shared/loop.yaml", "--agents", "../shared/agents.yaml"];
+  write("goals/login.md", "Limit logins.\n");
+  const withObjective = [...args, "--objective", "login.md"];
   expect(await run(withObjective, { cwd })).toEqual({
     code: 0,
     output: "Built login.yaml\n  Check it:  telos check login.yaml\n  Run it:    telos run login.yaml",
@@ -256,32 +256,35 @@ agents: shared/agents.yaml
   expect(await run(withObjective, { cwd })).toMatchObject({ code: 2, output: expect.stringContaining("login.yaml exists already") });
   expect(readFileSync(at("goals/login.yaml"), "utf8")).toBe("mine");
   write("goals/notes.md", "From notes.\n\nMore.\n");
-  expect((await run([...args, "--objective-file", "notes.md", "--force"], { cwd })).code).toBe(0);
+  expect((await run([...args, "--objective", "notes.md", "--force"], { cwd })).code).toBe(0);
   expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("objective: |-\n  From notes.\n\n  More.\n");
 
   // But never replaces what it's built from.
   const project = readFileSync(at("project.yaml"), "utf8");
   write("goals/notes.yaml", "An objective.");
-  const overObjective = await run(["build", "notes", ...args.slice(2), "--objective-file", "notes.yaml", "--force"], { cwd });
+  const overObjective = await run(["build", "notes", ...args.slice(2), "--objective", "notes.yaml", "--force"], { cwd });
   expect(overObjective).toMatchObject({ code: 2, output: expect.stringContaining("choose another name") });
   expect(readFileSync(at("goals/notes.yaml"), "utf8")).toBe("An objective.");
-  const replacing = await run(["build", "project", "--project", "project.yaml", "--loop", "shared/loop.yaml", "--objective", "x", "--force"]);
+  const replacing = await run(["build", "project", "--project", "project.yaml", "--loop", "shared/loop.yaml", "--objective", "goals/login.md", "--force"]);
   expect(replacing).toMatchObject({ code: 2, output: expect.stringContaining("choose another name") });
   expect(readFileSync(at("project.yaml"), "utf8")).toBe(project);
 });
 
 it("explains mistakes in building", async () => {
   write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Goal\n");
-  const project = ["--project", "project.yaml"];
+  write("y.md", "An objective.");
+  write("loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps: [{ id: build, agent: coder, prompt: Build it. }]\n");
+  const project = ["--project", "project.yaml", "--loop", "loop.yaml"];
   for (const [args, message] of [
     [["build"], "give one name"],
-    [["build", "x", "--objective", "y"], "which project"],
+    [["build", "x", "--loop", "loop.yaml", "--objective", "y.md"], "which project"],
+    [["build", "x", "--project", "project.yaml", "--objective", "y.md"], "which loop"],
     [["build", "x", ...project], "say what you want"],
-    [["build", "x", ...project, "--objective", "y", "--objective-file", "z"], "say what you want"],
-    [["build", "x", ...project, "--objective-file", "nope.md"], "couldn't read"],
-    [["build", "x", ...project, "--objective", "y", "--new"], "--new isn't for telos build"],
+    [["build", "x", ...project, "--objective-file", "y.md"], "Unknown option"],
+    [["build", "x", ...project, "--objective", "nope.md"], "nope.md  couldn't read"],
+    [["build", "x", ...project, "--objective", "y.md", "--new"], "--new isn't for telos build"],
     [["run", "goals/demo.yaml", "--force"], "--force isn't for telos run"],
-    [["build", "x", ...project, "--objective", "y"], "project.yaml:2  kind: must be Project"],
+    [["build", "x", ...project, "--objective", "y.md"], "project.yaml:2  kind: must be Project"],
   ] as const) {
     expect(await run([...args])).toMatchObject({ code: 2, output: expect.stringContaining(message) });
   }

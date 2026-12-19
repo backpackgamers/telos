@@ -8,8 +8,8 @@ import { buildGoal } from "@telos/builder";
 
 const built = await buildGoal({
   project, // these three are files. Every path is absolute
-  agents, // optional: instead of the ones the project names
-  loop, // optional, likewise
+  loop,
+  agents, // optional: when the loop's agents are all in the repo or a plugin
   name: "login-rate-limit",
   objective: "Limit failed logins to 5 per minute per IP.", // or { file }, any text file
   goalDir, // the folder you'll save it in, absolute

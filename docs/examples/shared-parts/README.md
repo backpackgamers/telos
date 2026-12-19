@@ -7,6 +7,7 @@ Two projects that share their agents and their loop:
 | `calculator.yaml`, `greeter.yaml` | The projects. Each has its own repo and test command |
 | `shared/agents.yaml` | Who `coder` and `reviewer` are |
 | `shared/build-and-review.yaml` | The loop: build, run the tests, review |
+| `multiply.md`, `farewell.md` | The objectives: what each goal asks for |
 | `make-apps.mjs` | Makes a small repo for each project, in `apps/` |
 
 From this folder:
@@ -14,8 +15,8 @@ From this folder:
 ```sh
 node make-apps.mjs
 
-telos build multiply --project calculator.yaml --objective "Add a multiply(a, b) function."
-telos build farewell --project greeter.yaml --objective "Add a goodbye(name) function that returns 'Goodbye, <name>!'."
+telos build multiply --project calculator.yaml --loop shared/build-and-review.yaml --agents shared/agents.yaml --objective multiply.md
+telos build farewell --project greeter.yaml --loop shared/build-and-review.yaml --agents shared/agents.yaml --objective farewell.md
 
 telos run multiply.yaml
 telos run farewell.yaml

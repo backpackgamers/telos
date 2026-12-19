@@ -30,8 +30,9 @@ const project = z.strictObject({
   instructionFiles: z.array(text).optional(),
   plugins: z.array(text).optional(),
   guardrails,
-  agents: text.optional(),
-  loop: text.optional(),
+  // Each goal chooses them, so one project can have goals of many kinds.
+  agents: z.never("isn't set here: choose agents for each goal when building").optional(),
+  loop: z.never("isn't set here: choose a loop for each goal when building").optional(),
   vars: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]*$/, 'must be letters, digits, "-" and "_"'), text).optional(),
 });
 

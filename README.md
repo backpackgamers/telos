@@ -61,14 +61,15 @@ files, and build each goal from them. To see it work, try the
 - [`loop.yaml`](docs/templates/loop.yaml): steps and their gates, for any project.
 
 ```sh
-telos build login-rate-limit --project my-app.yaml --objective "Limit failed logins to 5 per minute per IP."
+telos build login-rate-limit --project my-app.yaml --loop loop.yaml --agents agents.yaml --objective login-rate-limit.md
 telos run login-rate-limit.yaml
 ```
 
-`telos build` makes a complete goal file in the current folder, which you can edit. Later
-changes to the shared files don't reach it. `--agents` and `--loop` replace the ones the
-project names, and `--objective-file` reads a longer objective from any text
-file, such as Markdown.
+Each goal chooses its own loop and agents, so one project can have goals of different
+kinds. `--agents` can be left out when the loop's agents are all in the repo or a plugin.
+`--objective` is a text file with what you want, such as Markdown. `telos build` makes a
+complete goal file in the current folder, which you can edit. Later changes to the shared
+files and the objective don't reach it.
 
 In the goal, a relative path from the shared files starts from the goal's folder,
 and an absolute path is kept as it is. Use relative paths when goals stay beside

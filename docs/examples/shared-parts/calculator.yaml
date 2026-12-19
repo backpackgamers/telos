@@ -13,8 +13,5 @@ guardrails:
   maxTokens: 100000
   maxMinutes: 5
 
-agents: ./shared/agents.yaml
-loop: ./shared/build-and-review.yaml
-
 vars:
   test: node check.mjs
