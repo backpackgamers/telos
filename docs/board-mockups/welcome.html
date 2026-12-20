@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First start · telos board mockup</title>
+<link rel="icon" href="../../brand/assets/web/favicon.svg">
+<link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="shell.js"></script>
+<style>
+  .welcome { flex: 1; display: grid; place-items: center; padding: 32px; overflow-y: auto; }
+  .welcome .box { width: min(560px, 100%); display: grid; gap: 20px; }
+  .welcome .hero { display: grid; justify-items: center; gap: 8px; text-align: center; }
+</style>
+</head>
+<body data-page="" data-empty="yes">
+<header data-header></header>
+<!-- No projects yet. The mascot is for startup and empty states, as the brand says. -->
+<main class="welcome">
+  <div class="box">
+    <div class="hero">
+      <div class="telos-mascot-loader">
+        <div class="telos-loader-art">
+          <img class="original" src="../../brand/loaders/mascot-original.svg" alt="">
+          <img class="electric" src="../../brand/loaders/mascot-electric.svg" alt="">
+        </div>
+      </div>
+      <h1>Start with a project</h1>
+      <p class="muted">A project is a folder that goals work in, usually a git repo.</p>
+    </div>
+
+    <div class="panel"><div class="body stack loose">
+      <label class="field"><span>Folder</span><input class="input mono" placeholder="D:\develop\my-app" value="D:\develop\acme-api"><span class="hint">✓ A git repo, on main</span></label>
+      <label class="field"><span>Name</span><input class="input" value="acme-api"></label>
+      <label class="field"><span>Tests, if it has them</span><input class="input mono" value="pnpm test"><span class="hint">Saved as the var <code>test</code>, which loops use for their check.</span></label>
+      <div class="spread"><span class="hint">You can change the rest later, under the project.</span><button class="btn primary">Add project</button></div>
+    </div></div>
+
+    <div class="card stack tight">
+      <div class="spread"><b>Library</b><span class="muted small mono">~/.telos/library</span></div>
+      <p class="small">It's empty. Goals need agents and loops from it.</p>
+      <div class="row"><button class="btn small">Add the starter set</button><span class="hint">A coder, a reviewer, and the build-and-review loop, to change as you like.</span></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

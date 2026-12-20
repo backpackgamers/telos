@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waiting on you · telos board mockup</title>
+<link rel="icon" href="../../brand/assets/web/favicon.svg">
+<link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="shell.js"></script>
+</head>
+<body data-page="waiting">
+<header data-header></header>
+<!-- Every project at once: what needs you first, then what's going, then what's ready to merge. -->
+<main class="page">
+  <div class="page-inner" style="max-width:960px">
+    <div class="spread">
+      <h1>Waiting on you</h1>
+      <span class="muted small">All projects · empty sections are hidden</span>
+    </div>
+
+    <section class="stack">
+      <h4>Needs you · 3</h4>
+      <div class="panel">
+        <table class="table">
+          <tr><td style="width:40%"><a href="goal-question.html"><b>Rename the billing tables</b></a><div class="muted small">acme-api · build · round 1</div></td>
+            <td><span class="status waiting">A question</span><div class="small" style="margin-top:4px">platform-engineer: “Should I drop the old table in the migration, or rename it…”</div></td>
+            <td class="muted small" style="white-space:nowrap">6 min</td><td><a class="btn small" href="goal-question.html">Answer</a></td></tr>
+          <tr><td><a href="goal-approval.html"><b>Add a health check endpoint</b></a><div class="muted small">acme-api · build · round 1</div></td>
+            <td><span class="status waiting">Your approval</span><div class="small" style="margin-top:4px">3 files changed · the tests passed</div></td>
+            <td class="muted small">2 min</td><td><a class="btn small" href="goal-approval.html">Review</a></td></tr>
+          <tr><td><a href="goal-limit.html"><b>Cache the pricing lookup</b></a><div class="muted small">acme-api · build · round 3</div></td>
+            <td><span class="status error">Stopped at maxTokens</span><div class="small" style="margin-top:4px">402k of 400k tokens</div></td>
+            <td class="muted small">40 min</td><td><a class="btn small" href="goal-limit.html">Open</a></td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section class="stack">
+      <h4>Going · 3</h4>
+      <div class="panel">
+        <table class="table">
+          <tr><td style="width:40%"><a href="goal-running.html"><b>Paginate the audit log</b></a><div class="muted small">acme-api</div></td>
+            <td><span class="row"><span class="telos-loader telos-dots" data-size="xs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="status reviewing plain">Round 2 of 3 · code-reviewer reviewing</span></span></td>
+            <td class="muted small">152k / 400k tokens</td></tr>
+          <tr><td><b>Retry failed webhooks</b><div class="muted small">acme-api</div></td>
+            <td><span class="row"><span class="telos-loader telos-dots" data-size="xs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="status working plain">Round 1 of 3 · platform-engineer working</span></span></td>
+            <td class="muted small">48k / 400k tokens</td></tr>
+          <tr><td><b>Write the onboarding guide</b><div class="muted small">docs-site</div></td>
+            <td><span class="row"><span class="telos-loader telos-dots" data-size="xs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="status validating plain">Round 1 of 2 · checking: pnpm build</span></span></td>
+            <td class="muted small">21k / 200k tokens</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section class="stack">
+      <h4>Ready to merge · 2</h4>
+      <div class="panel">
+        <table class="table">
+          <tr><td style="width:40%"><a href="goal-complete.html"><b>Fix the timezone in invoices</b></a><div class="muted small">acme-api · <code>telos/invoice-timezone</code></div></td>
+            <td class="small">3 commits · merges cleanly</td><td><button class="btn small primary">Merge</button></td></tr>
+          <tr><td><b>Add request IDs to logs</b><div class="muted small">acme-api · <code>telos/request-ids</code></div></td>
+            <td class="small">1 commit · main has moved, merges cleanly</td><td><button class="btn small primary">Merge</button></td></tr>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

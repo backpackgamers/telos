@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goal: a question · telos board mockup</title>
+<link rel="icon" href="../../brand/assets/web/favicon.svg">
+<link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="shell.js"></script>
+</head>
+<body data-page="board">
+<header data-header></header>
+<div class="over-board">
+  <main class="board-wrap" data-board="g3"></main>
+
+  <aside class="goal-window" aria-label="Goal">
+    <header>
+      <div class="spread">
+        <div class="row"><span class="status waiting">Needs Input</span><h2>Rename the billing tables</h2></div>
+        <div class="row">
+          <button class="btn small">Stop</button>
+          <button class="close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="row small muted wrap">
+        <span>↻ build-and-review</span><span>·</span><span class="mono">telos/rename-billing-tables</span><span>·</span><span>waiting for you for 6 min</span>
+      </div>
+      <div class="tabs" role="tablist">
+        <button aria-selected="true">Loop</button><button aria-selected="false">Goal</button><button aria-selected="false">Goal file</button>
+      </div>
+    </header>
+
+    <div class="scroll">
+      <!-- What's waiting comes first. -->
+      <section class="notice stack" aria-label="A question for you">
+        <div class="spread">
+          <strong>platform-engineer asks</strong>
+          <span class="muted small">build · round 1</span>
+        </div>
+        <p style="font-size:15px">The objective says to rename <code>invoices_v2</code> to <code>invoices</code>, but <code>invoices</code> already exists, with 3 rows from 2024 that look like test data. Should I drop the old table in the migration, or rename it to <code>invoices_legacy</code> first?</p>
+        <label class="field">
+          <span>Your answer</span>
+          <textarea class="input" rows="3" placeholder="Answer, then the agent goes on">Rename it to invoices_legacy. Don't drop anything: I'll check those rows later.</textarea>
+        </label>
+        <div class="spread">
+          <span class="hint">Its session is still open, so it goes on from where it was. Your answer stays with this step in later rounds.</span>
+          <button class="btn primary">Send answer</button>
+        </div>
+      </section>
+
+      <div class="rounds" style="--parts:3">
+        <div class="round-head"><span></span><span>Work · coder</span><span>Check</span><span>Review · reviewer</span></div>
+        <div class="round">
+          <span class="round-n">1</span>
+          <button class="part shown"><span class="who">platform-engineer</span><span class="status waiting">Asks you</span><span class="nums">22k tokens · 6 turns · 1m 48s</span></button>
+          <div class="part future"><span class="who"><code>pnpm test</code></span></div>
+          <div class="part future"><span class="who">code-reviewer</span></div>
+        </div>
+        <div class="round future">
+          <span class="round-n">2</span>
+          <div class="part future"><span class="who">platform-engineer</span></div>
+          <div class="part future"><span class="who"><code>pnpm test</code></span></div>
+          <div class="part future"><span class="who">code-reviewer</span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <header class="spread"><h3>Earlier answers in this step</h3><span class="muted small">Every round of build gets these</span></header>
+        <div class="body stack">
+          <div class="stack tight">
+            <span class="muted small">platform-engineer asked, round 1</span>
+            <p>Should the migration be reversible?</p>
+            <p><b>You:</b> Yes, with a down migration.</p>
+          </div>
+        </div>
+      </div>
+
+      <p class="hint">If the board restarts while a question waits, the goal shows here with <b>Resume</b>. Answering then starts the agent again from its saved session.</p>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

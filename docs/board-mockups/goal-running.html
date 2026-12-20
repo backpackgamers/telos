@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goal running · telos board mockup</title>
+<link rel="icon" href="../../brand/assets/web/favicon.svg">
+<link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="shell.js"></script>
+</head>
+<body data-page="board">
+<header data-header></header>
+<div class="over-board">
+  <main class="board-wrap" data-board="g5"></main>
+
+  <aside class="goal-window" data-tab-scope aria-label="Goal">
+    <header>
+      <div class="spread">
+        <div class="row"><span class="status working">In Progress</span><h2>Paginate the audit log</h2></div>
+        <div class="row">
+          <button class="btn small">Stop</button>
+          <button class="close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="row small muted wrap">
+        <span>↻ build-and-review</span><span>·</span>
+        <span class="mono">telos/paginate-audit-log</span><span>from main</span><span>·</span>
+        <span>started 12 min ago</span>
+      </div>
+      <div class="tabs" role="tablist" data-tabs="goal">
+        <button data-tab="loop" aria-selected="true">Loop</button>
+        <button data-tab="goal" aria-selected="false">Goal</button>
+        <button data-tab="file" aria-selected="false">Goal file</button>
+      </div>
+    </header>
+
+    <div class="scroll">
+      <div class="stack loose" data-panel-group="goal" data-panel="loop">
+        <!-- The goal's limits, as the engine counts them. Cost only shows when the runner reports it. -->
+        <div class="card">
+          <div class="stats">
+            <div class="stat"><b>152k <span class="muted small">/ 400k</span></b><span>tokens</span></div>
+            <div class="stat"><b>12 <span class="muted small">/ 60</span></b><span>minutes</span></div>
+            <div class="stat"><b>2 <span class="muted small">/ 3</span></b><span>rounds of build</span></div>
+            <div class="stat"><b>31</b><span>turns</span></div>
+            <div class="stat"><b>$1.42</b><span>cost, as Claude Code reports it</span></div>
+          </div>
+          <div class="tokens-bar" style="margin-top:10px"><i style="width:38%"></i></div>
+        </div>
+
+        <!-- Steps in order. Each has its own rounds. -->
+        <div class="row">
+          <span class="status working">1 · build</span><span class="muted">→</span><span class="status">2 · docs</span>
+        </div>
+
+        <div class="rounds" style="--parts:3">
+          <div class="round-head"><span></span><span>Work · coder</span><span>Check</span><span>Review · reviewer</span></div>
+          <div class="round">
+            <span class="round-n">1</span>
+            <button class="part"><span class="who">platform-engineer</span><span class="status success">Done</span><span class="nums">61k tokens · 14 turns · 4m 10s</span></button>
+            <button class="part"><span class="who"><code>pnpm test</code></span><span class="status error">Failed, exit 1</span><span class="nums">2 tests failed · 38s</span></button>
+            <button class="part future"><span class="who">code-reviewer</span><span class="status">Not reached</span><span class="nums">The check sent it back</span></button>
+          </div>
+          <div class="round">
+            <span class="round-n">2</span>
+            <button class="part"><span class="who">platform-engineer</span><span class="status success">Done</span><span class="nums">44k tokens · 9 turns · 3m 02s</span></button>
+            <button class="part"><span class="who"><code>pnpm test</code></span><span class="status success">Passed</span><span class="nums">212 tests · 41s</span></button>
+            <button class="part shown"><span class="who">code-reviewer</span><span class="row"><span class="telos-loader telos-dots" data-size="xs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="status reviewing plain">Reviewing</span></span><span class="nums">47k tokens · 8 turns · 2m 40s</span></button>
+          </div>
+          <div class="round future">
+            <span class="round-n">3</span>
+            <div class="part future"><span class="who">platform-engineer</span><span class="nums">If the review sends it back</span></div>
+            <div class="part future"><span class="who"><code>pnpm test</code></span></div>
+            <div class="part future"><span class="who">code-reviewer</span></div>
+          </div>
+        </div>
+
+        <!-- The part you clicked. -->
+        <div class="panel" data-tab-scope>
+          <header class="stack tight">
+            <div class="spread">
+              <div class="row"><h3>Round 2 · review</h3><span class="muted">code-reviewer · claude-opus-5-5</span></div>
+              <span class="muted small">Its folder: <code>003-build-2-review</code></span>
+            </div>
+            <div class="tabs" role="tablist" data-tabs="part">
+              <button data-tab="log" aria-selected="true">Live log</button>
+              <button data-tab="told" aria-selected="false">What it was told</button>
+              <button data-tab="changes" aria-selected="false">Changes</button>
+            </div>
+          </header>
+          <div class="body">
+            <div class="log" data-panel-group="part" data-panel="log">
+              <div><time>12:04:11</time><span>Started, in <code>…\worktrees\acme-api-paginate</code></span></div>
+              <div><time>12:04:15</time><span class="tool">shell · git diff main --stat</span></div>
+              <div><time>12:04:16</time><span class="muted">6 files changed, 184 insertions(+), 22 deletions(-)</span></div>
+              <div><time>12:04:20</time><span class="tool">read · src/audit/list.ts</span></div>
+              <div><time>12:04:31</time><span class="tool">read · src/audit/list.test.ts</span></div>
+              <div><time>12:05:02</time><span>The cursor is built from <code>created_at</code> alone. Two rows with the same timestamp could be skipped between pages.</span></div>
+              <div><time>12:05:09</time><span class="tool denied">edit · src/audit/list.ts: denied, the reviewer can't edit</span></div>
+              <div><time>12:05:40</time><span class="tool">read · migrations/0042_audit_index.sql</span></div>
+              <div><time>12:06:51</time><span class="row"><span class="telos-loader telos-dots" data-size="xs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="muted">Working…</span></span></div>
+            </div>
+
+            <div class="stack hidden" data-panel-group="part" data-panel="told">
+              <p class="hint">What the engine gave this agent run, as it was. The folder is deleted when the goal ends, and its files are kept with the goal.</p>
+              <div class="files">
+                <div class="file-row open">prompt.md</div>
+                <div class="file-row">instructions.md</div>
+                <div class="file-row muted">skills/ <span class="small">none: this agent has no skills</span></div>
+              </div>
+              <pre class="block">## The objective
+Let users page through the audit log, newest first, 50 at a time…
+
+## Your part
+Review the changes for bugs and missing tests.
+
+## The changes
+Branch telos/paginate-audit-log, from main. See them with git diff main.
+
+Give your verdict: passed, and what you found.</pre>
+            </div>
+
+            <div class="stack hidden" data-panel-group="part" data-panel="changes">
+              <p class="hint">A review can't change files. The work's changes are on the coder's parts.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stack hidden" data-panel-group="goal" data-panel="goal">
+        <dl class="kv">
+          <dt>Objective</dt><dd>Let users page through the audit log, newest first, 50 at a time, with a cursor that's stable when rows are added.</dd>
+          <dt>Project</dt><dd>acme-api</dd>
+          <dt>Roles</dt><dd>coder: platform-engineer · reviewer: code-reviewer</dd>
+          <dt>Started</dt><dd>Today at 11:54</dd>
+        </dl>
+        <p class="hint">A goal that has started can't change. To try something else, start a follow-up goal on its branch.</p>
+      </div>
+      <div class="stack hidden" data-panel-group="goal" data-panel="file">
+        <div class="notice info"><strong>The file the engine is running,</strong> kept as it was when the goal started.</div>
+        <pre class="block">apiVersion: goals/v1alpha1
+kind: Goal
+name: paginate-audit-log
+…</pre>
+      </div>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

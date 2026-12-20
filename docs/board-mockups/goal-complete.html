@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goal: complete · telos board mockup</title>
+<link rel="icon" href="../../brand/assets/web/favicon.svg">
+<link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="shell.js"></script>
+</head>
+<body data-page="board">
+<header data-header></header>
+<div class="over-board">
+  <main class="board-wrap" data-board="g2"></main>
+
+  <aside class="goal-window" data-tab-scope aria-label="Goal">
+    <header>
+      <div class="spread">
+        <div class="row"><span class="status success">Complete</span><h2>Fix the timezone in invoices</h2></div>
+        <button class="close" aria-label="Close">×</button>
+      </div>
+      <div class="row small muted wrap">
+        <span>↻ build-and-review</span><span>·</span><span class="mono">telos/invoice-timezone</span><span>·</span><span>passed yesterday at 16:42</span>
+      </div>
+      <div class="tabs" role="tablist" data-tabs="goal">
+        <button data-tab="branch" aria-selected="true">Branch</button>
+        <button data-tab="loop" aria-selected="false">Loop</button>
+        <button data-tab="goal" aria-selected="false">Goal</button>
+        <button data-tab="file" aria-selected="false">Goal file</button>
+      </div>
+    </header>
+
+    <div class="scroll">
+      <div class="stack loose" data-panel-group="goal" data-panel="branch">
+        <div class="card spread">
+          <div class="stack tight">
+            <div class="row"><code>telos/invoice-timezone</code><span class="muted">→</span><code>main</code></div>
+            <span class="muted small">3 commits ahead · main hasn't moved · merges cleanly</span>
+          </div>
+          <div class="row">
+            <button class="btn danger">Delete branch</button>
+            <button class="btn">Follow-up goal</button>
+            <button class="btn primary">Merge into main</button>
+          </div>
+        </div>
+        <p class="hint">Merging is local: the board never pushes. If it can't merge cleanly, it stops and leaves the branch for you.</p>
+
+        <div class="stack">
+          <h3>Changes on this branch</h3>
+          <div class="files">
+            <div class="file-row open"><span class="muted">M</span>src/invoices/render.ts<span class="grow"></span><span class="add">+9</span> <span class="del">−4</span></div>
+            <div class="file-row"><span class="muted">M</span>src/invoices/render.test.ts<span class="grow"></span><span class="add">+31</span></div>
+            <div class="file-row"><span class="muted">M</span>src/lib/dates.ts<span class="grow"></span><span class="add">+6</span> <span class="del">−1</span></div>
+          </div>
+          <div class="diff">
+            <div class="h">@@ -14,7 +14,9 @@ export function renderInvoice(invoice: Invoice, account: Account) {</div>
+            <div>   const lines = invoice.lines.map(renderLine);</div>
+            <div class="d">-  const issued = format(invoice.issuedAt, "yyyy-MM-dd");</div>
+            <div class="a">+  // The account's timezone, not the server's: an invoice issued at 23:30 in</div>
+            <div class="a">+  // New York is still that day there.</div>
+            <div class="a">+  const issued = formatInZone(invoice.issuedAt, account.timezone, "yyyy-MM-dd");</div>
+            <div>   return template({ ...invoice, issued, lines });</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stack loose hidden" data-panel-group="goal" data-panel="loop">
+        <div class="card">
+          <div class="stats">
+            <div class="stat"><b>41k</b><span>tokens</span></div>
+            <div class="stat"><b>9 min</b><span>agents working</span></div>
+            <div class="stat"><b>3 min</b><span>waiting for you</span></div>
+            <div class="stat"><b>2</b><span>rounds</span></div>
+            <div class="stat"><b>$0.38</b><span>cost, as reported</span></div>
+          </div>
+        </div>
+        <div class="rounds" style="--parts:3">
+          <div class="round-head"><span></span><span>Work · coder</span><span>Check</span><span>Review · reviewer</span></div>
+          <div class="round"><span class="round-n">1</span>
+            <button class="part"><span class="who">platform-engineer</span><span class="status success">Done</span></button>
+            <button class="part"><span class="who"><code>pnpm test</code></span><span class="status success">Passed</span></button>
+            <button class="part"><span class="who">code-reviewer</span><span class="status error">Sent back</span><span class="nums">1 finding</span></button></div>
+          <div class="round"><span class="round-n">2</span>
+            <button class="part"><span class="who">platform-engineer</span><span class="status success">Done</span></button>
+            <button class="part"><span class="who"><code>pnpm test</code></span><span class="status success">Passed</span></button>
+            <button class="part shown"><span class="who">code-reviewer</span><span class="status success">Passed</span></button></div>
+        </div>
+        <div class="panel">
+          <header><h3>Round 2 · review · result</h3></header>
+          <div class="body"><p>Passed. The date is formatted in the account's timezone, and the new tests cover a late-evening invoice in New York and an early-morning one in Tokyo.</p></div>
+        </div>
+      </div>
+
+      <div class="hidden" data-panel-group="goal" data-panel="goal"><p class="muted">The objective, project and roles, as on a running goal.</p></div>
+      <div class="hidden" data-panel-group="goal" data-panel="file"><p class="muted">The goal file it ran, kept as it was.</p></div>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

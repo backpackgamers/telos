@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goal: an approval · telos board mockup</title>
+<link rel="icon" href="../../brand/assets/web/favicon.svg">
+<link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="shell.js"></script>
+</head>
+<body data-page="board">
+<header data-header></header>
+<div class="over-board">
+  <main class="board-wrap" data-board="g9"></main>
+
+  <aside class="goal-window" aria-label="Goal">
+    <header>
+      <div class="spread">
+        <div class="row"><span class="status waiting">Needs Input</span><h2>Add a health check endpoint</h2></div>
+        <div class="row">
+          <button class="btn small">Stop</button>
+          <button class="close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="row small muted wrap">
+        <span>↻ ship</span><span>·</span><span class="mono">telos/health-check</span><span>·</span><span>waiting for you for 2 min</span>
+      </div>
+      <div class="tabs" role="tablist">
+        <button aria-selected="true">Loop</button><button aria-selected="false">Goal</button><button aria-selected="false">Goal file</button>
+      </div>
+    </header>
+
+    <div class="scroll">
+      <section class="notice stack" aria-label="Your approval">
+        <div class="spread">
+          <strong>Approve the work on build?</strong>
+          <span class="muted small">build · round 1 · the last gate</span>
+        </div>
+        <div class="stack tight">
+          <h4>What platform-engineer says it did</h4>
+          <p>Added <code>GET /health</code>, which returns 200 with the version and the database's state, or 503 when the database can't be reached. It skips auth and rate limits. Tests cover both answers.</p>
+        </div>
+        <div class="stack tight">
+          <h4>Changed files</h4>
+          <div class="files">
+            <div class="file-row open"><span class="add">A</span>src/routes/health.ts <span class="grow"></span><span class="add">+38</span></div>
+            <div class="file-row"><span class="add">A</span>src/routes/health.test.ts <span class="grow"></span><span class="add">+52</span></div>
+            <div class="file-row"><span class="muted">M</span>src/app.ts <span class="grow"></span><span class="add">+3</span> <span class="del">−1</span></div>
+          </div>
+          <div class="diff">
+            <div class="h">@@ src/routes/health.ts @@</div>
+            <div class="a">+export const health = new Hono().get("/", async (c) =&gt; {</div>
+            <div class="a">+  const db = await pingDatabase().then(() =&gt; "up", () =&gt; "down");</div>
+            <div class="a">+  return c.json({ version, db }, db === "up" ? 200 : 503);</div>
+            <div class="a">+});</div>
+          </div>
+        </div>
+        <p class="hint">The work is in <code>C:\Users\you\.telos\worktrees\acme-api-health-check</code>. You can change files there before approving, and your changes are committed with it.</p>
+        <label class="field">
+          <span>Feedback, if you send it back</span>
+          <textarea class="input" rows="2" placeholder="What to change. The agent gets this in its next round."></textarea>
+        </label>
+        <div class="row" style="justify-content:flex-end">
+          <button class="btn">Send back</button>
+          <button class="btn primary">Approve</button>
+        </div>
+      </section>
+
+      <div class="row">
+        <span class="status waiting">1 · build</span><span class="muted">→</span><span class="status">2 · release-notes</span>
+      </div>
+      <div class="rounds" style="--parts:3">
+        <div class="round-head"><span></span><span>Work · coder</span><span>Check</span><span>Approval · you</span></div>
+        <div class="round">
+          <span class="round-n">1</span>
+          <button class="part"><span class="who">platform-engineer</span><span class="status success">Done</span><span class="nums">33k tokens · 11 turns · 3m 20s</span></button>
+          <button class="part"><span class="who"><code>pnpm test</code></span><span class="status success">Passed</span><span class="nums">214 tests · 40s</span></button>
+          <button class="part shown"><span class="who">You</span><span class="status waiting">Waiting</span><span class="nums">Since 12:21</span></button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+</body>
+</html>
