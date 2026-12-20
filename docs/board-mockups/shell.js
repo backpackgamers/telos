@@ -1,4 +1,4 @@
-// Mockup shell: the header, the board behind goal windows, tabs, the theme switch,
+// Mockup shell: the header, the board behind goal windows, tabs,
 // and the bar that moves between mockups. Not how the app would be built.
 
 const BRAND = "../../brand";
@@ -49,11 +49,11 @@ const GOALS = [
 ];
 const COLUMNS = [
   ["backlog", "Backlog", "idle"],
-  ["ready", "Ready", "ready"],
+  ["ready", "Ready", "idle"],
   ["progress", "In Progress", "working"],
   ["input", "Needs Input", "waiting"],
   ["complete", "Complete", "success"],
-  ["stopped", "Stopped", "idle"],
+  ["stopped", "Stopped", "error"],
 ];
 
 function goalCard(g, selected) {
@@ -102,7 +102,6 @@ function renderHeader(el, page) {
     ${empty ? "" : `<button class="project-picker" title="Switch project">acme-api <span class="path">D:\\develop\\acme-api</span>${icon("chevron")}</button>`}
     <nav class="app-nav" aria-label="Pages">
       ${nav.map(([href, i, label, id, after = ""]) => `<a href="${href}"${page === id ? ' aria-current="page"' : ""} title="${label.replace(/<[^>]+>|\//g, "").trim()}">${icon(i)}<span class="nav-label">${label}</span>${after}</a>`).join("")}
-      <button class="btn ghost small" id="theme" title="Switch theme">${icon("moon")}<span class="nav-label">Theme</span></button>
     </nav>`;
 }
 
@@ -120,12 +119,8 @@ function renderMockBar() {
   document.body.append(bar);
 }
 
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem("telos-mockup-theme", theme);
-}
-
-document.documentElement.dataset.theme = localStorage.getItem("telos-mockup-theme") ?? "dark";
+// The board is dark only for now, in the Lagoon palette (brand/design/palettes/lagoon.css).
+// Each page sets both on <html>, so nothing flashes before this runs.
 
 document.addEventListener("DOMContentLoaded", () => {
   const page = document.body.dataset.page;
@@ -133,8 +128,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (header) renderHeader(header, page);
   document.querySelectorAll("[data-board]").forEach((el) => renderBoard(el, el.dataset.board));
   if (document.body.dataset.mock !== "off") renderMockBar();
-  document.getElementById("theme")?.addEventListener("click", () =>
-    setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 
   // Tabs: a [data-tabs] list of buttons whose data-tab names a [data-panel].
   document.querySelectorAll("[data-tabs]").forEach((tabs) => {

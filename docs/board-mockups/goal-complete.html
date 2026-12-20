@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-palette="lagoon">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Goal: complete · telos board mockup</title>
 <link rel="icon" href="../../brand/assets/web/favicon.svg">
 <link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/design/palettes/lagoon.css">
 <link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
 <link rel="stylesheet" href="mockups.css">
 <script src="shell.js"></script>
@@ -42,7 +43,7 @@
           <div class="row">
             <button class="btn danger">Delete branch</button>
             <button class="btn">Follow-up goal</button>
-            <button class="btn primary">Merge into main</button>
+            <button class="btn primary confirm">Merge into main</button>
           </div>
         </div>
         <p class="hint">Merging is local: the board never pushes. If it can't merge cleanly, it stops and leaves the branch for you.</p>
@@ -69,11 +70,14 @@
       <div class="stack loose hidden" data-panel-group="goal" data-panel="loop">
         <div class="card">
           <div class="stats">
-            <div class="stat"><b>41k</b><span>tokens</span></div>
-            <div class="stat"><b>9 min</b><span>agents working</span></div>
-            <div class="stat"><b>3 min</b><span>waiting for you</span></div>
-            <div class="stat"><b>2</b><span>rounds</span></div>
-            <div class="stat"><b>$0.38</b><span>cost, as reported</span></div>
+            <div class="stat time"><span class="label">Time</span><b>12 min</b>
+              <div class="time-bar"><i class="working" style="flex:9"></i><i class="waiting" style="flex:3"></i></div>
+              <div class="legend"><span><span class="key working"></span>9 min agents working</span><span><span class="key waiting"></span>3 min waiting for you</span></div></div>
+            <div class="stat limit"><span class="label">Rounds of build</span><b>2<small>/ 3</small></b>
+              <div class="pips"><i class="error" title="Round 1: sent back"></i><i class="success" title="Round 2: passed"></i><i title="Not needed"></i></div></div>
+            <div class="sep"></div>
+            <div class="stat quiet"><span class="label">Tokens</span><b>41k</b></div>
+            <div class="stat quiet"><span class="label">Cost</span><b>$0.38</b><span class="note">as reported</span></div>
           </div>
         </div>
         <div class="rounds" style="--parts:3">

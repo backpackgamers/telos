@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-palette="lagoon">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Goal: a question · telos board mockup</title>
 <link rel="icon" href="../../brand/assets/web/favicon.svg">
 <link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/design/palettes/lagoon.css">
 <link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
 <link rel="stylesheet" href="mockups.css">
 <script src="shell.js"></script>
@@ -46,7 +47,7 @@
         </label>
         <div class="spread">
           <span class="hint">Its session is still open, so it goes on from where it was. Your answer stays with this step in later rounds.</span>
-          <button class="btn primary">Send answer</button>
+          <button class="btn primary confirm">Send answer</button>
         </div>
       </section>
 
@@ -63,6 +64,49 @@
           <div class="part future"><span class="who">platform-engineer</span></div>
           <div class="part future"><span class="who"><code>pnpm test</code></span></div>
           <div class="part future"><span class="who">code-reviewer</span></div>
+        </div>
+      </div>
+
+      <!-- The outlined part's details, as on every goal page: here, what led to the question. -->
+      <div class="panel" data-tab-scope>
+        <header class="stack tight">
+          <div class="spread">
+            <div class="row"><h3>Round 1 · work</h3><span class="muted">platform-engineer · claude-sonnet-5-5</span></div>
+            <span class="muted small">Its folder: <code>001-build-1-work</code></span>
+          </div>
+          <div class="tabs" role="tablist" data-tabs="part">
+            <button data-tab="log" aria-selected="true">Log</button>
+            <button data-tab="told" aria-selected="false">What it was told</button>
+            <button data-tab="changes" aria-selected="false">Changes so far</button>
+          </div>
+        </header>
+        <div class="body">
+          <div class="log" data-panel-group="part" data-panel="log">
+            <div><time>11:58:02</time><span>Started, in <code>…\worktrees\acme-api-rename-billing</code></span></div>
+            <div><time>11:58:06</time><span class="tool">read · grep "invoices_v2" in src, migrations</span></div>
+            <div><time>11:58:09</time><span class="muted">14 files mention it</span></div>
+            <div><time>11:58:15</time><span class="tool">read · migrations/0031_invoices_v2.sql</span></div>
+            <div><time>11:58:40</time><span class="tool">shell · pnpm db:query "select count(*) from invoices"</span></div>
+            <div><time>11:58:44</time><span class="muted">3</span></div>
+            <div><time>11:58:51</time><span class="tool">shell · pnpm db:query "select * from invoices"</span></div>
+            <div><time>11:59:20</time><span>The table <code>invoices</code> already exists, with 3 rows dated 2024. Renaming over it would lose them, and that's hard to undo, so I'll ask.</span></div>
+            <div><time>11:59:50</time><span class="status waiting">Asked you</span></div>
+          </div>
+          <div class="stack hidden" data-panel-group="part" data-panel="told">
+            <div class="files">
+              <div class="file-row open">prompt.md</div>
+              <div class="file-row">instructions.md</div>
+              <div class="file-row">skills/db-migrations/</div>
+            </div>
+            <pre class="block">## The objective
+Rename the billing tables to drop the _v2 suffix…
+
+## Your part
+Do what the objective says, with tests.</pre>
+          </div>
+          <div class="stack hidden" data-panel-group="part" data-panel="changes">
+            <p class="hint">No files changed yet: it asked before writing the migration.</p>
+          </div>
         </div>
       </div>
 

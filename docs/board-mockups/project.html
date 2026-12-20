@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-palette="lagoon">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project · telos board mockup</title>
 <link rel="icon" href="../../brand/assets/web/favicon.svg">
 <link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/design/palettes/lagoon.css">
 <link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
 <link rel="stylesheet" href="mockups.css">
 <script src="shell.js"></script>
@@ -72,7 +73,7 @@
         </div>
       </section>
 
-      <div class="spread"><button class="btn danger">Remove project</button><button class="btn primary">Save</button></div>
+      <div class="spread"><button class="btn danger">Remove project</button><button class="btn primary confirm">Save</button></div>
     </div>
 
     <div class="hidden" data-panel-group="project" data-panel="yaml">
@@ -94,11 +95,12 @@ guardrails: { maxRounds: 3, maxTokens: 400000, maxMinutes: 60 }</pre>
 
     <div class="stack hidden" data-panel-group="project" data-panel="numbers">
       <div class="card"><div class="stats">
-        <div class="stat"><b>38</b><span>goals passed</span></div>
-        <div class="stat"><b>6</b><span>stopped</span></div>
-        <div class="stat"><b>1.9 rounds</b><span>average, per step</span></div>
-        <div class="stat"><b>2.4M</b><span>tokens this month</span></div>
-        <div class="stat"><b>$21.80</b><span>cost this month, as reported</span></div>
+        <div class="stat"><span class="label">Goals passed</span><b>38<small>of 44</small></b></div>
+        <div class="stat"><span class="label">Stopped</span><b>6</b></div>
+        <div class="stat"><span class="label">Rounds per step</span><b>1.9</b><span class="note">on average</span></div>
+        <div class="sep"></div>
+        <div class="stat quiet"><span class="label">Tokens</span><b>2.4M</b><span class="note">this month</span></div>
+        <div class="stat quiet"><span class="label">Cost</span><b>$21.80</b><span class="note">this month, as reported</span></div>
       </div></div>
       <table class="table">
         <tr><th>Agent</th><th>Runs</th><th>Tokens</th><th>Sent back by reviews</th></tr>

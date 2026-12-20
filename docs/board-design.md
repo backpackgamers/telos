@@ -25,6 +25,9 @@ engine, and keeps only what's a board's: the UI, its database, and a little git.
 - **The engine never looks anything up.** The builder finds library agents and loops,
   and copies them into the goal. Library skills reach the engine as a plugin, which it
   already reads.
+- **Dark only, to start,** in the Lagoon palette (`brand/design/palettes/lagoon.css`).
+  Buttons that confirm, such as Save and Approve, are green. A light theme comes later,
+  designed from a light page rather than by flipping the dark one.
 
 ## Where things live
 

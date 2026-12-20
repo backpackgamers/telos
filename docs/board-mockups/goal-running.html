@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-palette="lagoon">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Goal running · telos board mockup</title>
 <link rel="icon" href="../../brand/assets/web/favicon.svg">
 <link rel="stylesheet" href="../../brand/design/telos-theme.css">
+<link rel="stylesheet" href="../../brand/design/palettes/lagoon.css">
 <link rel="stylesheet" href="../../brand/loaders/telos-loaders.css">
 <link rel="stylesheet" href="mockups.css">
 <script src="shell.js"></script>
@@ -41,13 +42,14 @@
         <!-- The goal's limits, as the engine counts them. Cost only shows when the runner reports it. -->
         <div class="card">
           <div class="stats">
-            <div class="stat"><b>152k <span class="muted small">/ 400k</span></b><span>tokens</span></div>
-            <div class="stat"><b>12 <span class="muted small">/ 60</span></b><span>minutes</span></div>
-            <div class="stat"><b>2 <span class="muted small">/ 3</span></b><span>rounds of build</span></div>
-            <div class="stat"><b>31</b><span>turns</span></div>
-            <div class="stat"><b>$1.42</b><span>cost, as Claude Code reports it</span></div>
+            <div class="stat limit"><span class="label">Tokens</span><b>152k<small>/ 400k</small></b><div class="meter"><i style="--v:38%"></i></div></div>
+            <div class="stat limit"><span class="label">Minutes</span><b>12<small>/ 60</small></b><div class="meter"><i style="--v:20%"></i></div></div>
+            <div class="stat limit"><span class="label">Rounds of build</span><b>2<small>/ 3</small></b>
+              <div class="pips"><i class="error" title="Round 1: the check failed"></i><i class="working" title="Round 2: reviewing"></i><i title="Round 3: if the review sends it back"></i></div></div>
+            <div class="sep"></div>
+            <div class="stat quiet"><span class="label">Turns</span><b>31</b></div>
+            <div class="stat quiet"><span class="label">Cost</span><b>$1.42</b><span class="note">as Claude Code reports it</span></div>
           </div>
-          <div class="tokens-bar" style="margin-top:10px"><i style="width:38%"></i></div>
         </div>
 
         <!-- Steps in order. Each has its own rounds. -->

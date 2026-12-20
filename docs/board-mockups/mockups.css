@@ -58,7 +58,7 @@ p { margin: 0; }
 .count {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
   display: inline-grid; place-items: center; font-size: 11px; font-weight: 700;
-  background: var(--telos-yellow); color: #422006;
+  background: var(--status-waiting); color: #111827;
 }
 .kbd { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: 11px; color: var(--text-secondary); }
 .icon { width: 16px; height: 16px; flex: none; }
@@ -73,6 +73,12 @@ p { margin: 0; }
 .btn:hover { background: var(--surface-hover); }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 .btn.primary:hover { background: var(--primary-hover); }
+/* Buttons that confirm what you filled in or looked over (save, approve, send, merge) are green,
+   as in groundctrl. Other main buttons, such as "Back up now", keep the main color. */
+:root { --confirm: #047857; --confirm-hover: #065F46; --confirm-foreground: #FFFFFF; }            /* emerald-700, 5.5:1 */
+:root[data-theme="dark"] { --confirm: #10B981; --confirm-hover: #34D399; --confirm-foreground: #15171D; } /* emerald-500, 7.1:1 */
+.btn.confirm { background: var(--confirm); border-color: var(--confirm); color: var(--confirm-foreground); }
+.btn.confirm:hover { background: var(--confirm-hover); border-color: var(--confirm-hover); }
 .btn.danger { color: var(--status-error-text); }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
 .btn.ghost:hover { color: var(--text-primary); background: var(--surface-hover); }
@@ -140,10 +146,36 @@ pre.block {
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
 .kv dt { color: var(--text-secondary); }
 .kv dd { margin: 0; }
-.stats { display: flex; gap: 20px; flex-wrap: wrap; }
-.stat { display: grid; }
-.stat b { font-size: 16px; font-variant-numeric: tabular-nums; }
-.stat span { font-size: 12px; color: var(--text-secondary); }
+/* Stats: a label above a number. Limits get a meter, rounds get one pip per round, and plain
+   counts (turns, cost) sit after a divider, quieter. */
+.stats { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+.stat { display: grid; gap: 3px; align-content: start; }
+.stat.limit { flex: 1 1 140px; max-width: 220px; }
+.stat > .label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.stat > b { font-size: 20px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat > b small { font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-left: 3px; }
+.stat > .note { font-size: 12px; color: var(--text-secondary); }
+.stat.quiet > b { font-size: 16px; color: var(--text-secondary); }
+.stats > .sep { align-self: stretch; width: 1px; background: var(--border); }
+/* A limit's meter: sky while there's room, amber past 80%, rose at the limit. */
+.meter { height: 5px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 4px; }
+.meter > i { display: block; height: 100%; width: var(--v); border-radius: inherit; background: var(--status-working); }
+.meter.near > i { background: var(--status-reviewing); }
+.meter.full > i { background: var(--status-error); }
+/* One pip per round, colored by how it went, like the rounds grid. Empty pips are rounds left. */
+.pips { display: flex; gap: 4px; margin-top: 4px; }
+.pips > i { height: 5px; flex: 1; border-radius: 99px; background: var(--border); }
+.pips > i.working { background: var(--status-working); }
+.pips > i.success { background: var(--status-success); }
+.pips > i.error { background: var(--status-error); }
+/* Time on a finished goal, split by who it was waiting on. */
+.stat.time { flex: 2 1 260px; max-width: 420px; }
+.time-bar { display: flex; gap: 2px; height: 5px; margin-top: 4px; }
+.time-bar > i { display: block; border-radius: 99px; }
+.time-bar > .working, .key.working { background: var(--status-working); }
+.time-bar > .waiting, .key.waiting { background: var(--status-waiting); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
 
 /* ---------- Tabs ---------- */
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); }
@@ -172,7 +204,7 @@ pre.block {
 .column[data-tone="working"] > header .dot { background: var(--status-working); }
 .column[data-tone="waiting"] > header .dot { background: var(--status-waiting); }
 .column[data-tone="success"] > header .dot { background: var(--status-success); }
-.column[data-tone="ready"] > header .dot { background: var(--primary); }
+.column[data-tone="error"] > header .dot { background: var(--status-error); }
 .column .cards { display: grid; gap: 8px; padding: 0 8px 8px; overflow-y: auto; align-content: start; }
 .goal-card {
   display: grid; gap: 8px; padding: 10px 12px; cursor: pointer;
@@ -230,8 +262,13 @@ pre.block {
 .step-title { display: flex; align-items: center; gap: 8px; }
 
 /* Log */
-.log { display: grid; gap: 0; font-size: 12.5px; }
-.log > div { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+/* Logs read like a terminal: near-black, darker than the page, with faint lines between entries. */
+.log {
+  display: grid; gap: 0; font-size: 12.5px;
+  background: #03050A; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px;
+}
+.log > div { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 4px 0; border-bottom: 1px solid rgb(255 255 255 / .04); }
+.log > div:last-child { border-bottom: 0; }
 .log time { color: var(--text-secondary); font-variant-numeric: tabular-nums; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
 .log .tool { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--status-working-text); }
 .log .denied { color: var(--status-error-text); }
@@ -331,7 +368,7 @@ input.input, select.input { max-width: 100%; }
     justify-content: space-around; gap: 0;
     background: var(--surface); border-top: 1px solid var(--border);
   }
-  .app-nav a, .app-nav #theme {
+  .app-nav a {
     flex: 1; flex-direction: column; gap: 2px; padding: 6px 0; border-radius: 0;
     font-size: 11px; justify-content: center;
   }
@@ -339,7 +376,7 @@ input.input, select.input { max-width: 100%; }
   .app-nav .icon { width: 20px; height: 20px; }
   .app-nav .count { top: 2px; right: calc(50% - 22px); }
   .app-nav a[aria-current="page"] { background: none; color: var(--primary); }
-  [data-theme="dark"] .app-nav a[aria-current="page"] { color: var(--status-validating-text); }
+  .app-nav a[aria-current="page"] { color: var(--link); }
 
   /* The board: one column at a time, swiped sideways. */
   .board-bar { padding: 10px 12px 0; flex-wrap: wrap; }
@@ -373,7 +410,9 @@ input.input, select.input { max-width: 100%; }
   .panel > .body { padding: 12px; }
   .panel > header { padding: 10px 12px; }
   .row.wrap > label.field { width: 100% !important; }
-  .stats { gap: 14px; }
+  .stats { gap: 16px 20px; }
+  .stat.limit { flex-basis: calc(50% - 10px); max-width: none; }
+  .stats > .sep { display: none; }
 
   /* Mockup bar: just the arrows. */
   .mock-bar { position: fixed; left: 0; right: 0; bottom: 60px; z-index: 9; padding: 4px 12px; }
@@ -381,8 +420,6 @@ input.input, select.input { max-width: 100%; }
   .mock-bar { justify-content: space-between; }
   body { padding-bottom: 88px; }
 }
-.app-nav #theme .nav-label { display: none; }
-@media (max-width: 640px) { .app-nav #theme .nav-label { display: block; } }
 .over-board { overflow: hidden; }
 .over-board > .board-wrap { min-width: 0; }
 
@@ -397,6 +434,7 @@ input.input, select.input { max-width: 100%; }
   .col-jump a span { color: var(--text-secondary); }
   .col-jump a[data-tone="waiting"] { border-color: color-mix(in srgb, var(--status-waiting) 60%, var(--border)); }
   .col-jump a[data-tone="working"] { border-color: color-mix(in srgb, var(--status-working) 60%, var(--border)); }
+  .col-jump a[data-tone="error"] { border-color: color-mix(in srgb, var(--status-error) 60%, var(--border)); }
 }
 
 /* Two panes: on phones, an open item fills the screen, with a way back to the list. */
@@ -417,3 +455,13 @@ input.input, select.input { max-width: 100%; }
   .spread > .row { justify-content: flex-end; }
   .btn { white-space: normal; }
 }
+
+/* ---------- Lagoon ----------
+   Lagoon (brand/design/palettes/lagoon.css) adds tokens beyond the base theme. */
+:focus-visible { outline-color: var(--focus-ring); }
+.app-nav a[aria-current="page"],
+.list .on { background: var(--primary-selected); }
+/* Plain links only: :where() keeps it as weak as `a`, so nav, cards and lists keep their own colors. */
+:where(:root) a { color: var(--link); }
+.notice.info { border-color: color-mix(in srgb, var(--link) 40%, var(--border)); background: var(--primary-selected); }
+.notice.info > strong:first-child { color: var(--text-primary); }
