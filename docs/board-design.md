@@ -212,5 +212,5 @@ agent run's prompt and instructions.
    has that skill, and otherwise the repo's.
 5. ~~The library's folder name is its skills' prefix~~ Built that way: the builder asks
    the engine for the plugin's name, so a manifest's name would win too.
-6. **Where the board's code goes:** a `board/` package in this repo, beside `cli/`, is
-   the obvious place.
+6. ~~Where the board's code goes~~ In `board/`, beside `cli/`. Its first slice runs a
+   goal file and shows its events live.

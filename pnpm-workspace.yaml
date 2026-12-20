@@ -3,5 +3,6 @@ packages:
   - builder
   - cli
   - event-viewer
+  - board
 allowBuilds:
   esbuild: true

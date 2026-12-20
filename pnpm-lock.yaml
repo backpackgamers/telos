@@ -18,6 +18,12 @@ importers:
         specifier: ^5.1.1
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
 
+  board:
+    dependencies:
+      '@telos/engine':
+        specifier: workspace:*
+        version: link:../engine
+
   builder:
     dependencies:
       '@telos/engine':

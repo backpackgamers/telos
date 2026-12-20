@@ -10,6 +10,8 @@ steps whose gates (a check, a review, or your approval) send work back until it 
 - [`engine/`](engine/README.md): runs goals. It has no UI, and everything else uses it.
 - [`builder/`](builder/README.md): builds goal files from parts that goals share.
 - `cli/`: the `telos` command.
+- [`board/`](board/README.md): a localhost board that runs goals and keeps them in a
+  database. Being built.
 - `event-viewer/`: a much smaller alternative, which shows a goal's events and stats. Start from
   it to build another wrapper, such as a board.
 - [`brand/`](brand/README.md): the logo, icons and palette, for apps such as a board.

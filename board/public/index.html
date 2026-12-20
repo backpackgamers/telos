@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-palette="lagoon">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>telos board</title>
+<link rel="icon" href="/brand/assets/continuum/web/favicon.svg">
+<link rel="stylesheet" href="/brand/design/telos-theme.css">
+<link rel="stylesheet" href="/brand/design/palettes/lagoon.css">
+<link rel="stylesheet" href="/brand/motion/continuum/continuum-motion.css">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="app-header">
+  <a class="brand" href="/"><img src="/brand/assets/continuum/svg/continuum-lockup-dark.svg" alt="telos"></a>
+</header>
+<div class="layout">
+  <aside class="sidebar">
+    <form id="add" class="stack">
+      <label class="field"><span>Goal file</span><input class="input mono" name="file" placeholder="D:\develop\my-app\goals\login.yaml" required></label>
+      <button class="btn primary">Add goal</button>
+      <ul id="add-errors" class="errors"></ul>
+    </form>
+    <ul id="goals" class="goal-list" aria-label="Goals"></ul>
+  </aside>
+  <main id="goal" class="goal">
+    <p class="muted empty">Add a goal file, then run it. The board keeps it and its events, and asks you when it needs you.</p>
+  </main>
+</div>
+</body>
+</html>

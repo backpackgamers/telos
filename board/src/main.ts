@@ -1,0 +1,40 @@
+// The board, on http://localhost:4380. Set TELOS_BOARD_PORT for another port.
+// Goals and their events are kept in ~/.telos/board.db.
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { Board } from "./board.ts";
+import { createBoardServer } from "./server.ts";
+import { Store } from "./store.ts";
+
+const home = path.join(homedir(), ".telos");
+const port = Number(process.env["TELOS_BOARD_PORT"] ?? 4380);
+mkdirSync(home, { recursive: true });
+
+const store = new Store(path.join(home, "board.db"));
+const board = new Board({ store, workDir: path.join(home, "work"), worktreesDir: path.join(home, "worktrees") });
+const server = createBoardServer(board, {
+  publicDir: path.join(import.meta.dirname, "../public"),
+  brandDir: path.join(import.meta.dirname, "../../brand"),
+});
+server.on("error", (err: NodeJS.ErrnoException) => {
+  console.error(err.code === "EADDRINUSE" ? `Port ${port} is in use by another program. To use another: set TELOS_BOARD_PORT` : err.message);
+  store.close();
+  process.exit(1);
+});
+// Only this machine: agents run commands with your permissions.
+server.listen(port, "127.0.0.1", () => console.log(`The board is on http://localhost:${port}`));
+
+let closing = false;
+process.on("SIGINT", () => {
+  // Twice quits at once.
+  if (closing) process.exit(130);
+  closing = true;
+  console.log("Stopping the goals that are running. Their progress is kept, to resume.");
+  server.close();
+  server.closeAllConnections();
+  void board.close().finally(() => {
+    store.close();
+    process.exit(0);
+  });
+});
