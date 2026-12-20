@@ -333,6 +333,7 @@ table.table tr:hover td { background: var(--surface-hover); }
 .goal-card .status { white-space: normal; align-items: baseline; }
 .goal-card .status::before { flex: none; transform: translateY(-1px); }
 .goal-card .now { align-items: flex-start; }
+.goal-card .now .telos-continuum-loader { margin-top: 7px; } /* level with the first line */
 .goal-card .meta { display: block; }
 .part { align-content: start; }
 table.table a:not(.btn) { color: var(--text-primary); text-decoration: none; }
@@ -469,3 +470,7 @@ input.input, select.input { max-width: 100%; }
 :where(:root) a { color: var(--link); }
 .notice.info { border-color: color-mix(in srgb, var(--link) 40%, var(--border)); background: var(--primary-selected); }
 .notice.info > strong:first-child { color: var(--text-primary); }
+
+/* Continuum loaders (brand/motion/continuum): small, beside a status. Working uses Mini,
+   and reviewing, validating and waiting use Pulse. */
+.telos-continuum-loader { --telos-loader-size: 22px; }

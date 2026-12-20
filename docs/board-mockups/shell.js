@@ -61,7 +61,7 @@ function goalCard(g, selected) {
   let body = `<div class="meta"><span>↻ ${g.loop}</span>${g.agents ? ` <span>· ${g.agents}</span>` : ""}</div>`;
   if (g.err) body += `<div class="err">⚠ ${g.err}</div>`;
   if (g.now)
-    body += `<div class="now"><span class="telos-loader telos-dots" data-size="xs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="status ${g.tone} plain">${g.now}</span></div><div class="tokens-bar" title="${g.tokens}% of maxTokens"><i style="width:${g.tokens}%"></i></div>`;
+    body += `<div class="now"><img class="telos-continuum-loader" src="${BRAND}/motion/continuum/continuum-${g.tone === "working" ? "mini" : "pulse"}.svg" alt=""><span class="status ${g.tone} plain">${g.now}</span></div><div class="tokens-bar" title="${g.tokens}% of maxTokens"><i style="width:${g.tokens}%"></i></div>`;
   if (g.wait) body += `<div><span class="status ${g.tone}">${g.wait}</span></div>`;
   if (g.done) body += `<div class="meta">${g.done}</div>`;
   return `<a class="goal-card${selected === g.id ? " selected" : ""}" href="${link}"><div class="title">${g.title}</div>${body}</a>`;
@@ -96,8 +96,8 @@ function renderHeader(el, page) {
   el.className = "app-header";
   el.innerHTML = `
     <a class="brand" href="board.html" aria-label="telos board">
-      <img class="dark-logo" src="${BRAND}/assets/logos/telos-dark.svg" alt="telos">
-      <img class="light-logo" src="${BRAND}/assets/logos/telos-light.svg" alt="telos">
+      <img class="dark-logo" src="${BRAND}/assets/telos-continuum/svg/continuum-lockup-dark.svg" alt="telos">
+      <img class="light-logo" src="${BRAND}/assets/telos-continuum/svg/continuum-lockup-light.svg" alt="telos">
     </a>
     ${empty ? "" : `<button class="project-picker" title="Switch project">acme-api <span class="path">D:\\develop\\acme-api</span>${icon("chevron")}</button>`}
     <nav class="app-nav" aria-label="Pages">
