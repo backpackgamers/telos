@@ -227,7 +227,8 @@ pre.block {
 
 /* ---------- Goal window (over the board) ---------- */
 .over-board { position: relative; flex: 1; min-height: 0; display: flex; }
-.over-board > .board-wrap { opacity: .45; pointer-events: none; }
+/* The board behind an open goal: blurred and dimmed, so the goal panel is what you read. */
+.over-board > .board-wrap { opacity: .55; filter: blur(3px); pointer-events: none; }
 .goal-window {
   position: absolute; top: 0; right: 0; bottom: 0; width: min(1080px, 78%);
   background: var(--surface); border-left: 1px solid var(--border);
@@ -235,7 +236,10 @@ pre.block {
   display: flex; flex-direction: column; min-height: 0;
 }
 .goal-window > header { padding: 14px 20px 0; display: grid; gap: 10px; }
-.goal-window .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; }
+.goal-window > header { border-bottom: 1px solid var(--border); }
+.goal-window > header .tabs { border-bottom: 0; }
+/* The body is the page color, so each section reads as its own card, as on Settings. */
+.goal-window .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; background: var(--background); }
 .close {
   width: 30px; height: 30px; border-radius: 8px; border: 0; background: none;
   color: var(--text-secondary); font-size: 20px; cursor: pointer;

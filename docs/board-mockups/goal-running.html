@@ -40,8 +40,7 @@
     <div class="scroll">
       <div class="stack loose" data-panel-group="goal" data-panel="loop">
         <!-- The goal's limits, as the engine counts them. Cost only shows when the runner reports it. -->
-        <div class="card">
-          <div class="stats">
+        <section class="panel"><header class="spread"><h3>Limits</h3><span class="hint">As the engine counts them</span></header><div class="body"><div class="stats">
             <div class="stat limit"><span class="label">Tokens</span><b>152k<small>/ 400k</small></b><div class="meter"><i style="--v:38%"></i></div></div>
             <div class="stat limit"><span class="label">Minutes</span><b>12<small>/ 60</small></b><div class="meter"><i style="--v:20%"></i></div></div>
             <div class="stat limit"><span class="label">Rounds of build</span><b>2<small>/ 3</small></b>
@@ -50,14 +49,10 @@
             <div class="stat quiet"><span class="label">Turns</span><b>31</b></div>
             <div class="stat quiet"><span class="label">Cost</span><b>$1.42</b><span class="note">as Claude Code reports it</span></div>
           </div>
-        </div>
+        </div></section>
 
-        <!-- Steps in order. Each has its own rounds. -->
-        <div class="row">
-          <span class="status working">1 · build</span><span class="muted">→</span><span class="status">2 · docs</span>
-        </div>
-
-        <div class="rounds" style="--parts:3">
+        <!-- Steps in order, each with its own rounds. -->
+        <section class="panel"><header class="spread"><h3>Rounds</h3><span class="row"><span class="status working">1 · build</span><span class="muted">→</span><span class="status">2 · docs</span></span></header><div class="body"><div class="rounds" style="--parts:3">
           <div class="round-head"><span></span><span>Work · coder</span><span>Check</span><span>Review · reviewer</span></div>
           <div class="round">
             <span class="round-n">1</span>
@@ -77,7 +72,7 @@
             <div class="part future"><span class="who"><code>pnpm test</code></span></div>
             <div class="part future"><span class="who">code-reviewer</span></div>
           </div>
-        </div>
+        </div></div></section>
 
         <!-- The part you clicked. -->
         <div class="panel" data-tab-scope>
@@ -132,12 +127,12 @@ Give your verdict: passed, and what you found.</pre>
       </div>
 
       <div class="stack hidden" data-panel-group="goal" data-panel="goal">
-        <dl class="kv">
+        <section class="panel"><header><h3>Goal</h3></header><div class="body stack"><dl class="kv">
           <dt>Objective</dt><dd>Let users page through the audit log, newest first, 50 at a time, with a cursor that's stable when rows are added.</dd>
           <dt>Project</dt><dd>acme-api</dd>
           <dt>Roles</dt><dd>coder: platform-engineer · reviewer: code-reviewer</dd>
           <dt>Started</dt><dd>Today at 11:54</dd>
-        </dl>
+        </dl></div></section>
         <p class="hint">A goal that has started can't change. To try something else, start a follow-up goal on its branch.</p>
       </div>
       <div class="stack hidden" data-panel-group="goal" data-panel="file">

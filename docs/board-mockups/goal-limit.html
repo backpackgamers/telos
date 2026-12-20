@@ -50,8 +50,7 @@
         </div>
       </section>
 
-      <div class="card">
-        <div class="stats">
+      <section class="panel"><header class="spread"><h3>Limits</h3><span class="hint">As the engine counts them</span></header><div class="body"><div class="stats">
           <div class="stat limit"><span class="label">Tokens</span><b>402k<small>/ 400k</small></b><div class="meter full"><i style="--v:100%"></i></div></div>
           <div class="stat limit"><span class="label">Minutes</span><b>41<small>/ 60</small></b><div class="meter"><i style="--v:68%"></i></div></div>
           <div class="stat limit"><span class="label">Rounds of build</span><b>3<small>/ 3</small></b>
@@ -60,9 +59,9 @@
           <div class="stat quiet"><span class="label">Turns</span><b>84</b></div>
           <div class="stat quiet"><span class="label">Cost</span><b>$3.71</b><span class="note">as Claude Code reports it</span></div>
         </div>
-      </div>
+      </div></section>
 
-      <div class="rounds" style="--parts:3">
+      <section class="panel"><header><h3>Rounds of build</h3></header><div class="body"><div class="rounds" style="--parts:3">
         <div class="round-head"><span></span><span>Work · coder</span><span>Check</span><span>Review · reviewer</span></div>
         <div class="round">
           <span class="round-n">1</span>
@@ -82,7 +81,7 @@
           <button class="part"><span class="who"><code>pnpm test</code></span><span class="status success">Passed</span></button>
           <button class="part shown"><span class="who">code-reviewer</span><span class="status error">Stopped at the limit</span><span class="nums">27k tokens</span></button>
         </div>
-      </div>
+      </div></div></section>
 
       <div class="panel">
         <header><h3>Round 2 · review · findings</h3></header>

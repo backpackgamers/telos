@@ -31,7 +31,7 @@
 
     <div class="scroll">
       <div class="stack loose" data-panel-group="goal" data-panel="goal">
-        <label class="field"><span>Title</span><input class="input" value="Export reports as CSV"></label>
+        <section class="panel"><header><h3>Goal</h3></header><div class="body stack"><label class="field"><span>Title</span><input class="input" value="Export reports as CSV"></label>
         <label class="field">
           <span>Objective</span>
           <textarea class="input" rows="6">Let users download any report as a CSV file, from a button on the report page.
@@ -40,13 +40,9 @@
 - Dates as ISO 8601, numbers without thousands separators
 - Large reports stream, rather than loading into memory</textarea>
           <span class="hint">Every agent gets this. Markdown is fine.</span>
-        </label>
+        </label></div></section>
 
-        <div class="stack">
-          <div class="spread">
-            <h3>Loop</h3>
-            <a class="small" href="library-loops.html">Open in the library</a>
-          </div>
+        <section class="panel"><header class="spread"><h3>Loop</h3><a class="small" href="library-loops.html">Open in the library</a></header><div class="body stack">
           <select class="input"><option>build-and-review: build, check the tests, review</option><option>build-test</option><option>ship</option></select>
           <div class="card stack tight">
             <div class="row small"><b>build</b><span class="muted">coder works</span>
@@ -54,10 +50,9 @@
               <span class="muted">→</span><span class="status reviewing">review by reviewer</span></div>
             <p class="hint"><code>${test}</code> is <code>pnpm test</code>, from the project's vars.</p>
           </div>
-        </div>
+        </div></section>
 
-        <div class="stack">
-          <h3>Who plays each role</h3>
+        <section class="panel"><header><h3>Who plays each role</h3></header><div class="body stack">
           <p class="hint">The loop names roles. Pick an agent from the library for each. A copy goes into the goal when it starts, so later library edits don't change a goal that has started.</p>
           <div class="tool-grid">
             <div class="tool-line">
@@ -82,10 +77,9 @@
               </div>
             </div>
           </div>
-        </div>
+        </div></section>
 
-        <div class="stack">
-          <h3>Branch</h3>
+        <section class="panel"><header><h3>Branch</h3></header><div class="body stack">
           <div class="row wrap">
             <label class="check-row"><input type="radio" name="branch" checked> A new branch</label>
             <input class="input mono" style="max-width:300px" value="telos/export-reports-csv">
@@ -93,18 +87,16 @@
             <input class="input mono" style="max-width:120px" value="main">
           </div>
           <label class="check-row"><input type="radio" name="branch"> Go on from a goal's branch (a follow-up)</label>
-        </div>
+        </div></section>
 
-        <div class="stack">
-          <div class="spread"><h3>Limits</h3><span class="hint">From the project. Change them here for this goal only.</span></div>
+        <section class="panel"><header class="spread"><h3>Limits</h3><span class="hint">From the project. Change them here for this goal only.</span></header><div class="body stack">
           <div class="row wrap">
             <label class="field" style="width:140px"><span>Rounds per step</span><input class="input" value="3"></label>
             <label class="field" style="width:160px"><span>Tokens</span><input class="input" value="400,000"></label>
             <label class="field" style="width:140px"><span>Minutes</span><input class="input" value="60"></label>
           </div>
-        </div>
+        </div></section>
 
-        <hr class="divider">
         <div class="spread">
           <button class="btn danger">Delete</button>
           <div class="row">
