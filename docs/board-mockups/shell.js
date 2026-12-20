@@ -96,8 +96,8 @@ function renderHeader(el, page) {
   el.className = "app-header";
   el.innerHTML = `
     <a class="brand" href="board.html" aria-label="telos board">
-      <img class="dark-logo" src="${BRAND}/assets/telos-continuum/svg/continuum-lockup-dark.svg" alt="telos">
-      <img class="light-logo" src="${BRAND}/assets/telos-continuum/svg/continuum-lockup-light.svg" alt="telos">
+      <img class="dark-logo" src="${BRAND}/assets/continuum/svg/continuum-lockup-dark.svg" alt="telos">
+      <img class="light-logo" src="${BRAND}/assets/continuum/svg/continuum-lockup-light.svg" alt="telos">
     </a>
     ${empty ? "" : `<button class="project-picker" title="Switch project">acme-api <span class="path">D:\\develop\\acme-api</span>${icon("chevron")}</button>`}
     <nav class="app-nav" aria-label="Pages">
