@@ -83,12 +83,19 @@ name like `backend:api-style` comes from a plugin instead.
 - **From the start commit:** repo skills are read from the commit the work starts at,
   so uncommitted ones aren't found (the error says so). With `isolation: none`, they're
   read from the folder.
-- **An agent gets only the skills it lists.** Its instructions list each one's
-  `description`, from the frontmatter, and where its `SKILL.md` is. The agent reads one
-  when it applies, so a run pays only for the skills it uses. The CLI doesn't load any
-  itself, since a skill can carry hooks and permissions that would widen the agent.
-  Other frontmatter fields are ignored.
-- **A skill needs a `description`,** and the agent needs `read` to open it.
+- **The skills an agent lists are given in full,** in its instructions when it starts,
+  as Claude Code and Copilot load an agent's `skills`. Each run pays for their whole
+  text, so list only what it always needs. One with files beside its `SKILL.md` needs
+  `read`, for the agent to open them.
+- **With the `skills` tool, the repo's others are offered:** its instructions list each
+  one's `description`, from the frontmatter, and where its `SKILL.md` is, and the agent
+  reads one when it applies. It needs `read`. Without the tool, it gets only the ones
+  it lists, as a Claude Code agent without `Skill` does. A plugin's skills are never
+  offered: an agent gets them only by listing them.
+- **The CLI doesn't load any itself,** since a skill can carry hooks and permissions
+  that would widen the agent. Other frontmatter fields are ignored.
+- **A skill needs a `description`.** A broken one in the repo stops every goal whose
+  agents are offered it, so fix it or take the tool away.
 - **Rules every run must follow go in `instructions`**, which are in full in every
   run. Skills are for know-how the agent uses when it's relevant, since it may not
   open one it doesn't think applies.
@@ -98,8 +105,12 @@ name like `backend:api-style` comes from a plugin instead.
   The goal's are for every agent, and an agent's own
   say who it is. A file in the workspace is read like a skill: from the
   commit the work starts from, so an uncommitted one isn't found (the error says so).
-  One outside it is read from disk. Nothing is added by itself: not the repo's
-  `CLAUDE.md` or `AGENTS.md`, and not a person's own. List the ones agents need.
+  One outside it is read from disk. Nothing of a person's own is added: list it.
+- **The repo's instructions are added by themselves:** `AGENTS.md`, then the agent's
+  vendor's file (`CLAUDE.md` for Claude Code), from the repo's root, read like skills.
+  The vendor's file's imports are followed (`@path` for Claude Code), each file once,
+  and one that only imports isn't given itself. Text the goal's `instructions` also
+  give isn't given twice. `workspace.repoInstructions: false` turns them off.
 - **A skill's whole folder is copied for each run**, into a folder outside the
   worktree that only that run's agent can read. It's a fresh copy every run, since an
   agent that can edit can change it. Nothing is copied into the worktree, so nothing is

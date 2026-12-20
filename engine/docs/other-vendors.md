@@ -5,8 +5,9 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
 
 ## What adding a vendor takes
 
-1. **A row in `VENDORS`** (`src/vendors.ts`): its skills folder, and which tools its
-   runner can enforce.
+1. **A row in `VENDORS`** (`src/vendors.ts`): its skills folder, its instructions file
+   beside `AGENTS.md` (Codex has none of its own: give `AGENTS.md`, which is given
+   once), how that file imports others, and which tools its runner can enforce.
 2. **A runner** (`src/runner.ts` has the interface): starts the CLI, reads its output,
    and translates and enforces tools. It must also let the agent read one folder
    outside the workspace, `RunRequest.skillsDir`, or refuse agents with skills. Claude
@@ -20,8 +21,10 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
 3. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
    doesn't enforce, which its docs wouldn't have shown.
 
-Skills need nothing else: `skillsSection` (in `src/runner.ts`) lists them in the agent's
-instructions, and their files are in `skillsDir`, for any vendor.
+Skills need nothing else: `skillsSection` (in `src/runner.ts`) gives an agent's own in
+full and lists the ones it's offered, in its instructions, and their files are in
+`skillsDir`, for any vendor. The `skills` tool is telos's, not the CLI's: a runner
+translates it to nothing, and must keep the vendor's own skill loading off.
 
 Nothing in a goal changes. Agents are defined in goals with neutral tools, and vendor
 agent files (`.claude/agents`, `.codex/agents`) aren't used, so there's no agent format
@@ -101,11 +104,9 @@ reviews. Two things to handle when the second runner is added:
   `CLAUDE.md` or `AGENTS.md`, at the repo or user level, and lists no skills.
   `--restricted` leaves out `CLAUDE.md` as well as settings, and the runner never
   enables the `Skill` tool: an agent's skills are listed in its instructions by telos.
-  So an agent gets a repo's house rules only through the goal's `instructions` and its
-  own `skills`. Codex loads `AGENTS.md` by itself: its runner must stop that too,
-  or its agents would get rules that Claude agents in the same goal don't. A plan for
-  giving every agent the repo's instructions and skills is in
-  [the board's design](../../docs/board-design.md#a-repos-instructions-and-skills).
+  So telos gives them itself: every agent gets `AGENTS.md` and its vendor's
+  `instructionsFile`, and, with the `skills` tool, the repo's skills. Codex loads
+  `AGENTS.md` by itself: its runner must stop that, or its agents would get it twice.
 - **Check every runner can start before the first step.** `runGoal` checks only that
   each agent's runner is registered. A missing or signed-out CLI would otherwise fail
   at the review, after the build has spent its tokens.

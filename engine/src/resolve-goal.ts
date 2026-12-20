@@ -7,7 +7,7 @@ import { commitFiles, folderFiles, git, isFile, isFolder, type Files } from "./f
 import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
-import { FRONTMATTER, SHARED_SKILLS_DIR, VENDORS, type Vendor } from "./vendors.ts";
+import { FRONTMATTER, SHARED_INSTRUCTIONS_FILE, SHARED_SKILLS_DIR, VENDORS, type Vendor } from "./vendors.ts";
 
 export interface ResolveOptions {
   /** The folder the goal file is in: relative paths start here. Absolute. */
@@ -42,16 +42,21 @@ export type ResolvedWorkspace = { path: string; setup?: string } & (
 export interface ResolvedAgent {
   runner: string;
   model: string;
+  /** Its own: who it is and how it works. */
   instructions: string;
+  /** The repo's for its vendor, AGENTS.md first, each once. Not those the goal also gives. */
+  repoInstructions: string[];
   /** In neutral names: the runner translates them. */
   tools: Tools;
+  /** The ones it lists: given in full when it starts. */
   skills: ResolvedSkill[];
+  /** The repo's others, with the skills tool: it's told what each is for, and reads one when it applies. */
+  offeredSkills: ResolvedSkill[];
 }
 
 /**
- * The agent is told its description, and reads the rest from a copy when the skill
- * applies, rather than the CLI loading it: a skill can have hooks and permissions of
- * its own.
+ * A skill, read by telos rather than the CLI, since a skill can have hooks and
+ * permissions of its own. The agent reads its other files from a copy.
  */
 export interface ResolvedSkill {
   /** Its name in the repo, or `<plugin>:<name>`. */
@@ -228,6 +233,69 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     return { name, description: description.trim(), files };
   };
 
+  /**
+   * The repo's instructions for a vendor's agents: AGENTS.md, then the vendor's own
+   * file, with the files it imports before it. Each file once, and none that's only
+   * imports. Read as skills are: from the commit the work starts from.
+   */
+  const repoInstructionsOf = async (vendor: Vendor): Promise<string[]> => {
+    if (!found || goal.workspace.repoInstructions === false) return [];
+    const files = found.files;
+    const seen = new Set<string>();
+    const texts: string[] = [];
+    const visit = async (file: string, follow: boolean, depth: number): Promise<void> => {
+      if (seen.has(file) || !(await files.exists(file))) return;
+      seen.add(file);
+      const text = await files.read(file);
+      let own = text;
+      if (follow && depth < MAX_IMPORT_DEPTH) {
+        for (const written of vendor.imports(text)) {
+          own = own.replace(`@${written}`, "");
+          const imported = path.posix.normalize(path.posix.join(path.posix.dirname(file), written));
+          // Only the repo's own: what's outside it isn't in the commit.
+          if (imported.startsWith("../") || imported === ".." || path.posix.isAbsolute(imported)) continue;
+          await visit(imported, true, depth + 1);
+        }
+      }
+      if (own.trim()) texts.push(text.trim());
+    };
+    // AGENTS.md has no way to import, so only the vendor's own files are followed.
+    await visit(SHARED_INSTRUCTIONS_FILE, false, 0);
+    await visit(vendor.instructionsFile, true, 0);
+    return texts;
+  };
+
+  /** The names of the repo's skills a vendor's agents find: in the shared folder, and its own. */
+  const repoSkillNames = async (vendor: Vendor): Promise<string[]> => {
+    if (!found) return [];
+    const names = new Set<string>();
+    for (const dir of new Set([SHARED_SKILLS_DIR, vendor.skillsDir])) {
+      for (const file of await found.files.list(dir)) {
+        const [skill, rest] = file.split(/\/(.*)/s);
+        if (rest === "SKILL.md" && skill && SKILL_NAME.test(skill) && !skill.includes(":")) names.add(skill);
+      }
+    }
+    return [...names].sort();
+  };
+
+  // Once for each vendor, however many agents it runs, so a problem is reported once.
+  const once = <T>(read: (vendor: Vendor, at: string) => Promise<T>) => {
+    const done = new Map<Vendor, Promise<T>>();
+    return (vendor: Vendor, at: string) => {
+      if (!done.has(vendor)) done.set(vendor, read(vendor, at));
+      return done.get(vendor)!;
+    };
+  };
+  const repoInstructionsFor = once((vendor) => repoInstructionsOf(vendor));
+  const repoSkillsFor = once(async (vendor, at) => {
+    const skills: ResolvedSkill[] = [];
+    for (const skillName of await repoSkillNames(vendor)) {
+      const skill = await readSkill(at, skillName, vendor);
+      if (skill) skills.push(skill);
+    }
+    return skills;
+  });
+
   const agents: Record<string, ResolvedAgent> = {};
   for (const [name, agent] of Object.entries(goal.agents)) {
     const at = `agents.${name}`;
@@ -241,13 +309,21 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       const skill = await readSkill(`${at}.skills[${i}]`, skillName, vendor);
       if (skill) skills.push(skill);
     }
+    const offeredSkills = agent.tools.skills ? (await repoSkillsFor(vendor, `${at}.tools`)).filter((skill) => !agent.skills.includes(skill.name)) : [];
     const { runner, model, tools } = agent;
     const own = await readInstructions(`${at}.instructions`, agent.instructions);
-    agents[name] = { runner, model, instructions: own.join("\n\n"), tools, skills };
+    // What the goal gives anyway isn't given twice.
+    const repoInstructions = (await repoInstructionsFor(vendor, at)).filter((text) => !instructions.includes(text));
+    agents[name] = { runner, model, instructions: own.join("\n\n"), repoInstructions, tools, skills, offeredSkills };
     try {
       vendor.checkTools(tools);
-      // It's told only what each skill is for, and reads the rest itself.
-      if (skills.length > 0 && !vendor.readsFiles(tools)) fail(at, "has skills, but can't read files to open them: give it read");
+      // It opens skills by reading them, and the files a skill has beside its SKILL.md.
+      if (!vendor.readsFiles(tools)) {
+        if (tools.skills) fail(at, "has the skills tool, but can't read files to open them: give it read");
+        for (const skill of skills) {
+          if (Object.keys(skill.files).some((file) => file !== "SKILL.md")) fail(at, `skill "${skill.name}" has other files beside its SKILL.md, for it to read: give it read`);
+        }
+      }
     } catch (err) {
       fail(at, messageOf(err));
     }
@@ -296,6 +372,8 @@ function sameFiles(a: Record<string, Buffer>, b: Record<string, Buffer>): boolea
   return names.length === Object.keys(b).length && names.every((name) => b[name]?.equals(a[name]!) === true);
 }
 
+/** As Claude Code: an instructions file imports one that imports one, and so on, up to this. */
+const MAX_IMPORT_DEPTH = 5;
 /** It may have been meant as text. */
 const AS_FILE = " (text ending in .md is read as a file)";
 const MD = /\.md$/i;

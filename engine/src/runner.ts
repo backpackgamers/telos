@@ -2,6 +2,7 @@
 // Steps, gates and limits are runGoal's job, so a runner knows nothing of them.
 import path from "node:path";
 import type { ResolvedAgent, ResolvedSkill } from "./resolve-goal.ts";
+import { FRONTMATTER } from "./vendors.ts";
 
 export interface Runner {
   run(request: RunRequest): Promise<RunResult>;
@@ -11,13 +12,13 @@ export interface Runner {
 
 export interface RunRequest {
   agent: ResolvedAgent;
-  /** Added to the agent's own: the goal's instruction files. */
+  /** Added to the agent's own: the repo's, then the goal's. */
   instructions: string[];
   prompt: string;
   /** The folder to work in. Absolute. */
   cwd: string;
   /**
-   * A copy of each of the agent's skills, in `skillFolder(name)` here, for it to read.
+   * A copy of each of the agent's skills, offered ones too, in `skillFolder(name)` here, for it to read.
    * Absolute, and outside `cwd`. Missing if it has none. A runner that can't let the
    * agent read it must refuse to run an agent with skills.
    */
@@ -93,15 +94,30 @@ export function skillFolder(name: string): string {
 }
 
 /**
- * What every runner tells an agent about its skills: what each is for, and where its
- * SKILL.md is. The agent reads one when it applies. Empty when it has none.
+ * What every runner tells an agent about its skills. The ones it lists are given in
+ * full; of the ones it's offered, what each is for and where its SKILL.md is, to read
+ * when one applies. Empty when it has none.
  */
-export function skillsSection(skills: ResolvedSkill[], skillsDir: string | undefined): string {
-  if (skills.length === 0 || !skillsDir) return "";
-  const list = skills.map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, " ")}\n  ${path.join(skillsDir, skillFolder(s.name), "SKILL.md")}`);
-  return [
-    "# Skills",
-    "These skills may help with this task. When one applies, read its SKILL.md first and follow it. A skill's other files are in the same folder.",
-    list.join("\n"),
-  ].join("\n\n");
+export function skillsSection({ skills, offeredSkills }: Pick<ResolvedAgent, "skills" | "offeredSkills">, skillsDir: string | undefined): string {
+  if (!skillsDir) return "";
+  const folder = (s: ResolvedSkill) => path.join(skillsDir, skillFolder(s.name));
+  const sections: string[] = [];
+  if (skills.length > 0) {
+    const given = skills.map((s) => {
+      const content = s.files["SKILL.md"]!.toString("utf8");
+      const body = (FRONTMATTER.exec(content)?.[2] ?? content).trim();
+      const others = Object.keys(s.files).some((file) => file !== "SKILL.md") ? `\n\nIts other files are in ${folder(s)}.` : "";
+      return `## ${s.name}\n\n${body}${others}`;
+    });
+    sections.push("# Your skills", "Follow these skills where they apply.", ...given);
+  }
+  if (offeredSkills.length > 0) {
+    const list = offeredSkills.map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, " ")}\n  ${path.join(folder(s), "SKILL.md")}`);
+    sections.push(
+      "# Skills you can use",
+      "These skills may help with this task. When one applies, read its SKILL.md first and follow it. A skill's other files are in the same folder.",
+      list.join("\n"),
+    );
+  }
+  return sections.join("\n\n");
 }

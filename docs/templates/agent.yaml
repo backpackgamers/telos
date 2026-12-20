@@ -12,5 +12,5 @@ tools:
   - read
   - edit
   - shell: ["${package-manager} *", "git diff*"] # from the project's vars
-skills: [test-runner] # optional
+skills: [test-runner] # optional: given in full when it starts
 instructions: You are a careful engineer.

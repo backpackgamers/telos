@@ -64,19 +64,20 @@ describe("a valid goal", () => {
         branch: "goals/login-rate-limit",
         base: "main",
         setup: "pnpm install",
+        repoInstructions: true,
       },
       agents: {
         coder: {
           runner: "claude-code",
           model: "claude-sonnet-5-5",
-          tools: { read: true, edit: true, shell: ["pnpm *", "git diff*"], search: false, fetch: false },
+          tools: { read: true, edit: true, shell: ["pnpm *", "git diff*"], search: false, fetch: false, skills: true },
           skills: ["test-runner", "backend:api-style"],
           instructions: ["You are a careful backend engineer."],
         },
         reviewer: {
           runner: "claude-code",
           model: "claude-opus-5-5",
-          tools: { read: true, edit: false, shell: ["git diff*"], search: false, fetch: false },
+          tools: { read: true, edit: false, shell: ["git diff*"], search: false, fetch: false, skills: false },
           skills: [],
           instructions: ["You review changes for bugs and missing tests."],
         },
@@ -110,7 +111,7 @@ describe("a valid goal", () => {
   it("needs no gates or workspace path", () => {
     const goal = goalFrom(edit(["    gates:\n      - type: check\n        command: pnpm test\n", ""], ["  path: ../my-app\n", ""]));
     expect(goal.steps[0]?.gates).toEqual([]);
-    expect(goal.workspace).toEqual({ isolation: "none" });
+    expect(goal.workspace).toEqual({ isolation: "none", repoInstructions: true });
   });
 
   it("reads Windows line endings and a byte order mark", () => {
@@ -145,7 +146,7 @@ describe("errors", () => {
     ["a gate with another gate's field", edit(["type: check", "type: approval"]), ["21 steps[0].gates[0].command: unknown field"]],
     ["a worktree without a branch", edit(["isolation: none", "isolation: worktree"]), ["6 workspace.branch: is required"]],
     ["a branch without a worktree", edit(["isolation: none", "isolation: none\n  branch: x"]), ["9 workspace.branch: unknown field"]],
-    ["a vendor's own tool name", edit(["[read, edit]", "[read, Bash]"]), ['13 agents.coder.tools[1]: must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: ["pnpm *"]']],
+    ["a vendor's own tool name", edit(["[read, edit]", "[read, Bash]"]), ['13 agents.coder.tools[1]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: ["pnpm *"]']],
     ["the old web tool", edit(["[read, edit]", "[read, web]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
     ["the old web tool with sites", edit(["[read, edit]", "[read, web: [x.com]]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
     ["a tool listed twice", edit(["[read, edit]", "[shell, shell: [ls]]"]), ["13 agents.coder.tools[1]: shell is listed twice"]],

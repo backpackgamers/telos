@@ -25,7 +25,7 @@ const git = (...args: string[]) =>
 
 const STYLE = "---\ndescription: Our API style.\n---\nStyle.";
 const TESTS = "---\ndescription: Runs the tests.\n---\nRun the tests.";
-const readOnly = { read: true, edit: false, shell: false, search: false, fetch: false };
+const readOnly = { read: true, edit: false, shell: false, search: false, fetch: false, skills: false };
 
 beforeEach(() => {
   root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-")));
@@ -110,7 +110,15 @@ describe("the workspace", () => {
 
 describe("agents", () => {
   it("are the goal's, with neutral tools", async () => {
-    expect((await resolved()).agents.reviewer).toEqual({ runner: "claude-code", model: "m", instructions: "You review.", tools: readOnly, skills: [] });
+    expect((await resolved()).agents.reviewer).toEqual({
+      runner: "claude-code",
+      model: "m",
+      instructions: "You review.",
+      repoInstructions: [],
+      tools: readOnly,
+      skills: [],
+      offeredSkills: [],
+    });
   });
 
   it("can't run on a vendor that isn't built", async () => {
@@ -189,9 +197,14 @@ describe("plugins and instruction files", () => {
     expect(await errors({ ...inFolder, agents: agents() })).toEqual(["agents.reviewer.skills[0]: .claude/skills/test-runner/SKILL.md has frontmatter that isn't valid YAML"]);
 
     write("app/.claude/skills/test-runner/SKILL.md", "---\ndescription: Runs the tests.\n---\nRun the tests.");
-    const noRead = { read: false, edit: true, shell: ["pnpm test"], search: false, fetch: false };
-    expect(await errors({ ...inFolder, agents: agents({ tools: noRead }) })).toEqual(["agents.reviewer: has skills, but can't read files to open them: give it read"]);
-    expect(await errors({ ...inFolder, agents: agents({ tools: noRead, skills: [] }) })).toEqual([]);
+    // Given in full, it needs read only for its other files.
+    const noRead = { read: false, edit: true, shell: ["pnpm test"], search: false, fetch: false, skills: false };
+    expect(await errors({ ...inFolder, agents: agents({ tools: noRead }) })).toEqual([]);
+    write("app/.claude/skills/test-runner/flags.md", "--run");
+    expect(await errors({ ...inFolder, agents: agents({ tools: noRead }) })).toEqual(['agents.reviewer: skill "test-runner" has other files beside its SKILL.md, for it to read: give it read']);
+    expect(await errors({ ...inFolder, agents: agents({ tools: { ...noRead, skills: true }, skills: [] }) })).toEqual([
+      "agents.reviewer: has the skills tool, but can't read files to open them: give it read",
+    ]);
   });
 
   it("can be in the repo's shared .agents/skills too, but not differently in both", async () => {
@@ -318,5 +331,63 @@ describe("instructions", () => {
     expect((await resolved({ agents })).agents.reviewer?.instructions).toBe("You review.\n\nCheck the tests.");
     const missing = withSkills([], { instructions: ["./nope.md"] }).agents!;
     expect(await errors({ agents: missing })).toEqual([`agents.reviewer.instructions[0]: ${at("goals/nope.md")} isn't there (text ending in .md is read as a file)`]);
+  });
+});
+
+describe("the repo's", () => {
+  const commit = () => {
+    git("add", ".");
+    git("commit", "-q", "-m", "x");
+  };
+  const repoInstructions = async (changes: Partial<Goal> = {}) => (await resolved(changes)).agents.reviewer?.repoInstructions;
+
+  it("instructions are AGENTS.md, then the vendor's, from the start commit", async () => {
+    expect(await repoInstructions()).toEqual([]);
+    write("app/AGENTS.md", "For any agent.\n");
+    write("app/CLAUDE.md", "For Claude.");
+    commit();
+    write("app/AGENTS.md", "Changed, not committed.");
+    expect(await repoInstructions()).toEqual(["For any agent.", "For Claude."]);
+    expect(await repoInstructions({ workspace: { ...goal().workspace, repoInstructions: false } })).toEqual([]);
+    // Given by the goal anyway, it isn't given twice.
+    write("goals/same.md", "For any agent.");
+    expect(await repoInstructions({ instructions: ["./same.md"] })).toEqual(["For Claude."]);
+  });
+
+  it("instructions follow the vendor's imports, each file once", async () => {
+    write("app/AGENTS.md", "For any agent.");
+    write("app/docs/style.md", "Style. @../AGENTS.md @nested.md");
+    write("app/docs/nested.md", "Nested.");
+    write("app/CLAUDE.md", "@docs/style.md\nNot `@code.md`, nor @~/mine.md or @../../outside.md.\n```\n@fenced.md\n```\n");
+    commit();
+    expect(await repoInstructions()).toEqual([
+      "For any agent.",
+      "Nested.",
+      "Style. @../AGENTS.md @nested.md",
+      "@docs/style.md\nNot `@code.md`, nor @~/mine.md or @../../outside.md.\n```\n@fenced.md\n```",
+    ]);
+    // One that only imports isn't given itself.
+    write("app/CLAUDE.md", "@AGENTS.md\n");
+    commit();
+    expect(await repoInstructions()).toEqual(["For any agent."]);
+  });
+
+  it("skills are offered with the skills tool, but not the ones it's given", async () => {
+    write("app/.agents/skills/shared/SKILL.md", "---\ndescription: Shared.\n---\nFor any vendor.");
+    commit();
+    const names = async (tools: object, skills: string[] = []) =>
+      (await resolved(withSkills(skills, { tools: { ...readOnly, ...tools } }))).agents.reviewer?.offeredSkills.map((s) => s.name);
+    expect(await names({})).toEqual([]);
+    expect(await names({ skills: true })).toEqual(["shared", "test-runner"]);
+    expect(await names({ skills: true }, ["test-runner"])).toEqual(["shared"]);
+  });
+
+  it("skills with a problem are reported once, however many agents are offered them", async () => {
+    write("app/.claude/skills/broken/SKILL.md", "No description.");
+    commit();
+    const offered = { runner: "claude-code", model: "m", tools: { ...readOnly, skills: true }, skills: [], instructions: ["i"] };
+    expect(await errors({ agents: { reviewer: offered, coder: offered } })).toEqual([
+      'agents.reviewer.tools: skill "broken" has no description in its frontmatter (.claude/skills/broken/SKILL.md); agents see it to decide when to read the skill',
+    ]);
   });
 });

@@ -100,7 +100,7 @@ function webHook(sites: string[]): object {
 }
 
 function instructionsFor({ agent, instructions, skillsDir }: RunRequest): string {
-  return [agent.instructions, ...instructions, skillsSection(agent.skills, skillsDir)].filter(Boolean).join("\n\n");
+  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir)].filter(Boolean).join("\n\n");
 }
 
 /** `total`: the session's cost. `heard`: whether the agent said or did anything. */

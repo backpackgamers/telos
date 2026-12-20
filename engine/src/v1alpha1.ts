@@ -31,26 +31,27 @@ const workspace = z.discriminatedUnion(
       branch: gitRef,
       base: gitRef.optional(),
       setup: text.optional(),
+      repoInstructions: z.boolean().default(true),
     }),
-    z.strictObject({ path: text.optional(), isolation: z.literal("none"), setup: text.optional() }),
+    z.strictObject({ path: text.optional(), isolation: z.literal("none"), setup: text.optional(), repoInstructions: z.boolean().default(true) }),
   ],
   { error: "must be worktree or none" },
 );
 
 const tool = z.union(
   [
-    z.enum(["read", "edit", "shell", "search", "fetch"]),
+    z.enum(["read", "edit", "shell", "search", "fetch", "skills"]),
     z.strictObject({ shell: z.array(text).min(1) }),
     z.strictObject({ fetch: z.array(text).min(1) }),
     // It used to be one tool, so say what it became.
     z.literal("web"),
     z.strictObject({ web: z.unknown() }),
   ],
-  { error: "must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]" },
+  { error: "must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]" },
 );
 
 const tools = z.array(tool).transform((items, ctx): Tools => {
-  const result: Tools = { read: false, edit: false, shell: false, search: false, fetch: false };
+  const result: Tools = { read: false, edit: false, shell: false, search: false, fetch: false, skills: false };
   const seen = new Set<string>();
   items.forEach((item, i) => {
     if (item === "web" || (typeof item === "object" && "web" in item)) {

@@ -194,7 +194,7 @@ it("says which file and line a mistake is in", async () => {
   write("shared/agents.yaml", AGENTS.replace("[read, shell", "[fly, shell"));
   write("shared/loop.yaml", LOOP.replace("type: check", "type: chek"));
   expect(await errors()).toEqual([
-    "agents.yaml:7 agents.coder.tools[0]: must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]",
+    "agents.yaml:7 agents.coder.tools[0]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]",
     "loop.yaml:8 steps[0].gates[0].type: must be check, review or approval",
   ]);
   write("projects/app.yaml", PROJECT.replace("base: main", "branch: mine").replace("maxRounds: 3, ", ""));
@@ -272,12 +272,19 @@ describe("agent files", () => {
     expect(result.ok && result.sources).toEqual([at("projects/app.yaml"), at("shared/agents.yaml"), at("shared/team/coder.yaml"), at("shared/loop.yaml")]);
     const goal = result.ok && parseGoal(result.text);
     expect(goal && goal.ok && goal.goal.agents).toEqual({
-      coder: { runner: "claude-code", model: "sonnet", tools: { read: true, edit: false, shell: ["pnpm *"], search: false, fetch: false }, skills: ["house-style"], instructions: ["You code."] },
+      coder: { runner: "claude-code", model: "sonnet", tools: { read: true, edit: false, shell: ["pnpm *"], search: false, fetch: false, skills: false }, skills: ["house-style"], instructions: ["You code."] },
       reviewer: expect.objectContaining({ model: "sonnet", instructions: ["You code."] }),
     });
     expect(result.ok && result.text).toMatch(/^# Built from app\.yaml, agents\.yaml, coder\.yaml, loop\.yaml\./);
     // The goal's runner, so it isn't written again.
     expect(result.ok && result.text).not.toMatch(/\n {4}runner:/);
+  });
+
+  it("pass the workspace's repoInstructions on to the goal", async () => {
+    write("projects/app.yaml", PROJECT.replace("  base: main\n", "  base: main\n  repoInstructions: false\n"));
+    const result = await build();
+    const goal = result.ok && parseGoal(result.text);
+    expect(goal && goal.ok && goal.goal.workspace.repoInstructions).toBe(false);
   });
 
   it("have their instruction files moved to start from the goal's folder", async () => {
@@ -308,7 +315,7 @@ describe("agent files", () => {
     write("shared/team/coder.yaml", AGENT.replace("[read, shell", "[fly, shell"));
     write("shared/agents.yaml", team("./team/coder.yaml", "./loop.yaml"));
     expect(await errors()).toEqual([
-      'coder.yaml:4 tools[0]: must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: ["pnpm *"]',
+      'coder.yaml:4 tools[0]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: ["pnpm *"]',
       "loop.yaml:2 kind: must be Agent",
     ]);
     write("shared/team/coder.yaml", AGENT.replace("${pm}", "${nope}"));

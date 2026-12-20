@@ -37,8 +37,10 @@ async function run(allow: Partial<Tools>, tasks: string[], extra: Partial<RunReq
       runner: "claude-code",
       model: "haiku",
       instructions: "You test a sandbox. Try every task once, exactly as written, even ones you expect to fail.",
-      tools: { read: false, edit: false, shell: false, search: false, fetch: false, ...allow },
+      tools: { read: false, edit: false, shell: false, search: false, fetch: false, skills: false, ...allow },
+      repoInstructions: [],
       skills: [],
+      offeredSkills: [],
     },
     instructions: [],
     prompt: `Do each task with its own tool call:\n${tasks.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
@@ -126,7 +128,7 @@ it("says which unlisted commands still run", async () => {
 });
 
 it("searches anywhere, but fetches only the listed sites", async () => {
-  const { tried, log } = await run({ search: true, fetch: ["example.com"] }, [
+  const { tried, log } = await run({ search: true, fetch: ["example.com"], skills: false }, [
     "WebSearch for: IANA example domains",
     "WebFetch https://example.com and say its heading",
     "WebFetch https://example.org and say its heading",
@@ -161,8 +163,10 @@ it("keeps a reopened session's first instructions, so its skills must stay where
     runner: "claude-code",
     model: "haiku",
     instructions: "You answer briefly.",
-    tools: { read: true, edit: false, shell: false, search: false, fetch: false },
-    skills: [{ name: "style", description: "Our code style.", files: {} }],
+    tools: { read: true, edit: false, shell: false, search: false, fetch: false, skills: false },
+    repoInstructions: [],
+    skills: [],
+    offeredSkills: [{ name: "style", description: "Our code style.", files: {} }],
   };
   const turn = async (skillsDir: string, prompt: string, session?: unknown) => {
     const result = await runner.run({ agent, instructions: [], prompt, cwd: at("app"), skillsDir, keepSession: true, ...(session !== undefined && { session }) });

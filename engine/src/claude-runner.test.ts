@@ -13,8 +13,10 @@ const agent: ResolvedAgent = {
   runner: "claude-code",
   model: "m",
   instructions: "You code.",
-  tools: { read: true, edit: false, shell: ["git diff *"], search: false, fetch: false },
+  tools: { read: true, edit: false, shell: ["git diff *"], search: false, fetch: false, skills: false },
+  repoInstructions: [],
   skills: [],
+  offeredSkills: [],
 };
 const run = (prompt: string, extra: Partial<RunRequest> = {}) => runner.run({ agent, instructions: [], prompt, cwd: import.meta.dirname, ...extra });
 
@@ -27,24 +29,37 @@ describe("claudeRunner", () => {
   });
 
   it("turns every tool off for an agent with none", async () => {
-    const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false } };
+    const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false, skills: false } };
     const { args } = JSON.parse((await run("echo", { agent: none })).text);
     expect(args).toContain("--tools=");
     expect(args).not.toContain("--allowedTools");
   });
 
-  it("joins the agent's and the goal's instructions with a list of its skills, and lets it read their copies", async () => {
-    const skills: ResolvedSkill[] = [
+  it("joins the agent's and the goal's instructions with its skills, and lets it read their copies", async () => {
+    const offeredSkills: ResolvedSkill[] = [
       { name: "a", description: "Does A.\nUse when A.", files: { "SKILL.md": Buffer.from("Do A.") } },
       { name: "backend:b", description: "Does B.", files: { "SKILL.md": Buffer.from("Do B."), "notes.md": Buffer.from("More.") } },
     ];
+    const skills: ResolvedSkill[] = [
+      { name: "c", description: "Does C.", files: { "SKILL.md": Buffer.from("---\ndescription: Does C.\n---\nDo C.\n") } },
+      { name: "d", description: "Does D.", files: { "SKILL.md": Buffer.from("Do D."), "ref.md": Buffer.from("More.") } },
+    ];
     const skillsDir = path.join(tmpdir(), "telos-skills-x");
-    const { args, instructions } = JSON.parse((await run("echo", { agent: { ...agent, skills }, instructions: ["House rules."], skillsDir })).text);
+    const { args, instructions } = JSON.parse((await run("echo", { agent: { ...agent, skills, offeredSkills }, instructions: ["House rules."], skillsDir })).text);
     expect(instructions).toBe(
       [
         "You code.",
         "House rules.",
-        "# Skills",
+        // Its own, in full, without the frontmatter.
+        "# Your skills",
+        "Follow these skills where they apply.",
+        "## c",
+        "Do C.",
+        "## d",
+        "Do D.",
+        `Its other files are in ${path.join(skillsDir, "d")}.`,
+        // The others, to read when one applies.
+        "# Skills you can use",
         "These skills may help with this task. When one applies, read its SKILL.md first and follow it. A skill's other files are in the same folder.",
         `- a: Does A. Use when A.\n  ${path.join(skillsDir, "a", "SKILL.md")}\n- backend:b: Does B.\n  ${path.join(skillsDir, "backend", "b", "SKILL.md")}`,
       ].join("\n\n"),
@@ -92,7 +107,7 @@ describe("claudeRunner", () => {
   });
 
   it("says which tools the agent tried without having them", async () => {
-    const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false } };
+    const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false, skills: false } };
     expect((await run("work", { agent: none })).denied).toEqual(["Write", "Read"]);
   });
 
@@ -184,7 +199,7 @@ describe("web-hook", () => {
 
 describe("claudeTools", () => {
   it("translates neutral tools", () => {
-    expect(claudeTools({ read: false, edit: true, shell: true, search: false, fetch: ["hono.dev"] })).toEqual({
+    expect(claudeTools({ read: false, edit: true, shell: true, search: false, fetch: ["hono.dev"], skills: false })).toEqual({
       available: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch"],
       allowed: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch(domain:hono.dev)"],
       sites: ["hono.dev"],
@@ -192,22 +207,22 @@ describe("claudeTools", () => {
   });
 
   it("can search anywhere while fetching only some sites", () => {
-    expect(claudeTools({ read: true, edit: false, shell: false, search: true, fetch: ["hono.dev"] })).toEqual({
+    expect(claudeTools({ read: true, edit: false, shell: false, search: true, fetch: ["hono.dev"], skills: false })).toEqual({
       available: ["Read", "Glob", "Grep", "WebSearch", "WebFetch"],
       allowed: ["Read", "Glob", "Grep", "WebSearch", "WebFetch(domain:hono.dev)"],
       sites: ["hono.dev"],
     });
-    expect(claudeTools({ read: false, edit: false, shell: false, search: true, fetch: false })).toEqual({
+    expect(claudeTools({ read: false, edit: false, shell: false, search: true, fetch: false, skills: false })).toEqual({
       available: ["WebSearch"],
       allowed: ["WebSearch"],
     });
-    expect(claudeTools({ read: false, edit: false, shell: false, search: false, fetch: true })).toEqual({
+    expect(claudeTools({ read: false, edit: false, shell: false, search: false, fetch: true, skills: false })).toEqual({
       available: ["WebFetch"],
       allowed: ["WebFetch"],
     });
   });
 
   it("refuses a site it couldn't put in a command safely", () => {
-    expect(() => claudeTools({ read: false, edit: false, shell: false, search: false, fetch: ['x.com" && rm'] })).toThrow(/must be a site/);
+    expect(() => claudeTools({ read: false, edit: false, shell: false, search: false, fetch: ['x.com" && rm'], skills: false })).toThrow(/must be a site/);
   });
 });

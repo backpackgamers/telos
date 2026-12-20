@@ -94,7 +94,7 @@ builds a goal when it starts, so its goals always use the library where it is.
 
 ## A repo's instructions and skills
 
-DRAFT, 2026-12-20. Not built, except `instructions` as text or files.
+Built on 2026-12-20, except what the board shows of it.
 
 **Agents get none by themselves today.** Working in a repo with Claude Code at a
 terminal, you get its `CLAUDE.md` and its skills, and your own from `~/.claude`. A telos

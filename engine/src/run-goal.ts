@@ -599,12 +599,13 @@ class GoalRun {
     await writePrompt(filesDir, request.prompt);
     // A fresh copy for each run: an agent that can edit can change it, and the next one mustn't
     // see that. Its own session already knows what it changed in it.
-    const skillsDir = agent.skills.length === 0 ? undefined : earlier ? path.join(filesDir, "skills") : await copySkills(agent.skills, filesDir);
+    const skills = [...agent.skills, ...agent.offeredSkills];
+    const skillsDir = skills.length === 0 ? undefined : earlier ? path.join(filesDir, "skills") : await copySkills(skills, filesDir);
     const result = await runner.run({
       ...request,
       ...(earlier && { session: earlier.data }),
       agent,
-      instructions: this.#goal.instructions,
+      instructions: [...agent.repoInstructions, ...this.#goal.instructions],
       cwd: this.#path,
       ...(skillsDir && { skillsDir }),
       filesDir,

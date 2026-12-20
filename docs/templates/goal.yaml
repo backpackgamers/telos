@@ -30,6 +30,9 @@ workspace:
   branch: goals/login-rate-limit # worktree only
   base: main # create the branch from here; leave out to continue an existing branch
   setup: pnpm install # optional: runs once, before the first step
+  # Every agent gets the repo's AGENTS.md, and its vendor's file beside it (CLAUDE.md
+  # for claude-code), from the commit the work starts from. false: they don't.
+  repoInstructions: true
 
 # The vendor that runs every agent that doesn't name its own. It also says where
 # repo skills are: claude-code looks in .claude/skills, beside .agents/skills. Only
@@ -55,8 +58,11 @@ agents:
       - shell: ["pnpm *", "git diff*"] # these, and harmless ones like cat; plain "shell" allows any
       # - search # search the web; searching files is part of read
       # - fetch: ["hono.dev"] # read pages on these sites; plain "fetch" allows any
-    # From .agents/skills or .claude/skills, and from a plugin. The agent sees each one's
-    # description, and reads the rest when it applies, so it needs read.
+      - skills # be told of the repo's skills, and open one when it applies; needs read
+    # Given in full when it starts: from .agents/skills or .claude/skills, or a plugin.
+    # Each run pays for their whole text, so list only what it always needs; with the
+    # skills tool, the repo's others are there when they apply. One with files beside
+    # its SKILL.md needs read.
     skills: [test-runner, backend:api-style]
     # Who it is and how it works: text, or a list of texts and files, as above.
     instructions: You are a careful backend engineer.
