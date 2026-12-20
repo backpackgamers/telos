@@ -101,8 +101,8 @@ well as settings, and never enables the `Skill` tool. Checked with real runs (se
 also let a repo's settings widen an agent's tools, and each vendor loads different
 files, so telos gives them itself, the same way to every agent.
 
-**Instructions: listed in the Project. Built.** `instructions` is text, or a file (a path
-ending in `.md`), in a goal, a Project and an agent alike. A file in the repo is read
+**Instructions: listed in the Project. Built.** `instructions` is text, or a file when it
+names one, in a goal, a Project and an agent alike. A file in the repo is read
 from the commit the work starts from, as skills are:
 
 ```yaml

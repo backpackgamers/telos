@@ -12,10 +12,10 @@ objective: |
   Limit failed logins to 5 per minute per IP. Return 429 with Retry-After.
 
 # Optional: added to every agent run, in full, in order, e.g. house rules: for what
-# every run must follow. Each is text, or a file: a path ending in .md, absolute or
-# relative to this file's folder. With spaces in it, start it like a path, e.g.
-# "./My Docs/rules.md". A file in the repo is read from the commit the work starts
-# from, so it must be committed. Every run pays for their tokens, so keep them short.
+# every run must follow. One that names a file, absolute or relative to this file's
+# folder, is that file; anything else is text. Text ending in .md is meant as a file,
+# so it's an error if there's none. A file in the repo is read from the commit the
+# work starts from, so it must be committed. Every run pays for their tokens, so keep them short.
 # Know-how that's only sometimes needed is better as a skill. One can be written on
 # its own: instructions: Be brief.
 instructions:

@@ -272,8 +272,8 @@ describe("agent files", () => {
     expect(result.ok && result.sources).toEqual([at("projects/app.yaml"), at("shared/agents.yaml"), at("shared/team/coder.yaml"), at("shared/loop.yaml")]);
     const goal = result.ok && parseGoal(result.text);
     expect(goal && goal.ok && goal.goal.agents).toEqual({
-      coder: { runner: "claude-code", model: "sonnet", tools: { read: true, edit: false, shell: ["pnpm *"], search: false, fetch: false }, skills: ["house-style"], instructions: [{ text: "You code." }] },
-      reviewer: expect.objectContaining({ model: "sonnet", instructions: [{ text: "You code." }] }),
+      coder: { runner: "claude-code", model: "sonnet", tools: { read: true, edit: false, shell: ["pnpm *"], search: false, fetch: false }, skills: ["house-style"], instructions: ["You code."] },
+      reviewer: expect.objectContaining({ model: "sonnet", instructions: ["You code."] }),
     });
     expect(result.ok && result.text).toMatch(/^# Built from app\.yaml, agents\.yaml, coder\.yaml, loop\.yaml\./);
     // The goal's runner, so it isn't written again.
@@ -281,11 +281,13 @@ describe("agent files", () => {
   });
 
   it("have their instruction files moved to start from the goal's folder", async () => {
-    write("shared/team/coder.yaml", AGENT.replace("instructions: You code.", "instructions:\n  - You code.\n  - ./coding.md"));
+    write("shared/team/My Notes/style.txt", "Style.");
+    write("shared/team/coder.yaml", AGENT.replace("instructions: You code.", "instructions:\n  - You code.\n  - ./coding.md\n  - My Notes/style.txt\n  - Keep notes.txt short."));
     write("shared/agents.yaml", team("./team/coder.yaml"));
     const result = await build();
     const goal = result.ok && parseGoal(result.text);
-    expect(goal && goal.ok && goal.goal.agents["coder"]?.instructions).toEqual([{ text: "You code." }, { file: "../../shared/team/coding.md" }]);
+    // Ending in .md, it's meant as a file, even when it isn't there yet.
+    expect(goal && goal.ok && goal.goal.agents["coder"]?.instructions).toEqual(["You code.", "../../shared/team/coding.md", "../../shared/team/My Notes/style.txt", "Keep notes.txt short."]);
   });
 
   it("can name their own runner, and need one from somewhere", async () => {

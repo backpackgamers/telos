@@ -1,7 +1,7 @@
 // The goals/v1alpha1 file format, and how it becomes a Goal.
 // docs/templates/goal.yaml shows every field.
 import { z } from "zod";
-import type { Agent, Goal, Instruction, Tools } from "./goal.ts";
+import type { Agent, Goal, Tools } from "./goal.ts";
 
 const text = z.string().trim().min(1, "is empty");
 const limit = z.int("must be a whole number").min(1, "must be at least 1");
@@ -68,32 +68,20 @@ const tools = z.array(tool).transform((items, ctx): Tools => {
 });
 
 /**
- * A file to read: ends in .md, and has no spaces or starts like a path, such as
- * ./docs/AGENTS.md or "../My Docs/AGENTS.md". Anything else is text, such as
- * "Keep the plan in docs/plan.md".
- */
-export function isInstructionFile(written: string): boolean {
-  const trimmed = written.trim();
-  return /\.md$/i.test(trimmed) && (!/\s/.test(trimmed) || /^(\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])/.test(trimmed));
-}
-
-/**
- * Text, or a list of texts and files, in order:
+ * Text, or a list of them, in order. Each that names a file is that file's text,
+ * which resolveGoal finds:
  *   instructions:
  *     - ./AGENTS.md
  *     - Run the linter before you finish.
  */
 // Each item is checked by itself, so an error says which one.
-const instructions = z.union([text, z.array(z.unknown())], { error: "must be text, or a list of texts and files" }).transform((value, ctx): Instruction[] => {
+const instructions = z.union([text, z.array(z.unknown())], { error: "must be text, or a list of texts" }).transform((value, ctx): string[] => {
   const one = typeof value === "string";
-  return (one ? [value] : value).flatMap((written, i): Instruction[] => {
+  return (one ? [value] : value).flatMap((written, i): string[] => {
     const result = text.safeParse(written);
-    if (!result.success) {
-      const message = typeof written === "string" ? "is empty" : "must be text, or a path ending in .md";
-      ctx.addIssue({ code: "custom", path: one ? [] : [i], message });
-      return [];
-    }
-    return [isInstructionFile(result.data) ? { file: result.data } : { text: result.data }];
+    if (result.success) return [result.data];
+    ctx.addIssue({ code: "custom", path: one ? [] : [i], message: typeof written === "string" ? "is empty" : "must be text, or a file's path" });
+    return [];
   });
 });
 

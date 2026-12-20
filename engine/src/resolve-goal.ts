@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { commitFiles, folderFiles, git, isFile, isFolder, type Files } from "./files.ts";
-import type { Goal, Guardrails, Instruction, Step, Tools } from "./goal.ts";
+import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
 import { FRONTMATTER, SHARED_SKILLS_DIR, VENDORS, type Vendor } from "./vendors.ts";
@@ -116,40 +116,43 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
   const found = await resolveWorkspace(goal, options, resume?.data, locate, fail);
 
   /**
-   * Each instruction's text, in order. A file in the workspace is read as its skills
-   * are: from the commit the work starts from, rather than the folder as it is now.
-   * One outside it, such as a person's own, is read from disk.
+   * Each instruction's text, in order. One that names a file is that file's text; one
+   * that doesn't is text, unless it ends in .md, when the file is missing. A file in the
+   * workspace is read as its skills are: from the commit the work starts from, rather
+   * than the folder as it is now. One outside it, such as a person's own, is from disk.
    */
-  const readInstructions = async (at: string, items: Instruction[]): Promise<string[]> => {
+  const readInstructions = async (at: string, items: string[]): Promise<string[]> => {
     const texts: string[] = [];
-    for (const [i, item] of items.entries()) {
-      if ("text" in item) {
-        texts.push(item.text);
+    for (const [i, written] of items.entries()) {
+      const here = `${at}[${i}]`;
+      // A path is one line.
+      if (written.includes("\n")) {
+        texts.push(written);
         continue;
       }
-      const here = `${at}[${i}]`;
-      const file = locate(here, item.file);
-      if (!file) continue;
+      const meantAsFile = MD.test(written);
+      // Relative, it needs a folder to start from.
+      const file = path.isAbsolute(written) ? path.normalize(written) : options.goalDir && path.resolve(options.goalDir, written);
+      if (!file) {
+        if (meantAsFile) locate(here, written);
+        else texts.push(written);
+        continue;
+      }
       // Whether it's in the repo depends on where that is, which is reported already.
       if (!found) continue;
       const root = found.workspace.path;
+      const relative = isInside(root, file) ? path.relative(root, file).replaceAll(path.sep, "/") : undefined;
       try {
-        let text: string;
-        if (isInside(root, file)) {
-          const relative = path.relative(root, file).replaceAll(path.sep, "/");
-          if (!(await found.files.exists(relative))) {
-            const uncommitted = found.uncommitted && (await found.uncommitted.exists(relative));
-            fail(here, uncommitted ? `${file} isn't there${UNCOMMITTED}` : `${file} isn't there${AS_FILE}`);
-            continue;
-          }
-          text = await found.files.read(relative);
-        } else {
-          if (!(await isFile(file))) {
-            fail(here, `${file} isn't there${AS_FILE}`);
-            continue;
-          }
-          text = await readFile(file, "utf8");
+        const there = relative !== undefined ? await found.files.exists(relative) : await isFile(file);
+        if (!there) {
+          const uncommitted = relative !== undefined && found.uncommitted && (await found.uncommitted.exists(relative));
+          // Not committed, it's still the file it names.
+          if (uncommitted) fail(here, `${file} isn't there${UNCOMMITTED}`);
+          else if (meantAsFile) fail(here, `${file} isn't there${AS_FILE}`);
+          else texts.push(written);
+          continue;
         }
+        const text = relative !== undefined ? await found.files.read(relative) : await readFile(file, "utf8");
         if (text.trim()) texts.push(text.trim());
         else fail(here, `${file} is empty`);
       } catch (err) {
@@ -294,7 +297,8 @@ function sameFiles(a: Record<string, Buffer>, b: Record<string, Buffer>): boolea
 }
 
 /** It may have been meant as text. */
-const AS_FILE = " (a path ending in .md is a file to read)";
+const AS_FILE = " (text ending in .md is read as a file)";
+const MD = /\.md$/i;
 const UNCOMMITTED = "; it's in the folder, but not in the commit the work starts from";
 const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*(:[A-Za-z0-9][A-Za-z0-9_-]*)?$/;
 

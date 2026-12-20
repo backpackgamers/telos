@@ -45,7 +45,7 @@ function goal(changes: Partial<Goal> = {}): Goal {
     instructions: [],
     plugins: [],
     workspace: { path: "../app", isolation: "worktree", branch: "goals/g", base: "main" },
-    agents: { reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: [], instructions: [{ text: "You review." }] } },
+    agents: { reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: [], instructions: ["You review."] } },
     steps: [{ id: "s", agent: "reviewer", prompt: "p", gates: [] }],
     guardrails: { maxRounds: 1, maxTokens: 1, maxMinutes: 1 },
     ...changes,
@@ -162,7 +162,7 @@ describe("plugins and instruction files", () => {
     git("commit", "-q", "-m", "skill");
     write("app/.claude/skills/test-runner/more.md", "Changed, not committed.");
     const agents: Goal["agents"] = {
-      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: [{ text: "i" }] },
+      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: ["i"] },
     };
     expect((await resolved({ agents })).agents.reviewer?.skills).toEqual([
       {
@@ -179,7 +179,7 @@ describe("plugins and instruction files", () => {
 
   it("need a description, and an agent that can read them", async () => {
     const agents = (extra: Partial<Goal["agents"][string]> = {}): Goal["agents"] => ({
-      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: [{ text: "i" }], ...extra },
+      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["test-runner"], instructions: ["i"], ...extra },
     });
     write("app/.claude/skills/test-runner/SKILL.md", "Run the tests.");
     expect(await errors({ ...inFolder, agents: agents() })).toEqual([
@@ -196,7 +196,7 @@ describe("plugins and instruction files", () => {
 
   it("can be in the repo's shared .agents/skills too, but not differently in both", async () => {
     const agents: Goal["agents"] = {
-      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["shared"], instructions: [{ text: "i" }] },
+      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills: ["shared"], instructions: ["i"] },
     };
     const SHARED = "---\ndescription: Shared.\n---\nFor any vendor.";
     write("app/.agents/skills/shared/SKILL.md", SHARED);
@@ -243,7 +243,7 @@ describe("plugins and instruction files", () => {
   it("check the skills of an agent the goal defines", async () => {
     const skills = ["test-runner", "backend:api-style", "nope", "backend:nope", "other:x"];
     const agents: Goal["agents"] = {
-      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills, instructions: [{ text: "i" }] },
+      reviewer: { runner: "claude-code", model: "m", tools: readOnly, skills, instructions: ["i"] },
     };
     expect(await errors({ plugins, agents })).toEqual([
       'agents.reviewer.skills[2]: skill "nope" isn\'t in the repo (.agents/skills/nope/SKILL.md or .claude/skills/nope/SKILL.md)',
@@ -275,11 +275,26 @@ describe("plugins and instruction files", () => {
 describe("instructions", () => {
   it("are text, or files from the goal file's folder, in order", async () => {
     write("goals/rules.md", "Be brief.\n");
-    const instructions = [{ text: "First." }, { file: "./rules.md" }, { text: "Last." }];
+    const instructions = ["First.", "./rules.md", "Last."];
     expect((await resolved({ instructions })).instructions).toEqual(["First.", "Be brief.", "Last."]);
-    expect(await errors({ instructions: [{ file: "./nope.md" }] })).toEqual([`instructions[0]: ${at("goals/nope.md")} isn't there (a path ending in .md is a file to read)`]);
+    expect(await errors({ instructions: ["./nope.md"] })).toEqual([`instructions[0]: ${at("goals/nope.md")} isn't there (text ending in .md is read as a file)`]);
     write("goals/empty.md", " \n");
-    expect(await errors({ instructions: [{ file: "./empty.md" }] })).toEqual([`instructions[0]: ${at("goals/empty.md")} is empty`]);
+    expect(await errors({ instructions: ["./empty.md"] })).toEqual([`instructions[0]: ${at("goals/empty.md")} is empty`]);
+  });
+
+  it("are files whenever they name one, and text otherwise", async () => {
+    write("goals/My Docs/rules.txt", "From a file with spaces.");
+    const instructions = ["./My Docs/rules.txt", "My Docs/rules.txt", at("goals/My Docs/rules.txt"), "Keep notes in notes.txt", "Two\nlines.md"];
+    expect((await resolved({ instructions })).instructions).toEqual(["From a file with spaces.", "From a file with spaces.", "From a file with spaces.", "Keep notes in notes.txt", "Two\nlines.md"]);
+    // Ending in .md, it's meant as a file, so it's a mistake if there's none.
+    expect(await errors({ instructions: ["Keep the plan in docs/plan.md"] })).toEqual([
+      `instructions[0]: ${at("goals/Keep the plan in docs/plan.md")} isn't there (text ending in .md is read as a file)`,
+    ]);
+    // With no folder to start from, only an absolute path is a file.
+    expect((await resolved({ instructions: ["rules.txt", at("goals/My Docs/rules.txt")], workspace: { path: at("app"), isolation: "none" } }, {})).instructions).toEqual([
+      "rules.txt",
+      "From a file with spaces.",
+    ]);
   });
 
   it("in the repo are read from the start commit, not the folder", async () => {
@@ -288,20 +303,20 @@ describe("instructions", () => {
     git("commit", "-q", "-m", "rules");
     write("app/AGENTS.md", "Changed, not committed.");
     write("app/NEW.md", "Not committed.");
-    expect((await resolved({ instructions: [{ file: "../app/AGENTS.md" }] })).instructions).toEqual(["Committed."]);
-    expect(await errors({ instructions: [{ file: "../app/NEW.md" }, { file: "../app/NOPE.md" }] })).toEqual([
+    expect((await resolved({ instructions: ["../app/AGENTS.md"] })).instructions).toEqual(["Committed."]);
+    expect(await errors({ instructions: ["../app/NEW.md", "../app/NOPE.md"] })).toEqual([
       `instructions[0]: ${at("app/NEW.md")} isn't there; it's in the folder, but not in the commit the work starts from`,
-      `instructions[1]: ${at("app/NOPE.md")} isn't there (a path ending in .md is a file to read)`,
+      `instructions[1]: ${at("app/NOPE.md")} isn't there (text ending in .md is read as a file)`,
     ]);
     // Working in the folder itself, it's as it is now.
-    expect((await resolved({ ...inFolder, instructions: [{ file: "../app/AGENTS.md" }] })).instructions).toEqual(["Changed, not committed."]);
+    expect((await resolved({ ...inFolder, instructions: ["../app/AGENTS.md"] })).instructions).toEqual(["Changed, not committed."]);
   });
 
   it("can be an agent's own, joined into one text", async () => {
     write("goals/reviewing.md", "Check the tests.");
-    const agents = withSkills([], { instructions: [{ text: "You review." }, { file: "./reviewing.md" }] }).agents!;
+    const agents = withSkills([], { instructions: ["You review.", "./reviewing.md"] }).agents!;
     expect((await resolved({ agents })).agents.reviewer?.instructions).toBe("You review.\n\nCheck the tests.");
-    const missing = withSkills([], { instructions: [{ file: "./nope.md" }] }).agents!;
-    expect(await errors({ agents: missing })).toEqual([`agents.reviewer.instructions[0]: ${at("goals/nope.md")} isn't there (a path ending in .md is a file to read)`]);
+    const missing = withSkills([], { instructions: ["./nope.md"] }).agents!;
+    expect(await errors({ agents: missing })).toEqual([`agents.reviewer.instructions[0]: ${at("goals/nope.md")} isn't there (text ending in .md is read as a file)`]);
   });
 });

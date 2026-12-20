@@ -4,8 +4,8 @@
 export interface Goal {
   name: string;
   objective: string;
-  /** For every agent run, e.g. house rules, in order. */
-  instructions: Instruction[];
+  /** For every agent run, e.g. house rules, in order. Text, or a file's path. */
+  instructions: string[];
   /** Plugin folders. As written, like the workspace's path. */
   plugins: string[];
   workspace: Workspace;
@@ -31,12 +31,9 @@ export interface Agent {
   model: string;
   tools: Tools;
   skills: string[];
-  /** Its own, in order: who it is and how it works. */
-  instructions: Instruction[];
+  /** Its own, in order, as the goal's are: who it is and how it works. */
+  instructions: string[];
 }
-
-/** Text as written, or a file to read it from. A file's path is as written, like the workspace's. */
-export type Instruction = { text: string } | { file: string };
 
 /** What an agent may use. For shell and fetch: true is anything, a list is only those commands or sites. */
 export interface Tools {

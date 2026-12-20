@@ -92,10 +92,10 @@ name like `backend:api-style` comes from a plugin instead.
 - **Rules every run must follow go in `instructions`**, which are in full in every
   run. Skills are for know-how the agent uses when it's relevant, since it may not
   open one it doesn't think applies.
-- **Instructions are text, or a file:** a path ending in `.md`, such as
-  `./docs/AGENTS.md`, is read as a file, and is an error if it isn't there. With spaces
-  in it, it must start like a path (`./`, `../`, `/` or a drive), or it's text, such as
-  "Keep the plan in docs/plan.md". The goal's are for every agent, and an agent's own
+- **Instructions are text, or a file:** one that names a file, such as
+  `./docs/AGENTS.md`, is that file, and anything else is text. One ending in `.md` is
+  meant as a file, so it's an error if there's none; reword text that ends that way.
+  The goal's are for every agent, and an agent's own
   say who it is. A file in the workspace is read like a skill: from the
   commit the work starts from, so an uncommitted one isn't found (the error says so).
   One outside it is read from disk. Nothing is added by itself: not the repo's

@@ -56,7 +56,7 @@ describe("a valid goal", () => {
     expect(goalFrom(readFileSync(file, "utf8"))).toEqual({
       name: "login-rate-limit",
       objective: "Limit failed logins to 5 per minute per IP. Return 429 with Retry-After.",
-      instructions: [{ file: "./house-rules.md" }, { text: "Run pnpm lint before you finish." }],
+      instructions: ["./house-rules.md", "Run pnpm lint before you finish."],
       plugins: ["../plugins/backend"],
       workspace: {
         path: "../my-app",
@@ -71,14 +71,14 @@ describe("a valid goal", () => {
           model: "claude-sonnet-5-5",
           tools: { read: true, edit: true, shell: ["pnpm *", "git diff*"], search: false, fetch: false },
           skills: ["test-runner", "backend:api-style"],
-          instructions: [{ text: "You are a careful backend engineer." }],
+          instructions: ["You are a careful backend engineer."],
         },
         reviewer: {
           runner: "claude-code",
           model: "claude-opus-5-5",
           tools: { read: true, edit: false, shell: ["git diff*"], search: false, fetch: false },
           skills: [],
-          instructions: [{ text: "You review changes for bugs and missing tests." }],
+          instructions: ["You review changes for bugs and missing tests."],
         },
       },
       steps: [
@@ -119,10 +119,10 @@ describe("a valid goal", () => {
 });
 
 describe("instructions", () => {
-  it("are files when they're a path ending in .md, and text otherwise", () => {
-    const yaml = edit(["instructions: You write code.", "instructions:\n      - ./my-instructions/AGENTS.md\n      - Keep the plan in docs/plan.md\n      - ROLE.MD\n      - ../My Docs/rules.md\n      - D:\\My Docs\\rules.md\n      - Read my notes.md"]);
-    expect(goalFrom(yaml).agents["coder"]?.instructions).toEqual([{ file: "./my-instructions/AGENTS.md" }, { text: "Keep the plan in docs/plan.md" }, { file: "ROLE.MD" }, { file: "../My Docs/rules.md" }, { file: "D:\\My Docs\\rules.md" }, { text: "Read my notes.md" }]);
-    expect(goalFrom(edit(["instructions: You write code.", "instructions: coder.md"])).agents["coder"]?.instructions).toEqual([{ file: "coder.md" }]);
+  it("are a list of texts, or one, as written: resolveGoal finds the files", () => {
+    const yaml = edit(["instructions: You write code.", "instructions:\n      - ./AGENTS.md\n      - Keep the plan in docs/plan.md"]);
+    expect(goalFrom(yaml).agents["coder"]?.instructions).toEqual(["./AGENTS.md", "Keep the plan in docs/plan.md"]);
+    expect(goalFrom(BASE).agents["coder"]?.instructions).toEqual(["You write code."]);
   });
 });
 
@@ -150,7 +150,7 @@ describe("errors", () => {
     ["the old web tool with sites", edit(["[read, edit]", "[read, web: [x.com]]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
     ["a tool listed twice", edit(["[read, edit]", "[shell, shell: [ls]]"]), ["13 agents.coder.tools[1]: shell is listed twice"]],
     ["an agent without tools", edit(["    tools: [read, edit]\n", ""]), ["11 agents.coder.tools: is required"]],
-    ["an instruction that isn't text", edit(["instructions: You write code.", "instructions: [from: x.md]"]), ["14 agents.coder.instructions[0]: must be text, or a path ending in .md"]],
+    ["an instruction that isn't text", edit(["instructions: You write code.", "instructions: [from: x.md]"]), ["14 agents.coder.instructions[0]: must be text, or a file's path"]],
     ["an agent looked up with use", edit(["model: claude-sonnet-5-5", "use: coder"]), ["11 agents.coder: use: is gone: define the agent here, with model, tools and instructions"]],
     ["an agent of its own with no runner", edit(["runner: claude-code\n", ""]), ["10 agents.coder: needs a runner: set one here, or at the top of the file"]],
     [
