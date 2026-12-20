@@ -5,11 +5,16 @@ SQLite. The plan is in [`docs/board-design.md`](../docs/board-design.md), and th
 it's heading for are in [`docs/board-mockups/`](../docs/board-mockups/index.html).
 
 ```sh
+pnpm --filter @telos/board build   # the page, into dist/
 pnpm --filter @telos/board start   # http://localhost:4380, or set TELOS_BOARD_PORT
 ```
 
-The server has projects, the library, goals and their columns. The page for them is
-being built: until it is, `start` has no page to serve.
+To work on the page, run `pnpm --filter @telos/board dev` instead: Vite serves the page
+on http://localhost:4381, reloading as you change it, and starts the board beside it for
+the API, which stops with it. While it runs, the board's own address (4380) sends you
+to 4381, so you never see an old build by mistake. If a board is running already, `dev`
+uses that one, and 4380 keeps showing the built page. Changes to the server's code need
+`dev` started again.
 
 A **project** is a folder: a git repo gets a worktree for each goal, branched from the
 branch it's on, and any other folder is worked in as it is. Its settings are a Project
@@ -35,8 +40,11 @@ Complete or Stopped.
   `PRAGMA user_version` counts the migrations that have run.
 - **`src/server.ts`:** the page, `/brand/`, a JSON API over `Board`, and server-sent
   events. A goal's stream starts with the goal as it is, so nothing falls between.
-- **`public/`:** the first slice's page, to be replaced by a React page that Vite
-  builds into `dist/`. It shows what the server sends, and decides nothing.
+- **`web/`:** the page, in React, which Vite builds into `dist/`. It shows what the
+  server sends, and decides nothing: what's wrong with a file is the builder's to say,
+  and a goal's column and status are the board's. `web/src/rounds.ts` lays a goal's
+  events out as rounds and log lines, only for showing. The page shares the server's
+  types (`import type`), and has its own `tsconfig.json`.
 
 Each goal's agent runs get a folder in `~/.telos/work/<goal id>`, and worktrees go in
 `~/.telos/worktrees`, as with the `telos` command. Settings and the library are the

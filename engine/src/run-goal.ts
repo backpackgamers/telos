@@ -9,7 +9,7 @@ import type { EventBody, GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
-import { skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
+import { countedTokens, skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 import type { GoalState, Session, StepState } from "./state.ts";
 import { Worktree } from "./worktree.ts";
 
@@ -584,7 +584,7 @@ class GoalRun {
   ): Promise<AgentEnd> {
     const { maxTokens } = this.#goal.guardrails;
     const tooMany = () => new End("limit", `reached the limit of ${maxTokens} uncached tokens`, "tokens");
-    if (counted(this.#state.tokens) >= maxTokens) this.#stop.abort(tooMany());
+    if (countedTokens(this.#state.tokens) >= maxTokens) this.#stop.abort(tooMany());
     this.#stop.signal.throwIfAborted();
 
     const runner = this.#runners[agent.runner];
@@ -614,7 +614,7 @@ class GoalRun {
         const tokens = event.type === "tokens" ? { ...event, tokens: addTokens(event.tokens, earlier?.used.tokens) } : event;
         this.#emit({ type: "agent", ...run, event: tokens });
         // Mid-run, so one long run can't go far over.
-        if (event.type === "tokens" && counted(this.#state.tokens) + counted(event.tokens) >= maxTokens) this.#stop.abort(tooMany());
+        if (event.type === "tokens" && countedTokens(this.#state.tokens) + countedTokens(event.tokens) >= maxTokens) this.#stop.abort(tooMany());
       },
     });
     for (const key of ["input", "output", "cacheRead", "cacheWrite"] as const) this.#state.tokens[key] += result.tokens[key];
@@ -723,11 +723,6 @@ const MAX_CHANGES = 200;
  */
 const nextBlock = (seq: number) => (Math.floor(seq / 1_000_000) + 1) * 1_000_000;
 
-/**
- * What counts towards maxTokens. Not cache reads: each turn reads the whole
- * conversation again, so they'd swamp the rest, and they cost about a tenth.
- */
-const counted = (t: Omit<Tokens, "complete">) => t.input + t.output + t.cacheWrite;
 
 /** Calls `onLimit` after `maxMinutes` of running. */
 class Clock {

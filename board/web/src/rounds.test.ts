@@ -1,0 +1,72 @@
+import { expect, it } from "vitest";
+import type { GoalEvent, Step } from "./api.ts";
+import { latestPart, logLines, timeline } from "./rounds.ts";
+
+const STEPS: Step[] = [
+  { id: "build", agent: "coder", prompt: "Build it.", gates: [{ type: "check", command: "pnpm test" }, { type: "review", agent: "reviewer", prompt: "Review it." }] },
+  { id: "docs", agent: "coder", prompt: "Write it up.", gates: [] },
+];
+
+let seq = 0;
+const at = (body: Record<string, unknown>) => ({ runId: "r", seq: ++seq, at: "2026-12-20T12:00:00.000Z", ...body }) as GoalEvent;
+const tokens = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, complete: true };
+const place = (round: number) => ({ step: "build", round });
+const work = (round: number) => ({ ...place(round), agentRun: round * 100, agent: "coder", role: "work" });
+const review = (round: number) => ({ ...place(round), agentRun: round * 100 + 50, agent: "reviewer", role: "review" });
+
+/** Round 1: the check fails. Round 2: it passes, and the reviewer is reviewing. */
+const EVENTS: GoalEvent[] = [
+  at({ type: "goal_started", goal: "g", path: "/w", resumed: false }),
+  at({ type: "workspace_ready", path: "/w", branch: "goals/g" }),
+  at({ type: "round_started", maxRounds: 3, ...place(1) }),
+  at({ type: "agent_started", model: "m", prompt: "Build it.", ...work(1) }),
+  at({ type: "agent", event: { type: "tool", id: "1", name: "Edit", input: { file_path: "a.ts" } }, ...work(1) }),
+  at({ type: "agent_finished", model: "m", ms: 65_000, reply: "Built it.", status: "done", tokens, turns: 4, denied: [], ...work(1) }),
+  at({ type: "gate_started", gate: "check", index: 0, ...place(1) }),
+  at({ type: "command_started", for: "check", command: "pnpm test", ...place(1) }),
+  at({ type: "command_finished", exitCode: 1, ...place(1) }),
+  at({ type: "gate_finished", gate: "check", index: 0, passed: false, findings: "2 failed", ...place(1) }),
+  at({ type: "round_started", maxRounds: 3, ...place(2) }),
+  at({ type: "agent_started", model: "m", prompt: "Fix it.", ...work(2) }),
+  at({ type: "agent_finished", model: "m", ms: 5_000, reply: "Fixed.", status: "done", tokens, denied: [], ...work(2) }),
+  at({ type: "gate_started", gate: "check", index: 0, ...place(2) }),
+  at({ type: "command_finished", exitCode: 0, ...place(2) }),
+  at({ type: "gate_finished", gate: "check", index: 0, passed: true, findings: "", ...place(2) }),
+  at({ type: "gate_started", gate: "review", index: 1, ...place(2) }),
+  at({ type: "agent_started", model: "m", prompt: "Review it.", ...review(2) }),
+];
+
+it("lays out each step's rounds, a part per column", () => {
+  const view = timeline(STEPS, EVENTS, true);
+  expect(view.goal.map((e) => e.type)).toEqual(["goal_started", "workspace_ready"]);
+  const [build, docs] = view.steps;
+  expect(build!.columns).toEqual(["Work · coder", "Check", "Review · reviewer"]);
+  expect(docs!.rounds).toEqual([]);
+  const [one, two] = build!.rounds;
+  expect(one!.parts.map((p) => p && [p.kind, p.who, p.status, p.tone, p.busy])).toEqual([
+    ["work", "coder", "Done", "success", false],
+    ["check", "pnpm test", "Failed, exit 1", "error", false],
+    undefined,
+  ]);
+  expect(one!.parts[0]!.nums).toEqual(["4 turns", "1m 05s"]);
+  expect(one!.parts[1]!.findings).toBe("2 failed");
+  expect(two!.parts.map((p) => p && [p.status, p.busy])).toEqual([["Done", false], ["Passed", false], ["Reviewing", true]]);
+  expect(two!.parts[2]!.prompt).toBe("Review it.");
+  expect(latestPart(view)).toEqual({ step: "build", round: 2, index: 2 });
+});
+
+it("says how a part that was cut off ended", () => {
+  const ended = [...EVENTS, at({ type: "goal_finished", status: "limit", limit: "tokens", tokens, agentRuns: 3, minutes: 1 })];
+  const part = timeline(STEPS, ended, false).steps[0]!.rounds[1]!.parts[2]!;
+  expect([part.status, part.tone, part.busy]).toEqual(["Stopped at the limit", "error", false]);
+});
+
+it("makes log lines, leaving out what only adds noise", () => {
+  expect(logLines(EVENTS.slice(3, 9)).map((l) => [l.kind, l.text])).toEqual([
+    ["muted", "coder started, with m"],
+    ["tool", "Edit · a.ts"],
+    ["text", "Built it."],
+    ["tool", "$ pnpm test"],
+    ["error", "Exit 1"],
+  ]);
+});

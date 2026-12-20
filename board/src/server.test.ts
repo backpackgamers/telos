@@ -14,7 +14,8 @@ beforeEach(async () => {
   // As Vite builds it.
   t.write("page/index.html", '<script src="/assets/app-1a2b.js"></script>');
   t.write("page/assets/app-1a2b.js", "");
-  server = createBoardServer(t.board, { pageDir: t.at("page"), brandDir: path.join(import.meta.dirname, "../../brand") });
+  // With forward slashes, as a path can be given on Windows too.
+  server = createBoardServer(t.board, { pageDir: t.at("page").replaceAll("\\", "/"), brandDir: path.join(import.meta.dirname, "../../brand") });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
 });
@@ -80,7 +81,7 @@ it("runs a goal from the page, and streams it", async () => {
   // First the goal as it was, then what happened.
   expect(seen[0]).toMatchObject({ type: "snapshot", goal: { id, status: "new", events: [] } });
   expect(seen).toContainEqual(expect.objectContaining({ type: "event", event: expect.objectContaining({ type: "goal_started" }) }));
-  expect(seen).toContainEqual({ type: "stats", stats: expect.objectContaining({ agentRuns: 1 }) });
+  expect(seen).toContainEqual({ type: "stats", stats: expect.objectContaining({ agentRuns: 1 }), used: { tokens: 120, minutes: expect.any(Number) } });
   expect(seen.at(-1)).toMatchObject({ goal: { waiting: { kind: "approval", summary: "Built it." } } });
 
   expect((await post(`/api/goals/${id}/answer`, { answer: "x" })).status).toBe(409);
@@ -143,6 +144,28 @@ it("serves the page and the brand's files, and nothing else", async () => {
   expect((await fetch(`${base}/%2e%2e/src/main.ts`)).status).toBe(404);
   expect((await fetch(`${base}/assets/nope.js`)).status).toBe(404);
   expect((await fetch(`${base}/brand/nope.svg`)).status).toBe(404);
+});
+
+it("says what's at a folder", async () => {
+  expect(await json(fetch(`${base}/api/folder?path=${encodeURIComponent(t.at("app"))}`))).toEqual({ kind: "repo", branch: "main" });
+  expect(await json(fetch(`${base}/api/folder?path=${encodeURIComponent(t.at("nope"))}`))).toEqual({ kind: "missing" });
+  expect(await json(fetch(`${base}/api/folder?path=app`))).toEqual({ kind: "relative" });
+});
+
+it("sends the page's addresses to Vite while `pnpm dev` runs", async () => {
+  const dev = createBoardServer(t.board, { pageDir: t.at("page"), brandDir: path.join(import.meta.dirname, "../../brand"), devPage: "http://localhost:4381" });
+  await new Promise<void>((resolve) => dev.listen(0, "127.0.0.1", resolve));
+  const devBase = `http://localhost:${(dev.address() as AddressInfo).port}`;
+  try {
+    const page = await fetch(`${devBase}/projects?x=1`, { redirect: "manual" });
+    expect([page.status, page.headers.get("location")]).toEqual([307, "http://localhost:4381/projects?x=1"]);
+    // The API and the brand's files are still the board's.
+    expect((await fetch(`${devBase}/api/projects`)).status).toBe(200);
+    expect((await fetch(`${devBase}/brand/assets/continuum/web/favicon.svg`)).status).toBe(200);
+  } finally {
+    dev.closeAllConnections();
+    await new Promise((resolve) => dev.close(resolve));
+  }
 });
 
 it("has projects and the library", async () => {

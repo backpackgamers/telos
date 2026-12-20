@@ -7,8 +7,10 @@
   "type": "module",
   "scripts": {
     "start": "node src/main.ts",
-    "typecheck": "tsc",
-    "test": "vitest run --dir src",
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc && tsc -p web",
+    "test": "vitest run",
     "check": "pnpm typecheck && pnpm test"
   },
   "engines": {

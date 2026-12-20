@@ -1,0 +1,78 @@
+// Small pieces every page uses.
+import type { ReactNode } from "react";
+import type { Column } from "./api.ts";
+import type { Tone } from "./rounds.ts";
+
+/** The board's columns, in order, with their names and colors. */
+export const COLUMNS: [Column, string, Tone][] = [
+  ["backlog", "Backlog", "idle"],
+  ["ready", "Ready", "idle"],
+  ["progress", "In Progress", "working"],
+  ["input", "Needs Input", "waiting"],
+  ["complete", "Complete", "success"],
+  ["stopped", "Stopped", "error"],
+];
+
+const ICONS = {
+  board: <path d="M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z" />,
+  library: <path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 3 15.5-3.5 1z" />,
+  gear: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
+  chevron: <path d="m6 9 6 6 6-6" />,
+};
+
+export function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+export function Status({ tone = "idle", plain, children }: { tone?: Tone; plain?: boolean; children: ReactNode }) {
+  return <span className={`status ${tone}${plain ? " plain" : ""}`}>{children}</span>;
+}
+
+/** The Continuum loader: Mini for working, Pulse for reviewing, validating and waiting. */
+export function Loader({ tone = "working", big }: { tone?: Tone; big?: boolean }) {
+  const name = big ? "flow" : tone === "working" ? "mini" : "pulse";
+  return <img className="telos-continuum-loader" src={`/brand/motion/continuum/continuum-${name}.svg`} alt="" />;
+}
+
+export function Errors({ errors }: { errors: string[] | undefined }) {
+  if (!errors?.length) return null;
+  return (
+    <ul className="errors" role="alert">
+      {errors.map((e, i) => (
+        <li key={i}>{e}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function Tabs<T extends string>({ tabs, value, onChange, plain }: { tabs: [T, string][]; value: T; onChange: (tab: T) => void; plain?: boolean }) {
+  return (
+    <div className="tabs" role="tablist" style={plain ? { border: 0 } : undefined}>
+      {tabs.map(([id, label]) => (
+        <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function formatTokens(n: number): string {
+  return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+}
+
+export function timeOf(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+}
+
+export function ago(iso: string): string {
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 24 ? `${hours} h ago` : new Date(iso).toLocaleDateString();
+}

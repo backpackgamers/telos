@@ -14,6 +14,11 @@ export interface ServerOptions {
   pageDir: string;
   /** Served at /brand/: the logo, palette and motion. Absolute. */
   brandDir: string;
+  /**
+   * Where the page is served from instead, while `pnpm dev` runs: such as
+   * http://localhost:4381. The page's addresses go there, so its built copy isn't shown.
+   */
+  devPage?: string;
 }
 
 const TYPES: Record<string, string> = {
@@ -56,6 +61,11 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
   if (parts[0] !== "api") {
     if (method !== "GET") throw new HttpError(405, "only GET here");
     if (parts[0] === "brand") return serveFile(res, options.brandDir, parts.slice(1));
+    if (options.devPage) {
+      // The browser keeps the address's #route on the way.
+      res.writeHead(307, { location: new URL(url.pathname + url.search, options.devPage).href, "cache-control": "no-store" });
+      return void res.end();
+    }
     // The page routes itself: a path that isn't a file's is the page.
     if (parts.length > 0 && path.extname(parts.at(-1)!) === "") return serveFile(res, options.pageDir, ["index.html"]);
     return serveFile(res, options.pageDir, parts);
@@ -85,6 +95,8 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
 
   switch (route) {
     // ---------- Projects ----------
+    case "GET /folder":
+      return send(res, 200, await board.inspect(url.searchParams.get("path") ?? ""));
     case "GET /projects":
       return send(res, 200, board.projects());
     case "POST /projects": {
@@ -236,8 +248,9 @@ function made(res: ServerResponse, result: { ok: true; id: string } | { ok: fals
 }
 
 async function serveFile(res: ServerResponse, dir: string, parts: string[]): Promise<void> {
-  const file = path.resolve(dir, ...(parts.length === 0 ? ["index.html"] : parts));
-  if (!file.startsWith(dir + path.sep)) throw new HttpError(404, "not found");
+  const root = path.resolve(dir);
+  const file = path.resolve(root, ...(parts.length === 0 ? ["index.html"] : parts));
+  if (!file.startsWith(root + path.sep)) throw new HttpError(404, "not found");
   let content: Buffer;
   try {
     content = await readFile(file);
@@ -264,6 +277,8 @@ function stream<S>(
   extra: (update: Update) => Promise<unknown | undefined> = async () => undefined,
 ): void {
   res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
+  // Now, so the page knows it's connected before the snapshot is ready.
+  res.flushHeaders();
   const write = (data: unknown) => res.write(`data: ${JSON.stringify(data)}\n\n`);
   let waiting: Update[] | undefined = [];
   let taken: S | undefined;
@@ -300,8 +315,13 @@ async function streamGoal(board: Board, id: string, req: IncomingMessage, res: S
     async () => ({ goal: await board.goal(id) }),
     // An event the snapshot has, by its run and number.
     ({ goal }, update) => update.type === "event" && !!goal?.events.some((e) => e.runId === update.event.runId && e.seq === update.event.seq),
-    async (update) => (update.type === "event" && COUNTED.has(update.event.type) ? { type: "stats", stats: (await board.goal(id))?.stats } : undefined),
+    async (update) => (update.type === "event" && COUNTED.has(update.event.type) ? await statsOf(board, id) : undefined),
   );
+}
+
+async function statsOf(board: Board, id: string) {
+  const goal = await board.goal(id);
+  return { type: "stats", stats: goal?.stats, used: goal?.used };
 }
 
 /** Every goal as it is, then each one that changes or goes. */

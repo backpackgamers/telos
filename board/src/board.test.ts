@@ -89,6 +89,13 @@ describe("goals", () => {
     expect(goal).toMatchObject({ column: "input", name: "make-it-work", startErrors: [], waiting: { kind: "approval", summary: "Built it.", changes: ["A\tmade.txt"] } });
     expect(goal.goalText).toContain("model: haiku");
     expect(goal.goalText).toContain("branch: goals/make-it-work");
+    expect(goal.plan).toEqual({
+      steps: [{ id: "build", agent: "coder", prompt: "Build it.", gates: [{ type: "approval" }] }],
+      guardrails: { maxRounds: 3, maxTokens: 400000, maxMinutes: 60 },
+      agents: { coder: { runner: "claude-code", model: "haiku" } },
+      branch: "goals/make-it-work",
+      base: "main",
+    });
     // Its choices are kept as they were.
     expect(await t.board.updateGoal(id, { title: "x" })).toMatchObject({ ok: false });
     expect(await t.board.moveGoal(id, "backlog")).toMatchObject({ ok: false });
@@ -100,6 +107,11 @@ describe("goals", () => {
     expect(passed.events.map((e) => e.seq)).toEqual([...passed.events.map((e) => e.seq)].sort((a, b) => a - b));
     expect(updates.flatMap((u) => (u.type === "event" ? [u.event] : []))).toEqual(passed.events);
     expect(passed.stats).toMatchObject({ status: "passed", agentRuns: 1 });
+    // As the engine counts them: not cache reads.
+    expect(passed.used).toEqual({ tokens: 120, minutes: expect.any(Number) });
+    // While it ran, its card said what it was doing.
+    const nows = updates.flatMap((u) => (u.type === "goal" && u.goal.now ? [u.goal.now] : []));
+    expect(nows).toContainEqual({ step: "build", round: 1, maxRounds: 3, doing: "coder working", tone: "working" });
     expect(readFileSync(t.at("worktrees/app-goals-make-it-work/made.txt"), "utf8")).toContain("Make it work.");
     expect(existsSync(t.at("work", id))).toBe(true);
   });

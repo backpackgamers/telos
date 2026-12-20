@@ -79,6 +79,14 @@ export interface Tokens {
   complete: boolean;
 }
 
+/**
+ * What counts towards maxTokens. Not cache reads: each turn reads the whole
+ * conversation again, so they'd swamp the rest, and they cost about a tenth.
+ */
+export function countedTokens(t: Omit<Tokens, "complete">): number {
+  return t.input + t.output + t.cacheWrite;
+}
+
 /** Where a skill's copy is in `RunRequest.skillsDir`: `backend:api-style` is in backend/api-style. */
 export function skillFolder(name: string): string {
   return name.replaceAll(":", "/");

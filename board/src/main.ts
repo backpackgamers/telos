@@ -17,6 +17,8 @@ const board = new Board({ store, workDir: path.join(home, "work"), worktreesDir:
 const server = createBoardServer(board, {
   pageDir: path.join(import.meta.dirname, "../dist"),
   brandDir: path.join(import.meta.dirname, "../../brand"),
+  // Set by `pnpm dev`, which serves the page itself.
+  ...(process.env["TELOS_BOARD_DEV_PAGE"] && { devPage: process.env["TELOS_BOARD_DEV_PAGE"] }),
 });
 server.on("error", (err: NodeJS.ErrnoException) => {
   console.error(err.code === "EADDRINUSE" ? `Port ${port} is in use by another program. To use another: set TELOS_BOARD_PORT` : err.message);

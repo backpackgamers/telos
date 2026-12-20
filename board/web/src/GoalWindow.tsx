@@ -1,0 +1,740 @@
+// A goal, over the board. Until it starts: its choices, as a form. After: what it's
+// doing, what it's waiting on, its limits, its rounds and their logs.
+import { useEffect, useMemo, useState } from "react";
+import { send, useGoal, type GoalDetail, type Library, type LibraryFile, type ProjectSummary, type Result } from "./api.ts";
+import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
+import { ago, COLUMNS, Errors, formatTokens, Loader, Status, Tabs, timeOf } from "./ui.tsx";
+import { href } from "./router.ts";
+
+export function GoalWindow({ id, project, library, onClose }: { id: string; project: ProjectSummary; library: Library | undefined; onClose: () => void }) {
+  const goal = useGoal(id);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) && onClose();
+    addEventListener("keydown", close);
+    return () => removeEventListener("keydown", close);
+  }, [onClose]);
+
+  return (
+    <aside className="goal-window" aria-label="Goal">
+      {goal === undefined ? (
+        <div className="scroll muted">Loading…</div>
+      ) : goal === null ? (
+        <div className="scroll">
+          <p className="muted">This goal is gone.</p>
+        </div>
+      ) : goal.name === undefined ? (
+        <GoalForm goal={goal} library={library} onClose={onClose} />
+      ) : (
+        <StartedGoal goal={goal} project={project} onClose={onClose} />
+      )}
+    </aside>
+  );
+}
+
+function Header({ goal, onClose, actions }: { goal: GoalDetail; onClose: () => void; actions?: React.ReactNode }) {
+  const [, label, tone] = COLUMNS.find(([c]) => c === goal.column) ?? COLUMNS[0]!;
+  return (
+    <div className="spread">
+      <div className="row">
+        <Status tone={tone}>{label}</Status>
+        <h2>{goal.title}</h2>
+      </div>
+      <div className="row">
+        {actions}
+        <button className="close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Before it starts ----------
+
+function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Library | undefined; onClose: () => void }) {
+  const [title, setTitle] = useState(goal.title);
+  const [objective, setObjective] = useState(goal.objective);
+  const [loop, setLoop] = useState(goal.loop ?? "");
+  const [roles, setRoles] = useState(goal.roles);
+  const [errors, setErrors] = useState<string[]>();
+  const [busy, setBusy] = useState(false);
+  const chosen = library?.loops.find((l) => l.name === loop);
+  const changed = title !== goal.title || objective !== goal.objective || loop !== (goal.loop ?? "") || JSON.stringify(roles) !== JSON.stringify(goal.roles);
+
+  const save = async (): Promise<boolean> => {
+    if (!changed) return true;
+    // Only the roles this loop names.
+    const kept = Object.fromEntries((chosen?.roles ?? Object.keys(roles)).flatMap((r) => (roles[r] ? [[r, roles[r]]] : [])));
+    const saved = await send("PATCH", `/api/goals/${goal.id}`, { title, objective, loop: loop || null, roles: kept });
+    setErrors(saved.ok ? undefined : saved.errors);
+    return saved.ok;
+  };
+  const act = async (action: () => Promise<Result | boolean>) => {
+    setBusy(true);
+    const result = await action();
+    setBusy(false);
+    if (typeof result !== "boolean") setErrors(result.ok ? undefined : result.errors);
+  };
+  const start = () => act(async () => ((await save()) ? send("POST", `/api/goals/${goal.id}/move`, { place: "ready" }) : false));
+  const remove = () =>
+    act(async () => {
+      if (!confirm(`Delete "${goal.title}"?`)) return true;
+      const deleted = await send("DELETE", `/api/goals/${goal.id}`);
+      if (deleted.ok) onClose();
+      return deleted;
+    });
+  // What's missing, from the server, as of what's saved.
+  const problems = changed ? [] : goal.column === "ready" && goal.startErrors.length > 0 ? goal.startErrors : goal.problems;
+
+  return (
+    <>
+      <header>
+        <Header goal={goal} onClose={onClose} />
+        <Tabs tabs={[["goal", "Goal"]]} value="goal" onChange={() => {}} />
+      </header>
+      <div className="scroll">
+        <div className="stack loose">
+          <section className="panel">
+            <header>
+              <h3>Goal</h3>
+            </header>
+            <div className="body stack">
+              <label className="field">
+                <span>Title</span>
+                <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Objective</span>
+                <textarea className="input" rows={7} value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="What it should do, and how you'll know it's done." />
+                <span className="hint">Every agent gets this. Markdown is fine.</span>
+              </label>
+            </div>
+          </section>
+
+          <section className="panel">
+            <header className="spread">
+              <h3>Loop</h3>
+              {loop && (
+                <a className="small" href={href("library", "loops", loop)}>
+                  Open in the library
+                </a>
+              )}
+            </header>
+            <div className="body stack">
+              <select className="input" value={loop} onChange={(e) => setLoop(e.target.value)}>
+                <option value="">Choose a loop</option>
+                {library?.loops.map((l) => (
+                  <option key={l.name} value={l.name}>
+                    {l.name}
+                    {l.problems.length > 0 ? " (has mistakes)" : ""}
+                  </option>
+                ))}
+                {loop && !library?.loops.some((l) => l.name === loop) && <option value={loop}>{loop} (not in the library)</option>}
+              </select>
+              {chosen?.data && <LoopSummary steps={chosen.data.steps} />}
+              {library && library.loops.length === 0 && (
+                <p className="hint">
+                  The library has no loops. <a href={href("library", "loops")}>Add one</a>, or add the starter set.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {chosen && chosen.roles.length > 0 && (
+            <section className="panel">
+              <header>
+                <h3>Who plays each role</h3>
+              </header>
+              <div className="body stack">
+                <p className="hint">The loop names roles. Pick an agent from the library for each. A copy goes into the goal when it starts, so later library edits don't change a goal that has started.</p>
+                <div className="tool-grid">
+                  {chosen.roles.map((role) => {
+                    const agent = library?.agents.find((a) => a.name === roles[role]);
+                    return (
+                      <div className="tool-line" key={role}>
+                        <b>{role}</b>
+                        <div className="stack tight">
+                          <select className="input" value={roles[role] ?? ""} onChange={(e) => setRoles({ ...roles, [role]: e.target.value })}>
+                            <option value="">Choose an agent</option>
+                            {library?.agents.map((a) => (
+                              <option key={a.name} value={a.name}>
+                                {a.name}
+                                {a.problems.length > 0 ? " (has mistakes)" : ""}
+                              </option>
+                            ))}
+                          </select>
+                          {agent && <AgentTags agent={agent} />}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {problems.length > 0 && (
+            <div className="notice stack tight">
+              <strong>{goal.column === "ready" ? "It couldn't start" : "Before it can start"}</strong>
+              <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+                {problems.map((p, i) => (
+                  <li key={i}>{p}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <Errors errors={errors} />
+          <div className="spread">
+            <button className="btn danger" onClick={remove} disabled={busy}>
+              Delete
+            </button>
+            <div className="row">
+              {!changed && problems.length === 0 && <span className="hint">✓ Ready to start</span>}
+              <button className="btn" onClick={() => act(save)} disabled={busy || !changed}>
+                Save
+              </button>
+              <button className="btn primary confirm" onClick={start} disabled={busy}>
+                {changed ? "Save and start" : "Start"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+type LoopSteps = NonNullable<Library["loops"][number]["data"]>["steps"];
+
+function LoopSummary({ steps }: { steps: LoopSteps }) {
+  return (
+    <div className="card stack tight">
+      {steps.map((step) => (
+        <div className="row wrap small" key={step.id}>
+          <b>{step.id}</b>
+          <span className="muted">{step.agent} works</span>
+          {(step.gates ?? []).map((gate, i) => (
+            <span className="row" key={i}>
+              <span className="muted">→</span>
+              {gate.type === "check" ? (
+                <Status tone="validating">
+                  check <code>{gate.command}</code>
+                </Status>
+              ) : gate.type === "review" ? (
+                <Status tone="reviewing">review by {gate.agent}</Status>
+              ) : (
+                <Status tone="waiting">your approval</Status>
+              )}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** An agent's model, tools and skills, as its file says. */
+export function AgentTags({ agent }: { agent: LibraryFile<Record<string, unknown>> }) {
+  if (!agent.data) return <span className="small" style={{ color: "var(--status-error-text)" }}>{agent.problems[0]?.message ?? "It has mistakes"}</span>;
+  const { model, tools, skills } = agent.data;
+  return (
+    <div className="row wrap small">
+      {typeof model === "string" && <span className="tag">{model}</span>}
+      {Array.isArray(tools) &&
+        tools.map((tool, i) => (
+          <span className="tag tool" key={i}>
+            {typeof tool === "string" ? tool : Object.entries(tool as Record<string, unknown>).map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(", ") : String(value)}`)}
+          </span>
+        ))}
+      {Array.isArray(skills) &&
+        skills.map((skill) => (
+          <span className="tag" key={String(skill)}>
+            skill: {String(skill)}
+          </span>
+        ))}
+    </div>
+  );
+}
+
+// ---------- After it starts ----------
+
+function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: ProjectSummary; onClose: () => void }) {
+  const [tab, setTab] = useState<"loop" | "goal" | "file">("loop");
+  const [errors, setErrors] = useState<string[]>();
+  const live = goal.status === "running" || goal.status === "waiting";
+  const view = useMemo(() => timeline(goal.plan?.steps ?? [], goal.events, live), [goal.plan, goal.events, live]);
+  const act = async (action: string) => {
+    const done = await send("POST", `/api/goals/${goal.id}/${action}`);
+    setErrors(done.ok ? undefined : done.errors);
+  };
+  const canResume = !live && goal.status !== "passed";
+  const started = goal.events[0]?.at;
+
+  return (
+    <>
+      <header>
+        <Header
+          goal={goal}
+          onClose={onClose}
+          actions={
+            <>
+              {live && (
+                <button className="btn small" onClick={() => act("stop")}>
+                  Stop
+                </button>
+              )}
+              {canResume && (
+                <button className="btn small primary" onClick={() => act("run")}>
+                  Resume
+                </button>
+              )}
+            </>
+          }
+        />
+        <div className="row small muted wrap">
+          {goal.loop && <span>↻ {goal.loop}</span>}
+          {goal.plan?.branch && (
+            <>
+              <span>·</span>
+              <span className="mono">{goal.plan.branch}</span>
+              {goal.plan.base && <span>from {goal.plan.base}</span>}
+            </>
+          )}
+          {started && (
+            <>
+              <span>·</span>
+              <span>started {ago(started)}</span>
+            </>
+          )}
+        </div>
+        <Tabs
+          tabs={[
+            ["loop", "Loop"],
+            ["goal", "Goal"],
+            ["file", "Goal file"],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      </header>
+      <div className="scroll">
+        <Errors errors={errors} />
+        {tab === "loop" && (
+          <>
+            <Waiting goal={goal} />
+            <Outcome goal={goal} />
+            <Limits goal={goal} view={view.steps} />
+            <Rounds view={view} live={live} />
+            {view.goal.length > 0 && <GoalLog goal={goal} events={view.goal} />}
+          </>
+        )}
+        {tab === "goal" && (
+          <section className="panel">
+            <header>
+              <h3>Goal</h3>
+            </header>
+            <div className="body stack">
+              <dl className="kv">
+                <dt>Objective</dt>
+                <dd style={{ whiteSpace: "pre-wrap" }}>{goal.objective}</dd>
+                <dt>Project</dt>
+                <dd>{project.name}</dd>
+                <dt>Roles</dt>
+                <dd>
+                  {Object.entries(goal.roles)
+                    .map(([role, agent]) => `${role}: ${agent}`)
+                    .join(" · ")}
+                </dd>
+                {goal.plan?.agents && (
+                  <>
+                    <dt>Models</dt>
+                    <dd>
+                      {Object.entries(goal.plan.agents)
+                        .map(([role, a]) => `${role}: ${a.model} (${a.runner})`)
+                        .join(" · ")}
+                    </dd>
+                  </>
+                )}
+                <dt>Added</dt>
+                <dd>{new Date(goal.createdAt).toLocaleString()}</dd>
+              </dl>
+              <p className="hint">A goal that has started can't change: it runs the goal file it was built with.</p>
+            </div>
+          </section>
+        )}
+        {tab === "file" && (
+          <>
+            <div className="notice info">
+              <strong>The file the engine runs,</strong> kept as it was when the goal started.
+            </div>
+            <pre className="block">{goal.goalText}</pre>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** What the goal is waiting for you to do. First, since it's what you came for. */
+function Waiting({ goal }: { goal: GoalDetail }) {
+  const [text, setText] = useState("");
+  const [errors, setErrors] = useState<string[]>();
+  const waiting = goal.waiting;
+  if (!waiting) return null;
+  const reply = async (action: string, body: unknown) => {
+    const done = await send("POST", `/api/goals/${goal.id}/${action}`, body);
+    setErrors(done.ok ? undefined : done.errors);
+    if (done.ok) setText("");
+  };
+  if (waiting.kind === "question")
+    return (
+      <section className="notice stack" aria-label="A question for you">
+        <div className="spread">
+          <strong>{waiting.agent} asks</strong>
+          <span className="muted small">
+            {waiting.step} · round {waiting.round}
+          </span>
+        </div>
+        <p style={{ fontSize: 15, whiteSpace: "pre-wrap" }}>{waiting.question}</p>
+        <label className="field">
+          <span>Your answer</span>
+          <textarea className="input" rows={3} placeholder="Answer, then the agent goes on" value={text} onChange={(e) => setText(e.target.value)} />
+        </label>
+        <Errors errors={errors} />
+        <div className="spread">
+          <span className="hint">Your answer stays with this step in later rounds.</span>
+          <button className="btn primary confirm" disabled={!text.trim()} onClick={() => reply("answer", { answer: text })}>
+            Send answer
+          </button>
+        </div>
+      </section>
+    );
+  return (
+    <section className="notice stack" aria-label="Your approval">
+      <div className="spread">
+        <strong>Approve the work on {waiting.step}?</strong>
+        <span className="muted small">
+          {waiting.step} · round {waiting.round}
+        </span>
+      </div>
+      {waiting.summary && (
+        <div className="stack tight">
+          <h4>What it says it did</h4>
+          <p style={{ whiteSpace: "pre-wrap" }}>{waiting.summary}</p>
+        </div>
+      )}
+      <div className="stack tight">
+        <h4>Changed files</h4>
+        {waiting.changes.length === 0 ? (
+          <p className="muted small">None</p>
+        ) : (
+          <div className="files">
+            {waiting.changes.map((change) => {
+              const [kind = "", ...file] = change.split("\t");
+              return (
+                <div className="file-row" key={change}>
+                  <span className={kind === "A" ? "add" : kind === "D" ? "del" : "muted"}>{kind}</span>
+                  {file.join(" → ")}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <label className="field">
+        <span>Feedback, if you send it back</span>
+        <textarea className="input" rows={2} placeholder="What to change. The agent gets this in its next round." value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <Errors errors={errors} />
+      <div className="row" style={{ justifyContent: "flex-end" }}>
+        <button className="btn" disabled={!text.trim()} onClick={() => reply("approve", { approved: false, feedback: text })}>
+          Send back
+        </button>
+        <button className="btn primary confirm" onClick={() => reply("approve", { approved: true })}>
+          Approve
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** How it ended, or why it stopped. */
+function Outcome({ goal }: { goal: GoalDetail }) {
+  const { status, outcome } = goal;
+  if (status === "interrupted")
+    return (
+      <section className="notice stack tight">
+        <strong>Stopped by a restart</strong>
+        <p>The board stopped while it ran. Resume goes on from its saved progress.</p>
+      </section>
+    );
+  if (!outcome || goal.status === "running" || goal.status === "waiting") return null;
+  const details = (
+    <>
+      {outcome.message && <p style={{ whiteSpace: "pre-wrap" }}>{outcome.message}</p>}
+      {outcome.summary && (
+        <div className="stack tight">
+          <h4>What the last agent said</h4>
+          <p style={{ whiteSpace: "pre-wrap" }}>{outcome.summary}</p>
+        </div>
+      )}
+      {outcome.path && (
+        <p className="hint">
+          The work is in <code>{outcome.path}</code>
+          {outcome.branch && (
+            <>
+              , on <code>{outcome.branch}</code>
+            </>
+          )}
+          .
+        </p>
+      )}
+    </>
+  );
+  switch (status) {
+    case "passed":
+      return (
+        <section className="notice success stack tight">
+          <strong>Passed</strong>
+          {details}
+          <p className="hint">Merging from the board comes later: for now, merge the branch yourself.</p>
+        </section>
+      );
+    case "stopped":
+      return (
+        <section className="notice stack tight">
+          <strong>You stopped it</strong>
+          {details}
+          <p className="hint">Resume goes on from where it stopped.</p>
+        </section>
+      );
+    case "limit":
+      return (
+        <section className="notice error stack tight">
+          <strong>Stopped at its {outcome.limit ?? ""} limit</strong>
+          {details}
+          <p className="hint">Resuming goes on from where it stopped, with the same limits.</p>
+        </section>
+      );
+    default:
+      return (
+        <section className="notice error stack tight">
+          <strong>{status === "failed" ? "Failed" : "It needs input"}</strong>
+          {details}
+          <p className="hint">Resume tries again from its saved progress.</p>
+        </section>
+      );
+  }
+}
+
+/** Tokens, minutes and rounds against the goal's limits, as the engine counts them. */
+function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
+  const limits = goal.plan?.guardrails;
+  if (!limits || !goal.used) return null;
+  const { tokens, minutes } = goal.used;
+  const current = [...view].reverse().find((s) => s.rounds.length > 0);
+  const meter = (used: number, max: number) => {
+    const v = Math.min(100, (used / max) * 100);
+    return (
+      <div className={`meter${v >= 100 ? " full" : v >= 80 ? " near" : ""}`}>
+        <i style={{ "--v": `${v}%` } as React.CSSProperties} />
+      </div>
+    );
+  };
+  return (
+    <section className="panel">
+      <header className="spread">
+        <h3>Limits</h3>
+        <span className="hint">As the engine counts them</span>
+      </header>
+      <div className="body">
+        <div className="stats">
+          <div className="stat limit">
+            <span className="label">Tokens</span>
+            <b>
+              {formatTokens(tokens)}
+              <small>/ {formatTokens(limits.maxTokens)}</small>
+            </b>
+            {meter(tokens, limits.maxTokens)}
+          </div>
+          <div className="stat limit">
+            <span className="label">Minutes</span>
+            <b>
+              {Math.round(minutes)}
+              <small>/ {limits.maxMinutes}</small>
+            </b>
+            {meter(minutes, limits.maxMinutes)}
+          </div>
+          {current && (
+            <div className="stat limit">
+              <span className="label">Rounds of {current.id}</span>
+              <b>
+                {current.rounds.length}
+                <small>/ {limits.maxRounds}</small>
+              </b>
+              <div className="pips">
+                {Array.from({ length: limits.maxRounds }, (_, i) => {
+                  const round = current.rounds[i];
+                  const parts = round?.parts.filter((p): p is Part => !!p) ?? [];
+                  const tone = !round ? "" : parts.some((p) => p.busy) ? "working" : parts.some((p) => p.tone === "error") ? "error" : parts.every((p) => p.tone === "success") ? "success" : "";
+                  return <i key={i} className={tone} title={`Round ${i + 1}`} />;
+                })}
+              </div>
+            </div>
+          )}
+          <div className="sep" />
+          {goal.stats?.turns !== undefined && (
+            <div className="stat quiet">
+              <span className="label">Turns</span>
+              <b>{goal.stats.turns}</b>
+            </div>
+          )}
+          {goal.stats?.costUsd !== undefined && (
+            <div className="stat quiet">
+              <span className="label">Cost</span>
+              <b>${goal.stats.costUsd.toFixed(2)}</b>
+              <span className="note">as the runner reports it</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Each step's rounds, and the log of the part you pick. */
+function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boolean }) {
+  const [picked, setPicked] = useState<{ step: string; round: number; index: number }>();
+  // Follow what's going on, until you pick something.
+  const shown = picked ?? latestPart(view);
+  const part = shown && view.steps.find((s) => s.id === shown.step)?.rounds.find((r) => r.round === shown.round)?.parts[shown.index];
+  const step = shown && view.steps.find((s) => s.id === shown.step);
+
+  return (
+    <>
+      {view.steps
+        .filter((s, i) => s.rounds.length > 0 || i === 0)
+        .map((s) => (
+          <section className="panel" key={s.id}>
+            <header className="spread">
+              <h3>Rounds of {s.id}</h3>
+              {s.passed && <Status tone="success">Passed</Status>}
+            </header>
+            <div className="body">
+              <div className="rounds" style={{ "--parts": s.columns.length } as React.CSSProperties}>
+                <div className="round-head">
+                  <span />
+                  {s.columns.map((c) => (
+                    <span key={c}>{c}</span>
+                  ))}
+                </div>
+                {s.rounds.length === 0 && <p className="muted small">Not started yet.</p>}
+                {s.rounds.map((round) => (
+                  <div className="round" key={round.round}>
+                    <span className="round-n">{round.round}</span>
+                    {round.parts.map((p, index) =>
+                      p ? (
+                        <button
+                          key={index}
+                          className={`part${shown?.step === s.id && shown.round === round.round && shown.index === index ? " shown" : ""}`}
+                          onClick={() => setPicked({ step: s.id, round: round.round, index })}
+                        >
+                          <span className="who">{p.kind === "check" ? <code>{p.who}</code> : p.who}</span>
+                          {p.busy ? (
+                            <span className="row">
+                              <Loader tone={p.tone} />
+                              <Status tone={p.tone} plain>
+                                {p.status}
+                              </Status>
+                            </span>
+                          ) : (
+                            <Status tone={p.tone}>{p.status || "—"}</Status>
+                          )}
+                          {p.nums.length > 0 && <span className="nums">{p.nums.join(" · ")}</span>}
+                        </button>
+                      ) : (
+                        <div key={index} className="part future">
+                          <span className="who">{index > 0 && s.whos[index] && s.columns[index] === "Check" ? <code>{s.whos[index]}</code> : s.whos[index]}</span>
+                          <span className="nums">{live && round === s.rounds.at(-1) ? "Not yet" : "Not reached"}</span>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        ))}
+      {part && step && shown && <PartDetail part={part} title={`Round ${shown.round} · ${part.kind}`} />}
+    </>
+  );
+}
+
+function PartDetail({ part, title }: { part: Part; title: string }) {
+  const [tab, setTab] = useState<"log" | "told" | "findings">("log");
+  const tabs: ["log" | "told" | "findings", string][] = [["log", part.busy ? "Live log" : "Log"]];
+  if (part.prompt) tabs.push(["told", "What it was told"]);
+  if (part.findings) tabs.push(["findings", part.kind === "approval" ? "Your feedback" : "Findings"]);
+  const shown = tabs.some(([t]) => t === tab) ? tab : "log";
+  return (
+    <div className="panel">
+      <header className="stack tight">
+        <div className="row">
+          <h3>{title}</h3>
+          <span className="muted">{part.who}</span>
+        </div>
+        <Tabs tabs={tabs} value={shown} onChange={setTab} />
+      </header>
+      <div className="body">
+        {shown === "log" && <Log events={part.events} busy={part.busy} />}
+        {shown === "told" && <pre className="block">{part.prompt}</pre>}
+        {shown === "findings" && <p style={{ whiteSpace: "pre-wrap" }}>{part.findings}</p>}
+      </div>
+    </div>
+  );
+}
+
+function GoalLog({ goal, events }: { goal: GoalDetail; events: GoalDetail["events"] }) {
+  const live = goal.status === "running";
+  return (
+    <div className="panel">
+      <header>
+        <h3>The goal's own log</h3>
+      </header>
+      <div className="body">
+        <Log events={events} busy={live && events.at(-1)?.type === "command_started"} />
+      </div>
+    </div>
+  );
+}
+
+function Log({ events, busy }: { events: GoalDetail["events"]; busy: boolean }) {
+  const lines = logLines(events);
+  return (
+    <div className="log">
+      {lines.length === 0 && !busy && (
+        <div>
+          <span />
+          <span className="muted">Nothing yet</span>
+        </div>
+      )}
+      {lines.map((line, i) => (
+        <div key={i}>
+          <time>{timeOf(line.at)}</time>
+          <span className={line.kind === "tool" ? "tool" : line.kind === "denied" ? "tool denied" : line.kind === "muted" ? "muted" : line.kind === "text" ? undefined : `status ${line.kind} plain`} style={{ whiteSpace: "pre-wrap" }}>
+            {line.text}
+          </span>
+        </div>
+      ))}
+      {busy && (
+        <div>
+          <span />
+          <span className="row">
+            <Loader />
+            <span className="muted">Working…</span>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -18,6 +18,7 @@ import {
   type Problem,
 } from "@telos/builder";
 import {
+  countedTokens,
   parseGoal,
   resolveGoal,
   runGoal,
@@ -26,7 +27,9 @@ import {
   type Approval,
   type GoalEvent,
   type GoalStats,
+  type Guardrails,
   type Runner,
+  type Step,
 } from "@telos/engine";
 import { stringify } from "yaml";
 import { hasBranch, inspectFolder } from "./git.ts";
@@ -85,15 +88,46 @@ export interface GoalSummary {
   createdAt: string;
   /** Set when it starts. Its branch is goals/<name>. */
   name?: string;
+  /** What it's doing, while it runs. */
+  now?: Now;
   waiting?: Waiting;
   outcome?: Outcome;
+}
+
+/** What a running goal is doing, for its card. */
+export interface Now {
+  step: string;
+  round: number;
+  maxRounds: number;
+  /** Such as "coder working". */
+  doing: string;
+  tone: "working" | "validating" | "reviewing";
+}
+
+/** What counts toward its limits, as the engine counts it. */
+export interface Used {
+  tokens: number;
+  minutes: number;
 }
 
 export interface GoalDetail extends GoalSummary {
   /** The goal file it runs, once it has started. */
   goalText?: string;
+  /** What its goal file says, for showing: its steps, limits, agents and branch. */
+  plan?: Plan;
   events: GoalEvent[];
   stats?: GoalStats;
+  used?: Used;
+}
+
+/** What a started goal's file says, for showing. */
+export interface Plan {
+  steps: Step[];
+  guardrails: Guardrails;
+  /** By the name steps use. */
+  agents: Record<string, { runner: string; model: string }>;
+  branch?: string;
+  base?: string;
 }
 
 /** For pages: each event as it happens, and a goal whenever it changes. */
@@ -110,6 +144,7 @@ interface Active {
   /** Settles when the goal has ended and its outcome is kept. */
   done: Promise<void>;
   waiting?: Waiting & { settle: (value: string | Approval) => void };
+  now?: Now;
 }
 
 /** Listened to for every goal. */
@@ -190,6 +225,11 @@ export class Board {
 
   // ---------- Projects ----------
 
+  /** What's at a folder, for the form that adds a project. */
+  inspect(folder: string): ReturnType<typeof inspectFolder> | { kind: "relative" } {
+    return path.isAbsolute(folder) ? inspectFolder(folder) : { kind: "relative" };
+  }
+
   projects(): ProjectSummary[] {
     return this.#options.store.projects().map(projectSummary);
   }
@@ -261,7 +301,9 @@ export class Board {
     if (!row.goalText) await this.library();
     const events = this.#options.store.events(id);
     const stats = summarize(events);
-    return { ...this.#summary(row), ...(row.goalText !== undefined && { goalText: row.goalText }), events, ...(stats && { stats }) };
+    const used = stats && usedBy(stats);
+    const plan = row.goalText === undefined ? undefined : planOf(row.goalText);
+    return { ...this.#summary(row), ...(row.goalText !== undefined && { goalText: row.goalText }), ...(plan && { plan }), events, ...(stats && { stats, used }) };
   }
 
   /** A goal in the Backlog: only its choices, until it starts. */
@@ -360,6 +402,11 @@ export class Board {
       onEvent: (event) => {
         store.addEvent(id, event);
         this.#emit(id, { type: "event", goalId: id, event });
+        const now = nowAfter(active.now, event);
+        if (now !== active.now) {
+          active.now = now;
+          this.#notify(id);
+        }
       },
       save: (state) => store.saveProgress(id, state),
       answer: ({ step, round, agent, question, signal }) => this.#ask<string>(id, active, { kind: "question", step, round, agent, question }, signal),
@@ -545,6 +592,7 @@ export class Board {
       startErrors: row.startErrors,
       createdAt: row.createdAt,
       ...(row.name !== undefined && { name: row.name }),
+      ...(active?.now && !active.waiting && { now: active.now }),
       ...(active?.waiting && { waiting: waiting as Waiting }),
       ...(row.outcome && !active && { outcome: row.outcome }),
     };
@@ -583,6 +631,39 @@ export function columnOf(place: Place | undefined, status: Status): Column {
     default:
       return "input";
   }
+}
+
+/** What counts toward a goal's limits, from its stats. */
+export function usedBy(stats: GoalStats): Used {
+  return { tokens: countedTokens(stats.tokens), minutes: stats.workMs / 60_000 };
+}
+
+/** What a running goal is doing after this event. The same object if that hasn't changed. */
+function nowAfter(now: Now | undefined, event: GoalEvent): Now | undefined {
+  switch (event.type) {
+    case "round_started":
+      return { step: event.step, round: event.round, maxRounds: event.maxRounds, doing: "starting", tone: "working" };
+    case "agent_started":
+    case "agent_resumed":
+      if (!now) return now;
+      return event.role === "review" ? { ...now, doing: `${event.agent} reviewing`, tone: "reviewing" } : { ...now, doing: `${event.agent} working`, tone: "working" };
+    case "command_started":
+      return now && event.for === "check" ? { ...now, doing: `checking: ${event.command}`, tone: "validating" } : now;
+    default:
+      return now;
+  }
+}
+
+function planOf(goalText: string): Plan | undefined {
+  const parsed = parseGoal(goalText);
+  if (!parsed.ok) return undefined;
+  const { steps, guardrails, agents, workspace } = parsed.goal;
+  return {
+    steps,
+    guardrails,
+    agents: Object.fromEntries(Object.entries(agents).map(([name, agent]) => [name, { runner: agent.runner, model: agent.model }])),
+    ...(workspace.isolation === "worktree" && { branch: workspace.branch, ...(workspace.base && { base: workspace.base }) }),
+  };
 }
 
 function projectSummary(row: ProjectRow): ProjectSummary {
