@@ -37,7 +37,7 @@ p { margin: 0; }
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; }
-.brand img { height: 26px; display: block; }
+.brand img { height: 40px; display: block; }
 .brand .light-logo { display: none; }
 [data-theme="light"] .brand .dark-logo { display: none; }
 [data-theme="light"] .brand .light-logo { display: block; }
@@ -297,3 +297,123 @@ table.table tr:hover td { background: var(--surface-hover); }
 table.table a:not(.btn) { color: var(--text-primary); text-decoration: none; }
 table.table a:not(.btn):hover { text-decoration: underline; }
 table.table td.small.muted { white-space: nowrap; }
+
+/* ---------- Narrower screens ---------- */
+.spread { flex-wrap: wrap; }
+.diff { overflow-x: auto; }
+.log span { overflow-wrap: anywhere; }
+input.input, select.input { max-width: 100%; }
+.nav-label { white-space: nowrap; }
+
+/* Tablets and small laptops: icons only in the nav, no project path. */
+@media (max-width: 1000px) {
+  .app-nav .nav-label, .app-nav .kbd { display: none; }
+  .app-nav a { padding: 8px; position: relative; }
+  .app-nav .count { position: absolute; top: 0; right: -2px; }
+  .project-picker .path { display: none; }
+  .goal-window { width: 100%; box-shadow: none; border-left: 0; }
+  .over-board > .board-wrap { display: none; }
+  .split { grid-template-columns: 1fr; }
+  .split > .stack:first-child .list { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+}
+
+/* Phones. */
+@media (max-width: 640px) {
+  body { font-size: 15px; padding-bottom: 60px; }
+  .app-header { gap: 10px; padding: 0 12px; }
+  .brand img { height: 34px; }
+  .project-picker { min-width: 0; max-width: 55vw; margin-left: auto; }
+
+  /* The nav is a tab bar at the bottom, where a thumb reaches it. */
+  .app-nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; margin: 0;
+    height: 60px; padding: 0 4px env(safe-area-inset-bottom);
+    justify-content: space-around; gap: 0;
+    background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .app-nav a, .app-nav #theme {
+    flex: 1; flex-direction: column; gap: 2px; padding: 6px 0; border-radius: 0;
+    font-size: 11px; justify-content: center;
+  }
+  .app-nav .nav-label { display: block; }
+  .app-nav .icon { width: 20px; height: 20px; }
+  .app-nav .count { top: 2px; right: calc(50% - 22px); }
+  .app-nav a[aria-current="page"] { background: none; color: var(--primary); }
+  [data-theme="dark"] .app-nav a[aria-current="page"] { color: var(--status-validating-text); }
+
+  /* The board: one column at a time, swiped sideways. */
+  .board-bar { padding: 10px 12px 0; flex-wrap: wrap; }
+  .board-bar .grow, .board-bar > .muted:last-child { display: none; }
+  .board {
+    grid-template-columns: repeat(6, 86vw); padding: 10px 12px 12px; gap: 10px;
+    scroll-snap-type: x mandatory; scroll-padding: 12px;
+  }
+  .column { scroll-snap-align: start; }
+
+  /* The goal window fills the screen. */
+  .goal-window > header { padding: 12px 14px 0; }
+  .goal-window .scroll { padding: 12px 14px 20px; }
+  .goal-window .tabs { overflow: hidden; }
+
+  /* Rounds: a round's parts stack, each saying who it is. */
+  .round-head { display: none; }
+  .round { grid-template-columns: 28px 1fr; }
+  .round > .part, .round > div.part { grid-column: 2; }
+  .round > .round-n { grid-row: span 3; align-self: start; }
+
+  /* Tables become a block per row. */
+  table.table, table.table tbody, table.table tr, table.table td { display: block; width: auto !important; }
+  table.table tr { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  table.table th { display: none; }
+  table.table td { padding: 2px 0; border: 0; }
+  table.table td .btn { margin-top: 6px; }
+
+  .page { padding: 14px 12px 24px; }
+  .tool-line { grid-template-columns: 1fr; gap: 6px; }
+  .panel > .body { padding: 12px; }
+  .panel > header { padding: 10px 12px; }
+  .row.wrap > label.field { width: 100% !important; }
+  .stats { gap: 14px; }
+
+  /* Mockup bar: just the arrows. */
+  .mock-bar { position: fixed; left: 0; right: 0; bottom: 60px; z-index: 9; padding: 4px 12px; }
+  .mock-bar .note { display: none; }
+  .mock-bar { justify-content: space-between; }
+  body { padding-bottom: 88px; }
+}
+.app-nav #theme .nav-label { display: none; }
+@media (max-width: 640px) { .app-nav #theme .nav-label { display: block; } }
+.over-board { overflow: hidden; }
+.over-board > .board-wrap { min-width: 0; }
+
+/* On phones, a row of columns to jump to, since only one shows at a time. */
+.col-jump { display: none; }
+@media (max-width: 640px) {
+  .col-jump { display: flex; gap: 6px; overflow-x: auto; padding: 10px 12px 0; scrollbar-width: none; }
+  .col-jump a {
+    flex: none; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-primary); text-decoration: none; font-size: 13px; font-weight: 500;
+  }
+  .col-jump a span { color: var(--text-secondary); }
+  .col-jump a[data-tone="waiting"] { border-color: color-mix(in srgb, var(--status-waiting) 60%, var(--border)); }
+  .col-jump a[data-tone="working"] { border-color: color-mix(in srgb, var(--status-working) 60%, var(--border)); }
+}
+
+/* Two panes: on phones, an open item fills the screen, with a way back to the list. */
+.back-link { display: none; }
+@media (max-width: 640px) {
+  .split.has-detail > .stack:first-child { display: none; }
+  .back-link { display: block; padding: 10px 12px 0; font-size: 14px; text-decoration: none; }
+}
+
+/* Grids and flex rows may shrink below their content, so nothing pushes the page sideways. */
+.goal-window .scroll, .stack, .page-inner, .split, .panel > .body { grid-template-columns: minmax(0, 1fr); }
+.split { grid-template-columns: 300px minmax(0, 1fr); }
+.goal-window .scroll > *, .stack > *, .split > * { min-width: 0; }
+@media (max-width: 1000px) { .split { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .row { flex-wrap: wrap; }
+  .row > .input[style*="max-width"] { max-width: 100% !important; flex: 1 1 160px; }
+  .spread > .row { justify-content: flex-end; }
+  .btn { white-space: normal; }
+}

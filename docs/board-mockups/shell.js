@@ -74,9 +74,11 @@ function renderBoard(el, selected) {
       <span class="grow"></span>
       <span class="muted small">Finished goals leave the board after 2 days. Search finds them.</span>
     </div>
+    <nav class="col-jump" aria-label="Columns">${COLUMNS.map(([id, label, tone]) =>
+      `<a href="#col-${id}" data-tone="${tone}">${label} <span>${GOALS.filter((g) => g.col === id).length}</span></a>`).join("")}</nav>
     <div class="board">${COLUMNS.map(([id, label, tone]) => {
       const goals = GOALS.filter((g) => g.col === id);
-      return `<section class="column" data-tone="${tone}"><header><span class="dot"></span>${label}<span class="n">${goals.length}</span></header>
+      return `<section class="column" id="col-${id}" data-tone="${tone}"><header><span class="dot"></span>${label}<span class="n">${goals.length}</span></header>
         <div class="cards">${goals.map((g) => goalCard(g, selected)).join("")}</div>
         ${id === "backlog" ? '<button class="add-goal">+ Add a goal</button>' : ""}</section>`;
     }).join("")}</div>`;
@@ -86,7 +88,7 @@ function renderHeader(el, page) {
   const empty = document.body.dataset.empty === "yes";
   const nav = [
     ["board.html", "board", "Board", "board"],
-    ["waiting.html", "bell", empty ? "Waiting" : 'Waiting <span class="count">3</span>', "waiting"],
+    ["waiting.html", "bell", "Waiting", "waiting", empty ? "" : '<span class="count">3</span>'],
     ["search.html", "search", 'Search <span class="kbd">/</span>', "search"],
     ["library-agents.html", "library", "Library", "library"],
     ["settings.html", "gear", "Settings", "settings"],
@@ -99,8 +101,8 @@ function renderHeader(el, page) {
     </a>
     ${empty ? "" : `<button class="project-picker" title="Switch project">acme-api <span class="path">D:\\develop\\acme-api</span>${icon("chevron")}</button>`}
     <nav class="app-nav" aria-label="Pages">
-      ${nav.map(([href, i, label, id]) => `<a href="${href}"${page === id ? ' aria-current="page"' : ""}>${icon(i)}${label}</a>`).join("")}
-      <button class="btn ghost small" id="theme" title="Switch theme">${icon("moon")}</button>
+      ${nav.map(([href, i, label, id, after = ""]) => `<a href="${href}"${page === id ? ' aria-current="page"' : ""} title="${label.replace(/<[^>]+>|\//g, "").trim()}">${icon(i)}<span class="nav-label">${label}</span>${after}</a>`).join("")}
+      <button class="btn ghost small" id="theme" title="Switch theme">${icon("moon")}<span class="nav-label">Theme</span></button>
     </nav>`;
 }
 
