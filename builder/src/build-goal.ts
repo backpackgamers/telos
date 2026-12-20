@@ -1,9 +1,9 @@
 // A project, agents, a loop, a name and an objective → the text of a goal file
 // that needs none of them. Each is a file or its text. Only reads: the caller decides
 // where the goal is saved.
-import { readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { parseFile, parseGoal, type FileResult } from "@telos/engine";
+import { loadPlugin, parseFile, parseGoal, type FileResult } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
 import { AGENT, AGENTS, LOOP, PROJECT, type AgentFile, type AgentsFile, type LoopFile, type ProjectFile } from "./sources.ts";
@@ -18,9 +18,10 @@ export type Part = { file: string } | { text: string; dir?: string; name?: strin
 /** Every path is absolute. */
 export interface BuildOptions {
   project: Part;
-  /** Every agent the loop names: agents aren't looked up anywhere else. */
+  /** Every agent the loop names. An agent here can be `from:` the library. */
   agents: Part;
-  loop: Part;
+  /** Or `{ library: "<name>" }`: `loops/<name>.yaml` in the library. */
+  loop: Part | { library: string };
   /** Also names the branch: goals/<name>. */
   name: string;
   /** Any text, such as Markdown. Nothing in it is read as a path. */
@@ -29,6 +30,16 @@ export interface BuildOptions {
   goalDir: string;
   /** The runner when no file names one, e.g. from the user's settings. The goal says it either way. */
   defaultRunner?: string;
+  /**
+   * A folder with agents/, loops/ and skills/, where plain names are looked up. One with
+   * skills/ is added to every goal's plugins. A folder that isn't there is an empty library.
+   */
+  library?: string;
+}
+
+/** A plain name, such as `build-and-review`, means the library's. Anything else is a path. */
+export function isLibraryName(written: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(written);
 }
 
 export interface BuildError {
@@ -55,26 +66,32 @@ const shortName = (part: { label: string; file?: string }) => (part.file !== und
 
 export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const { name, goalDir } = options;
+  const { library } = options;
   const parts = { project: options.project, agents: options.agents, loop: options.loop, objective: options.objective };
   for (const [key, part] of Object.entries(parts)) {
+    if ("library" in part) continue;
     const [field, value] = "file" in part ? ["", part.file] : [".dir", part.dir];
     if (value !== undefined && !path.isAbsolute(value)) throw new Error(`${key}${field} must be an absolute path: ${value}`);
   }
-  if (!path.isAbsolute(goalDir)) throw new Error(`goalDir must be an absolute path: ${goalDir}`);
+  for (const [key, value] of Object.entries({ goalDir, library })) {
+    if (value !== undefined && !path.isAbsolute(value)) throw new Error(`${key} must be an absolute path: ${value}`);
+  }
   const errors: BuildError[] = [];
 
-  const load = async (part: Part, label: string | undefined): Promise<Text | undefined> => {
+  /** `missing` is the error when a file isn't there. */
+  const load = async (part: Part, label: string | undefined, missing?: () => BuildError): Promise<Text | undefined> => {
     if (!("file" in part)) return { label: part.name ?? label, ...(part.dir !== undefined && { dir: part.dir }), text: part.text };
     const { file } = part;
     try {
       return { label: file, file, dir: path.dirname(file), text: await readFile(file, "utf8") };
     } catch (err) {
-      errors.push({ file, path: "", message: `couldn't read it: ${err instanceof Error ? err.message : String(err)}` });
+      const notThere = (err as NodeJS.ErrnoException).code === "ENOENT";
+      errors.push(notThere && missing ? missing() : { file, path: "", message: `couldn't read it: ${err instanceof Error ? err.message : String(err)}` });
       return undefined;
     }
   };
-  const read = async <T>(part: Part, label: string, versions: ReadonlyMap<unknown, z.ZodType>): Promise<Source<T> | undefined> => {
-    const loaded = await load(part, label);
+  const read = async <T>(part: Part, label: string, versions: ReadonlyMap<unknown, z.ZodType>, missing?: () => BuildError): Promise<Source<T> | undefined> => {
+    const loaded = await load(part, label, missing);
     if (loaded === undefined) return undefined;
     const source = { ...loaded, label: loaded.label ?? label };
     const result = parseFile(source.text, versions);
@@ -85,10 +102,25 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     return undefined;
   };
 
+  /** The library's file for a plain name, or an error at `at` that says why there's none. */
+  const inLibrary = (kind: "agents" | "loops", written: string, at: () => Omit<BuildError, "message">) => {
+    const what = kind === "agents" ? "agent" : "loop";
+    if (library === undefined) return { error: { ...at(), message: `"${written}" is a name, so it's looked up in the library, but there's none: give a path, such as ./${written}.yaml` } };
+    const file = path.join(library, kind, `${written}.yaml`);
+    return { file, missing: () => ({ ...at(), message: `the library has no ${what} "${written}" (no ${file})` }) };
+  };
+  const loopPart = async (): Promise<Source<LoopFile> | undefined> => {
+    if (!("library" in parts.loop)) return read<LoopFile>(parts.loop, "loop", LOOP);
+    const found = inLibrary("loops", parts.loop.library, () => ({ path: "loop" }));
+    if (found.error) return void errors.push(found.error);
+    return read<LoopFile>({ file: found.file }, found.file, LOOP, found.missing);
+  };
+
   const objectivePart = await load(parts.objective, undefined);
   const project = await read<ProjectFile>(parts.project, "project", PROJECT);
   const agents = await read<AgentsFile>(parts.agents, "agents", AGENTS);
-  const loop = await read<LoopFile>(parts.loop, "loop", LOOP);
+  const loop = await loopPart();
+  const librarySkills = await skillsOf(library);
   if (errors.length > 0 || !project || !agents || !loop || objectivePart === undefined) return { ok: false, errors };
   const objective = objectivePart.text;
   const objectiveAt = objectivePart.label !== undefined ? { file: objectivePart.label } : {};
@@ -156,15 +188,31 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       goalAgentEntries.push([key, fill(agents, written, ["agents", key])]);
       continue;
     }
-    const { from: relative, model } = written as { from: string; model?: string };
-    const file = locate(agents, relative, ["agents", key, "from"]);
+    const { from, model } = written as { from: string; model?: string };
+    const at = ["agents", key, "from"];
+    let file: string | undefined;
+    let missingFile: (() => BuildError) | undefined;
+    const fromLibrary = isLibraryName(from);
+    if (fromLibrary) {
+      const found = inLibrary("agents", from, () => ({ file: agents.label, ...agents.errorAt(at, "") }));
+      if (found.error) errors.push(found.error);
+      ({ file, missing: missingFile } = found);
+    } else {
+      file = locate(agents, from, at);
+    }
     if (file === undefined) continue;
     if (!agentFiles.has(file)) {
-      const source = await read<AgentFile>({ file }, file, AGENT);
+      const source = await read<AgentFile>({ file }, file, AGENT, missingFile);
       const { apiVersion: _, kind: __, runner: own, ...fields } = source?.data ?? {};
       const agentRunner = own ?? runner;
       if (source && !agentRunner) errors.push({ file, ...source.errorAt([], `needs a runner: set one here, at the top of the agents file, or ${A_DEFAULT}`), noRunner: true });
-      agentFiles.set(file, source && agentRunner ? { source, runner: agentRunner, fields: fill(source, fields, []) } : undefined);
+      const filled = source && agentRunner ? fill(source, fields as Record<string, unknown>, []) : undefined;
+      // A library agent's plain skill names are the library's skills, when it has them.
+      if (filled && fromLibrary && librarySkills && Array.isArray(filled.skills)) {
+        const { prefix, names } = librarySkills;
+        filled.skills = filled.skills.map((skill: unknown) => (typeof skill === "string" && names.has(skill) ? `${prefix}:${skill}` : skill));
+      }
+      agentFiles.set(file, source && agentRunner && filled ? { source, runner: agentRunner, fields: filled } : undefined);
     }
     const found = agentFiles.get(file);
     if (!found) continue;
@@ -180,10 +228,21 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     ]);
   }
 
+  // The library is a plugin only of goals whose agents use its skills.
+  const prefix = librarySkills && `${librarySkills.prefix}:`;
+  const libraryUsed =
+    prefix !== undefined &&
+    goalAgentEntries.some(([, agent]) => {
+      const skills = (agent as { skills?: unknown }).skills;
+      return Array.isArray(skills) && skills.some((skill) => typeof skill === "string" && skill.startsWith(prefix));
+    });
+  if (libraryUsed && librarySkills?.error) errors.push({ file: library!, path: "", message: `the library can't be used for its skills: it ${librarySkills.error}` });
+
   const { path: workspacePath, isolation, ...rest } = workspace;
   const allPlugins = [
     ...(plugins ?? []).map((written, i) => move(project, written, ["plugins", i])),
     ...(agents.data.plugins ?? []).map((written, i) => move(agents, written, ["plugins", i])),
+    ...(libraryUsed ? [library!] : []),
     // Both files can list the same one. path.relative knows that Windows ignores case.
   ].filter((plugin, i, all) => all.findIndex((p) => path.relative(path.resolve(goalDir, p), path.resolve(goalDir, plugin)) === "") === i);
   const goal = {
@@ -228,6 +287,34 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
 }
 
 const A_DEFAULT = "a default runner";
+
+/**
+ * The library as a plugin: its name, which prefixes its skills, and the skills it has.
+ * Undefined when there's no library, or it has no skills. `error` says why the engine
+ * couldn't load it, which matters only to a goal that uses it; the prefix is then the
+ * folder's name.
+ */
+async function skillsOf(library: string | undefined): Promise<{ prefix: string; names: Set<string>; error?: string } | undefined> {
+  if (library === undefined) return undefined;
+  const skillsDir = path.join(library, "skills");
+  let entries: string[];
+  try {
+    entries = await readdir(skillsDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT" || (err as NodeJS.ErrnoException).code === "ENOTDIR") return undefined;
+    throw err;
+  }
+  const names = new Set<string>();
+  for (const entry of entries) {
+    if (await stat(path.join(skillsDir, entry, "SKILL.md")).then((s) => s.isFile(), () => false)) names.add(entry);
+  }
+  if (names.size === 0) return undefined;
+  try {
+    return { prefix: (await loadPlugin(library)).name, names };
+  } catch (err) {
+    return { prefix: path.basename(library), names, error: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 function print(goal: object, sources: string[]): string {
   const doc = new Document(goal, { aliasDuplicateObjects: false });

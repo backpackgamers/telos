@@ -7,12 +7,19 @@ import { parse, stringify } from "yaml";
 export interface Config {
   /** The runner when no file names one. */
   defaultRunner?: string;
+  /** Where the library is, absolute. */
+  library?: string;
 }
 
-const SETTINGS = ["defaultRunner"];
+const SETTINGS = ["defaultRunner", "library"];
 
 export function configFile(dir: string): string {
   return path.join(dir, "config.yaml");
+}
+
+/** The library's folder: the setting, or else `library` beside config.yaml. */
+export function libraryDir(dir: string, config: Config): string {
+  return config.library ?? path.join(dir, "library");
 }
 
 /** No file is no settings. Throws an Error with a readable message if it can't be used. */
@@ -34,9 +41,10 @@ export async function readConfig(dir: string): Promise<Config> {
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} must be settings, e.g. defaultRunner: claude-code`);
   const unknown = Object.keys(data).find((key) => !SETTINGS.includes(key));
   if (unknown) throw new Error(`${file} has a setting telos doesn't know: ${unknown}`);
-  const { defaultRunner } = data as Record<string, unknown>;
+  const { defaultRunner, library } = data as Record<string, unknown>;
   if (defaultRunner !== undefined && typeof defaultRunner !== "string") throw new Error(`${file}: defaultRunner must be a runner's name`);
-  return defaultRunner === undefined ? {} : { defaultRunner };
+  if (library !== undefined && (typeof library !== "string" || !path.isAbsolute(library))) throw new Error(`${file}: library must be a folder's absolute path`);
+  return { ...(defaultRunner !== undefined && { defaultRunner }), ...(library !== undefined && { library }) };
 }
 
 export async function saveConfig(dir: string, config: Config): Promise<void> {

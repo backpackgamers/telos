@@ -83,6 +83,21 @@ Goals always say their runner, so they run the same on any machine.
 complete goal file in the current folder, which you can edit. Later changes to the shared
 files and the objective don't reach it.
 
+### Keep agents, loops and skills in a library
+
+A library is a folder of parts that any project can use: `agents/` (one agent per file,
+as [`agent.yaml`](docs/templates/agent.yaml)), `loops/` and `skills/` (each a folder with
+a `SKILL.md`). It's `~/.telos/library` unless `telos config library <folder>` says
+otherwise. Keep it in a folder you sync, or `git init` inside it.
+
+A plain name, with no slash or dot, means the library's: `--loop build-and-review` is
+`loops/build-and-review.yaml`, and `from: platform-engineer` in an agents file is
+`agents/platform-engineer.yaml`. The goal gets a copy of each, as with files. The
+library's skills are `library:<name>`, after the folder's name, and in a library agent a
+plain skill name that the library has means the library's. When an agent uses one, the
+library is added to the goal's plugins, by its absolute path. Each agent still gets
+only the skills it lists.
+
 In the goal, a relative path from the shared files starts from the goal's folder,
 and an absolute path is kept as it is. Use relative paths when goals stay beside
 the files they point to, such as in the same repo: they keep working when the

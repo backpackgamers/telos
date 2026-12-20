@@ -81,12 +81,13 @@ telos build login --project app.yaml --loop build-and-review --agents agents.yam
   each role.
 
 **Skills are a plugin.** The library has `skills/` and nothing that runs code, so it's
-already a plugin to the engine. The builder adds it to every goal's `plugins`, and its
-skills are `library:<name>`, from the folder's name. Within a library agent, a plain
+already a plugin to the engine. The builder adds it to a goal's `plugins` when an agent
+uses one of its skills, and its skills are `library:<name>`, from the folder's name. A
+plugin only lets the engine find a name: each agent gets only the skills it lists. Within a library agent, a plain
 `skills: [house-style]` means the library's own skill: the builder writes it as
 `library:house-style` when it copies the agent in.
 
-**What it costs a goal:** the library's path is in the goal's `plugins`, so a goal moved
+**What it costs a goal that uses its skills:** the library's path is in the goal's `plugins`, so a goal moved
 to another machine needs the library at the same path, as plugins do already. The board
 builds a goal when it starts, so its goals always use the library where it is.
 
@@ -160,7 +161,7 @@ A first sketch:
   - Takes parts as text, not only paths, so the board can build from its database. The
     CLI keeps passing paths.
   - Finds library agents and loops by plain name.
-  - Adds the library to every goal's `plugins`, and writes a library agent's plain
+  - Adds the library to a goal's `plugins` when its skills are used, and writes a library agent's plain
     skill names as `library:<name>`.
 - **cli**
   - Reads `library` from `config.yaml`, and passes it to the builder.
@@ -204,10 +205,9 @@ agent run's prompt and instructions.
    approvals and changes, plus merge. Then plans, follow-ups, archiving, search and the
    tunnel.
 3. **`--agents` optional again** when every role is in the library?
-4. **A library agent's plain skill name** when a skill of that name is in both the
-   library and the repo: the library's, as proposed, or an error?
-5. **The library's folder name is its skills' prefix.** Kept somewhere else, under
-   another name, its skills would be `<that name>:<skill>`. Fine, or always call it
-   `library`?
+4. ~~A library agent's plain skill name~~ Built: it's the library's when the library
+   has that skill, and otherwise the repo's.
+5. ~~The library's folder name is its skills' prefix~~ Built that way: the builder asks
+   the engine for the plugin's name, so a manifest's name would win too.
 6. **Where the board's code goes:** a `board/` package in this repo, beside `cli/`, is
    the obvious place.

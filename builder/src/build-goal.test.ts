@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseGoal } from "@telos/engine";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildGoal, type BuildOptions } from "./build-goal.ts";
+import { buildGoal, isLibraryName, type BuildOptions } from "./build-goal.ts";
 
 let root: string;
 const at = (file: string) => path.join(root, file);
@@ -352,6 +352,86 @@ describe("parts given as text", () => {
     // Absolute paths need none.
     const absolute = PROJECT.replace("../app", JSON.stringify(at("app"))).replace("./rules.md", JSON.stringify(at("rules.md"))).replace("../plugins/backend", JSON.stringify(at("plugins/backend")));
     expect(await build({ project: { text: absolute } })).toMatchObject({ ok: true, sources: [at("shared/agents.yaml"), at("shared/loop.yaml")] });
+  });
+});
+
+describe("the library", () => {
+  const library = () => at("library");
+  beforeEach(() => {
+    write("library/agents/platform-engineer.yaml", AGENT.replace("skills: [house-style]", "skills: [house-style, testing, repo:other]"));
+    write("library/loops/build-and-review.yaml", LOOP);
+    write("library/skills/house-style/SKILL.md", "---\nname: house-style\ndescription: x\n---\n");
+  });
+  const team = (from: string) => AGENTS.replace(/  coder:\n[^]*?You code\.\n/, `  coder: { from: ${from} }\n`);
+
+  it("has agents and loops found by plain name", async () => {
+    write("shared/agents.yaml", team("platform-engineer"));
+    const result = await build({ library: library(), loop: { library: "build-and-review" } });
+    expect(result).toMatchObject({
+      ok: true,
+      sources: [at("projects/app.yaml"), at("shared/agents.yaml"), at("library/agents/platform-engineer.yaml"), at("library/loops/build-and-review.yaml")],
+      text: expect.stringMatching(/^# Built from app\.yaml, agents\.yaml, platform-engineer\.yaml, build-and-review\.yaml\./),
+    });
+    const goal = result.ok && parseGoal(result.text);
+    // Only the library's own skills are renamed; the library is a plugin of every goal.
+    expect(goal && goal.ok && goal.goal).toMatchObject({
+      agents: { coder: { skills: ["library:house-style", "testing", "repo:other"] } },
+      plugins: ["../../plugins/backend", library()],
+    });
+  });
+
+  it("works from text with no dir, since names aren't paths", async () => {
+    write("shared/agents.yaml", team("platform-engineer"));
+    const result = await build({ library: library(), agents: { text: readFileSync(at("shared/agents.yaml"), "utf8") } });
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  it("is a plugin only of goals whose agents use its skills", async () => {
+    // An agent from a file keeps its plain skill names, for the repo's.
+    write("shared/team/coder.yaml", AGENT);
+    write("shared/agents.yaml", team("./team/coder.yaml"));
+    const unused = await build({ library: library() });
+    expect(unused.ok && unused.text).toContain("    skills:\n      - house-style\n");
+    expect(unused.ok && unused.text).not.toContain(library());
+
+    // Any agent can name one of its skills.
+    write("shared/team/coder.yaml", AGENT.replace("[house-style]", "[library:house-style]"));
+    const used = await build({ library: library() });
+    expect(used.ok && used.text).toContain(`  - ${library()}\n`);
+
+    // A library that isn't there, or has no skills, is an empty one.
+    write("shared/agents.yaml", team("platform-engineer"));
+    rmSync(at("library/skills"), { recursive: true });
+    const without = await build({ library: library() });
+    expect(without.ok && without.text).toContain("      - house-style\n");
+    expect(without.ok && without.text).not.toContain(library());
+    write("shared/agents.yaml", AGENTS);
+    expect(await build({ library: at("nowhere") })).toMatchObject({ ok: true });
+  });
+
+  it("says when a name isn't in it, or there's no library", async () => {
+    write("shared/agents.yaml", team("nope"));
+    expect(await errors({ library: library(), loop: { library: "gone" } })).toEqual([
+      `-:- loop: the library has no loop "gone" (no ${path.join(library(), "loops", "gone.yaml")})`,
+    ]);
+    expect(await errors({ library: library() })).toEqual([`agents.yaml:5 agents.coder.from: the library has no agent "nope" (no ${path.join(library(), "agents", "nope.yaml")})`]);
+    expect(await errors()).toEqual(['agents.yaml:5 agents.coder.from: "nope" is a name, so it\'s looked up in the library, but there\'s none: give a path, such as ./nope.yaml']);
+    expect(await errors({ loop: { library: "gone" } })).toEqual([
+      '-:- loop: "gone" is a name, so it\'s looked up in the library, but there\'s none: give a path, such as ./gone.yaml',
+    ]);
+  });
+
+  it("must be a plugin the engine can use, when a goal uses it", async () => {
+    write("library/hooks/hooks.json", "{}");
+    expect(await build({ library: library() })).toMatchObject({ ok: true });
+    write("shared/agents.yaml", team("platform-engineer"));
+    expect(await errors({ library: library() })).toEqual([expect.stringMatching(/^library:- : the library can't be used for its skills: it has hooks; only plugins with just skills/)]);
+    await expect(build({ library: "library" })).rejects.toThrow("library must be an absolute path");
+  });
+
+  it("names are plain names; paths have a slash or a dot", () => {
+    expect(["platform-engineer", "a_b", "x1"].map(isLibraryName)).toEqual([true, true, true]);
+    expect(["./coder.yaml", "coder.yaml", "team/coder", "..", ".", "-x", ""].map(isLibraryName)).toEqual([false, false, false, false, false, false, false]);
   });
 });
 

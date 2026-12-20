@@ -4,7 +4,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { parseGoal, resolveGoal, runGoal, supportedRunners, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@telos/engine";
 import { build } from "./build.ts";
-import { configFile, readConfig, saveConfig, type Config } from "./config.ts";
+import { configFile, libraryDir, readConfig, saveConfig, type Config } from "./config.ts";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
 import { clean, indent, painter, progress, tokensText, usageText } from "./show.ts";
 
@@ -39,6 +39,8 @@ const HELP = `telos: build and run goals, described in YAML files.
   telos config          Show your settings, from ~/.telos/config.yaml
   telos config default-runner <name>
                         The runner telos build uses when no file names one
+  telos config library <folder>
+                        Where your agents, loops and skills are (default: ~/.telos/library)
 
 Options for run, resume and check
   --workspace <folder>  Work in this repo instead of the goal's workspace.path
@@ -50,8 +52,10 @@ Options for run, resume and check
 
 Options for build
   --project <file>      The project it's for: the repo, limits and vars (required)
-  --loop <file>         The steps and their gates (required)
-  --agents <file>       The agents the loop names, and their runner (required)
+  --loop <file|name>    The steps and their gates (required). A plain name, such as
+                        build-and-review, is a loop in your library
+  --agents <file>       The agents the loop names, and their runner (required). In it,
+                        from: <name> is an agent in your library
   --objective <file>    What you want, in a text file such as Markdown (required)
   --force               Replace <name>.yaml if it exists
 
@@ -125,7 +129,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     } catch (err) {
       return mistake(messageOf(err));
     }
-    const args = { name: file, project, agents, objective, loop, force };
+    const args = { name: file, project, agents, objective, loop, force, library: libraryDir(terminal.configDir, config) };
     let built = await build({ ...args, ...(config.defaultRunner !== undefined && { defaultRunner: config.defaultRunner }) }, terminal.cwd);
     // Nothing named a runner, and there's no default yet: choose one, the first time it's needed.
     if (!built.ok && built.noRunner && config.defaultRunner === undefined) {
@@ -332,10 +336,18 @@ async function configure(setting: string | undefined, rest: string[], terminal: 
   }
   const file = configFile(terminal.configDir);
   if (setting === undefined) {
-    terminal.print(`Settings in ${file}\n  default-runner: ${config.defaultRunner ?? "(not set)"}`);
+    terminal.print(`Settings in ${file}\n  default-runner: ${config.defaultRunner ?? "(not set)"}\n  library: ${libraryDir(terminal.configDir, config)}`);
     return PASSED;
   }
-  if (setting !== "default-runner") return mistake(`unknown setting "${setting}"; there's default-runner`);
+  if (setting === "library") {
+    const [folder, ...more] = rest;
+    if (folder === undefined || more.length > 0) return mistake("give one folder: telos config library <folder>");
+    const library = path.resolve(terminal.cwd, folder);
+    await saveConfig(terminal.configDir, { ...config, library });
+    terminal.print(`Library: ${library}, saved in ${file}`);
+    return PASSED;
+  }
+  if (setting !== "default-runner") return mistake(`unknown setting "${setting}"; there's default-runner or library`);
   const [runner, ...more] = rest;
   const runners = runnersOf(terminal);
   if (runner === undefined || more.length > 0) return mistake(`give one runner: telos config default-runner <name>, with one of ${runners.join(", ")}`);

@@ -1,18 +1,21 @@
 // `telos build`: saves the goal that the builder makes, without losing one that's there.
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { buildGoal } from "@telos/builder";
+import { buildGoal, isLibraryName } from "@telos/builder";
 
 export interface BuildArgs {
   name: string;
   project: string;
   agents: string;
+  /** A file, or a plain name for the library's. */
   loop: string;
   /** A text file with the objective. */
   objective: string;
   force: boolean;
   /** From the user's settings. */
   defaultRunner?: string;
+  /** From the user's settings: where plain names are looked up. Absolute. */
+  library: string;
 }
 
 /** Saves `<name>.yaml` in `cwd`. Every file is relative to `cwd`. Returns that file name, or what's wrong. */
@@ -23,10 +26,11 @@ export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; f
   const built = await buildGoal({
     project: { file: at(args.project) },
     agents: { file: at(args.agents) },
-    loop: { file: at(args.loop) },
+    loop: isLibraryName(args.loop) ? { library: args.loop } : { file: at(args.loop) },
     name: args.name,
     objective: { file: at(args.objective) },
     goalDir: cwd,
+    library: args.library,
     ...(args.defaultRunner !== undefined && { defaultRunner: args.defaultRunner }),
   });
   if (!built.ok) {

@@ -9,11 +9,12 @@ import { buildGoal } from "@telos/builder";
 const built = await buildGoal({
   project: { file: projectFile }, // each part is { file } or { text }. Every path is absolute
   agents: { file: agentsFile },
-  loop: { text: loopYaml, name: "build-and-review" },
+  loop: { library: "build-and-review" }, // or a part. The library's loops/build-and-review.yaml
   name: "login-rate-limit",
   objective: { text: "Limit failed logins to 5 per minute per IP." }, // or { file }, any text file
   goalDir, // the folder you'll save it in, absolute
   defaultRunner, // optional: when no file names a runner, e.g. from the user's settings
+  library, // optional: a folder with agents/, loops/ and skills/, absolute
 });
 if (!built.ok) return built.errors; // [{ file, line: 9, path: "steps[0].prompt", message: "is required" }]
 built.text; // the goal file. Saving it is up to you
@@ -38,6 +39,14 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   `noRunner`, so a caller can ask for a default and build again.
 - **Plugins** can be listed by the project, the agents file or both. The goal gets them all,
   so a shared agents file can bring the plugins whose skills its agents use.
+- **The library:** a plain name (letters, digits, `-` and `_`; see `isLibraryName`) is
+  looked up there. `{ library: name }` is `loops/<name>.yaml`, and `from: <name>` in an
+  agents file is `agents/<name>.yaml`. When an agent in the goal uses one of its skills,
+  the library is added to the goal's plugins, by its absolute path, and must be one the
+  engine can load. Its skills are
+  `<plugin>:<skill>`, where the plugin's name is the folder's, as the engine names it. In a
+  library agent, a plain skill name the library has becomes `<plugin>:<skill>`; others
+  stay as they are, for the repo's. A library folder that isn't there is an empty one.
 - **Parts as text**, such as from a database, build the same goal as their files.
   `{ text, dir, name }`: `dir` is the folder their relative paths start from, and
   without it a relative path is an error. `name` is what errors and the goal's first

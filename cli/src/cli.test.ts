@@ -321,14 +321,50 @@ describe("a default runner", () => {
   });
 
   it("can be shown and changed with telos config", async () => {
-    expect(await run(["config"])).toEqual({ code: 0, output: `Settings in ${at("config/config.yaml")}\n  default-runner: (not set)` });
+    expect(await run(["config"])).toEqual({ code: 0, output: `Settings in ${at("config/config.yaml")}\n  default-runner: (not set)\n  library: ${at("config/library")}` });
     expect(await run(["config", "default-runner", "claude-code"])).toMatchObject({ code: 0 });
     expect(await run(["config"])).toMatchObject({ output: expect.stringContaining("default-runner: claude-code") });
     expect(await run(["config", "default-runner", "nope"])).toEqual({ code: 2, output: 'there\'s no runner "nope"; use claude-code' });
-    expect(await run(["config", "colour", "red"])).toEqual({ code: 2, output: 'unknown setting "colour"; there\'s default-runner' });
+    expect(await run(["config", "colour", "red"])).toEqual({ code: 2, output: 'unknown setting "colour"; there\'s default-runner or library' });
     write("config/config.yaml", "defaultRunner: claude-code\ncolour: red\n");
     expect(await run(["config"])).toMatchObject({ code: 2, output: expect.stringContaining("has a setting telos doesn't know: colour") });
     expect(await run(args, { cwd: at("goals") })).toMatchObject({ code: 2, output: expect.stringContaining("has a setting telos doesn't know: colour") });
+  });
+});
+
+describe("the library", () => {
+  beforeEach(() => {
+    write("lib/loops/build-it.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
+    write("lib/agents/engineer.yaml", "apiVersion: goals/v1alpha1\nkind: Agent\nmodel: haiku\ntools: [read, edit]\nskills: [house-style]\ninstructions: You code.\n");
+    write("lib/skills/house-style/SKILL.md", "---\nname: house-style\ndescription: How we write.\n---\nShort lines.\n");
+    write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: { from: engineer }\n");
+    write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
+    write("goals/login.md", "Limit logins.\n");
+  });
+  const args = ["build", "login", "--project", "../project.yaml", "--agents", "../shared/agents.yaml", "--loop", "build-it", "--objective", "login.md"];
+
+  it("is set with telos config, and gives loops and agents by name", async () => {
+    expect(await run(["config", "library", "lib"])).toEqual({ code: 0, output: `Library: ${at("lib")}, saved in ${at("config/config.yaml")}` });
+    expect(readFileSync(at("config/config.yaml"), "utf8")).toBe(`library: ${at("lib")}\n`);
+    const built = await run(args, { cwd: at("goals") });
+    expect(built.code, built.output).toBe(0);
+    const goal = readFileSync(at("goals/login.yaml"), "utf8");
+    expect(goal).toContain("# Built from project.yaml, agents.yaml, engineer.yaml, build-it.yaml, login.md.");
+    // The library's skills are named for its folder, as the engine names a plugin.
+    expect(goal).toContain("    skills:\n      - lib:house-style\n");
+    expect(goal).toContain(`plugins:\n  - ${at("lib")}\n`);
+    // And the engine finds the skill there.
+    const checked = await run(["check", "login.yaml"], { cwd: at("goals") });
+    expect(checked.code, checked.output).toBe(0);
+  });
+
+  it("is ~/.telos/library unless set, and says when a name isn't in it", async () => {
+    expect(await run(args, { cwd: at("goals") })).toMatchObject({
+      code: 2,
+      output: expect.stringContaining(`the library has no loop "build-it" (no ${path.join(at("config/library"), "loops", "build-it.yaml")})`),
+    });
+    write("config/config.yaml", "library: lib\n");
+    expect(await run(["config"])).toMatchObject({ code: 2, output: expect.stringContaining("library must be a folder's absolute path") });
   });
 });
 

@@ -30,7 +30,8 @@ agents:
     instructions: You review changes for bugs, and point to the lines that cause them.
 
   # An agent in its own file (see agent.yaml), from this file's folder. The goal gets
-  # a copy. Only its model can be changed here.
+  # a copy. Only its model can be changed here. A plain name, such as
+  # from: platform-engineer, is agents/platform-engineer.yaml in your library.
   platform:
     from: ./platform-engineer.yaml
     # model: claude-haiku-5-5
