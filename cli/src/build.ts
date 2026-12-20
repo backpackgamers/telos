@@ -21,9 +21,9 @@ export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; f
   const at = (file: string) => path.resolve(cwd, file);
 
   const built = await buildGoal({
-    project: at(args.project),
-    agents: at(args.agents),
-    loop: at(args.loop),
+    project: { file: at(args.project) },
+    agents: { file: at(args.agents) },
+    loop: { file: at(args.loop) },
     name: args.name,
     objective: { file: at(args.objective) },
     goalDir: cwd,

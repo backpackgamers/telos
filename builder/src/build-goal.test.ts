@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseGoal } from "@telos/engine";
@@ -7,6 +7,7 @@ import { buildGoal, type BuildOptions } from "./build-goal.ts";
 
 let root: string;
 const at = (file: string) => path.join(root, file);
+const file = (name: string) => ({ file: at(name) });
 const write = (file: string, text: string) => {
   mkdirSync(path.dirname(at(file)), { recursive: true });
   writeFileSync(at(file), text);
@@ -65,7 +66,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 
 const build = (options: Partial<BuildOptions> = {}) =>
-  buildGoal({ project: at("projects/app.yaml"), agents: at("shared/agents.yaml"), loop: at("shared/loop.yaml"), name: "login", objective: "Limit logins.\n", goalDir: at("goals/2026"), ...options });
+  buildGoal({ project: file("projects/app.yaml"), agents: file("shared/agents.yaml"), loop: file("shared/loop.yaml"), name: "login", objective: { text: "Limit logins.\n" }, goalDir: at("goals/2026"), ...options });
 
 async function errors(options?: Partial<BuildOptions>) {
   const result = await build(options);
@@ -169,7 +170,7 @@ it("needs every agent the loop names in the agents file, since agents aren't loo
 
 it("keeps the objective's text, whatever is in it", async () => {
   const objective = 'Say "${test}" # not a comment\n\n  - indented: yes\n\tand a very long line '.padEnd(300, "x");
-  const result = await build({ objective });
+  const result = await build({ objective: { text: objective } });
   const parsed = result.ok && parseGoal(result.text);
   expect(parsed).toMatchObject({ ok: true, goal: { objective } });
 });
@@ -216,7 +217,7 @@ it("says what's wrong with a variable, an unused agent's aside", async () => {
 });
 
 it("says when a file is missing, or the wrong kind", async () => {
-  expect(await errors({ project: at("shared/loop.yaml"), loop: at("shared/agents.yaml"), agents: at("nope.yaml") })).toEqual([
+  expect(await errors({ project: file("shared/loop.yaml"), loop: file("shared/agents.yaml"), agents: file("nope.yaml") })).toEqual([
     "loop.yaml:2 kind: must be Project",
     expect.stringMatching(/^nope\.yaml:- : couldn't read it: ENOENT/),
     "agents.yaml:2 kind: must be Loop",
@@ -308,8 +309,54 @@ describe("agent files", () => {
   });
 });
 
+describe("parts given as text", () => {
+  const text = (name: string, extra: object = {}) => ({ text: readFileSync(at(name), "utf8"), ...extra });
+
+  it("build the same goal as their files, given the same folders", async () => {
+    write("shared/team/coder.yaml", AGENT);
+    write("shared/agents.yaml", AGENTS.replace("  coder:\n    model: sonnet\n    tools: [read, shell: [\"${pm} *\"]]\n    instructions: You code.\n", "  coder: { from: ./team/coder.yaml }\n"));
+    const fromFiles = await build();
+    const fromText = await build({
+      project: text("projects/app.yaml", { dir: at("projects") }),
+      agents: text("shared/agents.yaml", { dir: at("shared") }),
+      loop: text("shared/loop.yaml"),
+    });
+    expect(fromText).toEqual({
+      ok: true,
+      // Only the files: the agent file is still one.
+      sources: [at("shared/team/coder.yaml")],
+      text: fromFiles.ok && fromFiles.text.replace("app.yaml, agents.yaml, coder.yaml, loop.yaml", "project, agents, coder.yaml, loop"),
+    });
+  });
+
+  it("are called by their name in errors and the header", async () => {
+    const loop = { text: LOOP.replace("type: check", "type: chek"), name: "build-and-review" };
+    expect(await errors({ loop })).toEqual(["build-and-review:8 steps[0].gates[0].type: must be check, review or approval"]);
+    const named = await build({ loop: { text: LOOP, name: "build-and-review" }, objective: { text: "Limit logins.", name: "login.md" } });
+    expect(named).toMatchObject({ ok: true, text: expect.stringMatching(/^# Built from app\.yaml, agents\.yaml, build-and-review, login\.md\.\n/) });
+    // An objective with no name isn't in the header, as before.
+    expect(await errors({ objective: { text: "", name: "login.md" } })).toEqual(["login.md:- objective: is empty"]);
+  });
+
+  it("need a dir for relative paths", async () => {
+    const project = text("projects/app.yaml", { name: "app" });
+    const agents = { text: AGENTS.replace("agents:\n", "plugins: [./mine]\nagents:\n").replace(/  coder:\n[^]*?You code\.\n/, "  coder: { from: ./team/coder.yaml }\n") };
+    const why = "is relative, but %s is text with no dir for it to start from: make it absolute, or give the part a dir";
+    expect(await errors({ project, agents })).toEqual([
+      `agents:6 agents.coder.from: ${why.replace("%s", "agents")}`,
+      `app:8 plugins[0]: ${why.replace("%s", "app")}`,
+      `agents:4 plugins[0]: ${why.replace("%s", "agents")}`,
+      `app:7 instructionFiles[0]: ${why.replace("%s", "app")}`,
+      `app:4 workspace.path: ${why.replace("%s", "app")}`,
+    ]);
+    // Absolute paths need none.
+    const absolute = PROJECT.replace("../app", JSON.stringify(at("app"))).replace("./rules.md", JSON.stringify(at("rules.md"))).replace("../plugins/backend", JSON.stringify(at("plugins/backend")));
+    expect(await build({ project: { text: absolute } })).toMatchObject({ ok: true, sources: [at("shared/agents.yaml"), at("shared/loop.yaml")] });
+  });
+});
+
 it("checks the name, the objective, and the steps together", async () => {
-  expect(await errors({ name: "../Login", objective: " \n" })).toEqual([
+  expect(await errors({ name: "../Login", objective: { text: " \n" } })).toEqual([
     '-:- name: must be lowercase letters, digits and "-"',
     "-:- objective: is empty",
   ]);
@@ -318,12 +365,14 @@ it("checks the name, the objective, and the steps together", async () => {
 });
 
 it("refuses relative paths, which would depend on where it's started", async () => {
-  await expect(build({ project: "app.yaml" })).rejects.toThrow("project must be an absolute path");
+  await expect(build({ project: { file: "app.yaml" } })).rejects.toThrow("project must be an absolute path");
+  await expect(build({ loop: { text: LOOP, dir: "shared" } })).rejects.toThrow("loop.dir must be an absolute path");
+  await expect(build({ goalDir: "goals" })).rejects.toThrow("goalDir must be an absolute path");
 });
 
 it("builds from the templates", async () => {
   const docs = path.join(import.meta.dirname, "../../docs/templates");
-  const result = await build({ project: path.join(docs, "project.yaml"), agents: path.join(docs, "agents.yaml"), loop: path.join(docs, "loop.yaml"), goalDir: docs });
+  const result = await build({ project: { file: path.join(docs, "project.yaml") }, agents: { file: path.join(docs, "agents.yaml") }, loop: { file: path.join(docs, "loop.yaml") }, goalDir: docs });
   expect(result).toMatchObject({ ok: true, text: expect.stringContaining("command: pnpm test\n") });
   expect(result.ok && result.text).toContain("path: ../my-app");
 });
@@ -334,7 +383,7 @@ it.each([
 ])("builds from the shared-parts example: %s", async (project, test) => {
   const dir = path.join(import.meta.dirname, "../../docs/examples/shared-parts");
   const shared = path.join(dir, "shared");
-  const result = await build({ project: path.join(dir, `${project}.yaml`), agents: path.join(shared, "agents.yaml"), loop: path.join(shared, "build-and-review.yaml"), goalDir: dir });
+  const result = await build({ project: { file: path.join(dir, `${project}.yaml`) }, agents: { file: path.join(shared, "agents.yaml") }, loop: { file: path.join(shared, "build-and-review.yaml") }, goalDir: dir });
   const parsed = result.ok && parseGoal(result.text);
   expect(parsed).toMatchObject({
     ok: true,

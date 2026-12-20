@@ -1,5 +1,6 @@
 // A project, agents, a loop, a name and an objective → the text of a goal file
-// that needs none of them. Only reads: the caller decides where the goal is saved.
+// that needs none of them. Each is a file or its text. Only reads: the caller decides
+// where the goal is saved.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseFile, parseGoal, type FileResult } from "@telos/engine";
@@ -7,16 +8,23 @@ import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
 import { AGENT, AGENTS, LOOP, PROJECT, type AgentFile, type AgentsFile, type LoopFile, type ProjectFile } from "./sources.ts";
 
+/**
+ * A file, or its text. Paths written in it start from its folder: `dir` for text, which
+ * can leave it out when it has none. `name` is what errors call text; it defaults to the
+ * part's key, except for the objective. Every path is absolute.
+ */
+export type Part = { file: string } | { text: string; dir?: string; name?: string };
+
 /** Every path is absolute. */
 export interface BuildOptions {
-  project: string;
+  project: Part;
   /** Every agent the loop names: agents aren't looked up anywhere else. */
-  agents: string;
-  loop: string;
+  agents: Part;
+  loop: Part;
   /** Also names the branch: goals/<name>. */
   name: string;
-  /** Its text, or a text file with it. */
-  objective: string | { file: string };
+  /** Any text, such as Markdown. Nothing in it is read as a path. */
+  objective: Part;
   /** The folder the goal will be saved in: its relative paths start there. */
   goalDir: string;
   /** The runner when no file names one, e.g. from the user's settings. The goal says it either way. */
@@ -24,7 +32,7 @@ export interface BuildOptions {
 }
 
 export interface BuildError {
-  /** The source file it's in. Missing when it's about the name or the objective. */
+  /** The file it's in, or the name of a part given as text. Missing when it's about the name, or an objective with neither. */
   file?: string;
   /** From 1. Missing when it's about the whole file. */
   line?: number;
@@ -35,44 +43,55 @@ export interface BuildError {
   noRunner?: true;
 }
 
-/** `sources` are the files it was built from. */
+/** `sources` are the files it was built from: parts given as text aren't among them. */
 export type BuildResult = { ok: true; text: string; sources: string[] } | { ok: false; errors: BuildError[] };
 
-type Source<T> = { file: string; data: T; errorAt: Extract<FileResult<unknown>, { ok: true }>["errorAt"] };
+/** A part, read. `label` is what errors say it's in. */
+type Text = { label: string | undefined; file?: string; dir?: string; text: string };
+type Source<T> = Text & { label: string; data: T; errorAt: Extract<FileResult<unknown>, { ok: true }>["errorAt"] };
+
+/** As the goal's header says it: a file's name, or a text part's. */
+const shortName = (part: { label: string; file?: string }) => (part.file !== undefined ? path.basename(part.file) : part.label);
 
 export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
-  const objectiveFile = typeof options.objective === "string" ? undefined : options.objective.file;
-  const { project: projectFile, agents: agentsFile, loop: loopFile, name, goalDir } = options;
-  for (const [key, value] of Object.entries({ project: projectFile, agents: agentsFile, loop: loopFile, objective: objectiveFile, goalDir })) {
-    if (value !== undefined && !path.isAbsolute(value)) throw new Error(`${key} must be an absolute path: ${value}`);
+  const { name, goalDir } = options;
+  const parts = { project: options.project, agents: options.agents, loop: options.loop, objective: options.objective };
+  for (const [key, part] of Object.entries(parts)) {
+    const [field, value] = "file" in part ? ["", part.file] : [".dir", part.dir];
+    if (value !== undefined && !path.isAbsolute(value)) throw new Error(`${key}${field} must be an absolute path: ${value}`);
   }
+  if (!path.isAbsolute(goalDir)) throw new Error(`goalDir must be an absolute path: ${goalDir}`);
   const errors: BuildError[] = [];
 
-  const readText = async (file: string): Promise<string | undefined> => {
+  const load = async (part: Part, label: string | undefined): Promise<Text | undefined> => {
+    if (!("file" in part)) return { label: part.name ?? label, ...(part.dir !== undefined && { dir: part.dir }), text: part.text };
+    const { file } = part;
     try {
-      return await readFile(file, "utf8");
+      return { label: file, file, dir: path.dirname(file), text: await readFile(file, "utf8") };
     } catch (err) {
       errors.push({ file, path: "", message: `couldn't read it: ${err instanceof Error ? err.message : String(err)}` });
       return undefined;
     }
   };
-  const read = async <T>(file: string, versions: ReadonlyMap<unknown, z.ZodType>): Promise<Source<T> | undefined> => {
-    const text = await readText(file);
-    if (text === undefined) return undefined;
-    const result = parseFile(text, versions);
-    if (result.ok) return { file, data: result.data as T, errorAt: result.errorAt };
+  const read = async <T>(part: Part, label: string, versions: ReadonlyMap<unknown, z.ZodType>): Promise<Source<T> | undefined> => {
+    const loaded = await load(part, label);
+    if (loaded === undefined) return undefined;
+    const source = { ...loaded, label: loaded.label ?? label };
+    const result = parseFile(source.text, versions);
+    if (result.ok) return { ...source, data: result.data as T, errorAt: result.errorAt };
     // In the wrong kind of file, everything else is wrong too.
     const kind = result.errors.filter((e) => e.path === "kind");
-    errors.push(...(kind.length > 0 ? kind : result.errors).map((e) => ({ file, ...e })));
+    errors.push(...(kind.length > 0 ? kind : result.errors).map((e) => ({ file: source.label, ...e })));
     return undefined;
   };
 
-  const objective = typeof options.objective === "string" ? options.objective : await readText(options.objective.file);
-  const project = await read<ProjectFile>(projectFile, PROJECT);
-  const agents = await read<AgentsFile>(agentsFile, AGENTS);
-  const loop = await read<LoopFile>(loopFile, LOOP);
-  if (errors.length > 0 || !project || !agents || !loop || objective === undefined) return { ok: false, errors };
-  const projectDir = path.dirname(project.file);
+  const objectivePart = await load(parts.objective, undefined);
+  const project = await read<ProjectFile>(parts.project, "project", PROJECT);
+  const agents = await read<AgentsFile>(parts.agents, "agents", AGENTS);
+  const loop = await read<LoopFile>(parts.loop, "loop", LOOP);
+  if (errors.length > 0 || !project || !agents || !loop || objectivePart === undefined) return { ok: false, errors };
+  const objective = objectivePart.text;
+  const objectiveAt = objectivePart.label !== undefined ? { file: objectivePart.label } : {};
 
   const vars = project.data.vars ?? {};
   /** A copy with each ${name} replaced. `at` is where it is in its file. */
@@ -81,7 +100,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       return value.replace(/(\$?)\$\{([^}]*)\}/g, (match, escape: string, key: string) => {
         if (escape) return match.slice(1);
         if (Object.hasOwn(vars, key)) return vars[key]!;
-        errors.push({ file: source.file, ...source.errorAt(at, `\${${key}} isn't in the project's vars; for a plain \${${key}}, write $\${${key}}`) });
+        errors.push({ file: source.label, ...source.errorAt(at, `\${${key}} isn't in the project's vars; for a plain \${${key}}, write $\${${key}}`) });
         return match;
       }) as T;
     }
@@ -103,14 +122,23 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     for (const [agent, at] of named) {
       if (Object.hasOwn(agents.data.agents, agent) || missing.has(agent)) continue;
       missing.add(agent);
-      errors.push({ file: loop.file, ...loop.errorAt(at, `"${agent}" isn't in the agents file (${path.basename(agents.file)}): add it there`) });
+      errors.push({ file: loop.label, ...loop.errorAt(at, `"${agent}" isn't in the agents file (${shortName(agents)}): add it there`) });
     }
   });
 
-  /** The same place, from the goal's folder. `dir` is where the file that says it is. */
-  const move = (written: string, dir = projectDir) => {
+  /** Where a path written at `at` in `source` is, or undefined when it can't be told. */
+  const locate = (source: Source<unknown>, written: string, at: PropertyKey[]): string | undefined => {
     if (path.isAbsolute(written)) return written;
-    const moved = path.relative(goalDir, path.resolve(dir, written)).replaceAll(path.sep, "/");
+    if (source.dir !== undefined) return path.resolve(source.dir, written);
+    errors.push({ file: source.label, ...source.errorAt(at, `is relative, but ${source.label} is text with no dir for it to start from: make it absolute, or give the part a dir`) });
+    return undefined;
+  };
+  /** The same place, from the goal's folder. */
+  const move = (source: Source<unknown>, written: string, at: PropertyKey[]) => {
+    if (path.isAbsolute(written)) return written;
+    const located = locate(source, written, at);
+    if (located === undefined) return written;
+    const moved = path.relative(goalDir, located).replaceAll(path.sep, "/");
     // Still absolute when it's on another drive.
     return moved === "" ? "." : moved.startsWith("../") || moved === ".." || path.isAbsolute(moved) ? moved : `./${moved}`;
   };
@@ -129,9 +157,10 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       continue;
     }
     const { from: relative, model } = written as { from: string; model?: string };
-    const file = path.resolve(path.dirname(agents.file), relative);
+    const file = locate(agents, relative, ["agents", key, "from"]);
+    if (file === undefined) continue;
     if (!agentFiles.has(file)) {
-      const source = await read<AgentFile>(file, AGENT);
+      const source = await read<AgentFile>({ file }, file, AGENT);
       const { apiVersion: _, kind: __, runner: own, ...fields } = source?.data ?? {};
       const agentRunner = own ?? runner;
       if (source && !agentRunner) errors.push({ file, ...source.errorAt([], `needs a runner: set one here, at the top of the agents file, or ${A_DEFAULT}`), noRunner: true });
@@ -153,8 +182,8 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
 
   const { path: workspacePath, isolation, ...rest } = workspace;
   const allPlugins = [
-    ...(plugins ?? []).map((written) => move(written)),
-    ...(agents.data.plugins ?? []).map((written) => move(written, path.dirname(agents.file))),
+    ...(plugins ?? []).map((written, i) => move(project, written, ["plugins", i])),
+    ...(agents.data.plugins ?? []).map((written, i) => move(agents, written, ["plugins", i])),
     // Both files can list the same one. path.relative knows that Windows ignores case.
   ].filter((plugin, i, all) => all.findIndex((p) => path.relative(path.resolve(goalDir, p), path.resolve(goalDir, plugin)) === "") === i);
   const goal = {
@@ -163,8 +192,8 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     metadata: { name },
     // A block (|) can't hold a \r, so Windows line endings would make it one long quoted line.
     objective: objective.replace(/\r\n?/g, "\n").trim(),
-    ...(instructionFiles?.length && { instructionFiles: instructionFiles.map((written) => move(written)) }),
-    workspace: { path: move(workspacePath), isolation, ...(isolation === "worktree" && { branch: `goals/${name}` }), ...rest },
+    ...(instructionFiles?.length && { instructionFiles: instructionFiles.map((written, i) => move(project, written, ["instructionFiles", i])) }),
+    workspace: { path: move(project, workspacePath, ["workspace", "path"]), isolation, ...(isolation === "worktree" && { branch: `goals/${name}` }), ...rest },
     ...(runner && { runner }),
     ...(allPlugins.length > 0 && { plugins: allPlugins }),
     ...(goalAgentEntries.length > 0 && { agents: Object.fromEntries(goalAgentEntries) }),
@@ -173,8 +202,10 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   };
   if (errors.length > 0) return { ok: false, errors };
 
-  const sources = [project.file, agents.file, ...new Set(fromFile.values()), loop.file, ...(objectiveFile !== undefined ? [objectiveFile] : [])];
-  const text = print(goal, sources.map((file) => path.basename(file)));
+  const agentSources = [...new Set(fromFile.values())].map((file) => ({ label: file, file }));
+  const builtFrom = [project, agents, ...agentSources, loop, ...(objectivePart.label !== undefined ? [{ ...objectivePart, label: objectivePart.label }] : [])];
+  const sources = builtFrom.flatMap((part) => (part.file !== undefined ? [part.file] : []));
+  const text = print(goal, builtFrom.map(shortName));
 
   // What can only be wrong now: the name, the objective, or how the parts fit together.
   const parsed = parseGoal(text);
@@ -185,9 +216,9 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       // It comes from the name, which has the same mistake.
       if (at === "workspace.branch") return [];
       if (at === "metadata.name") return { path: "name", message };
-      if (at === "objective") return { ...(objectiveFile !== undefined && { file: objectiveFile }), path: at, message };
+      if (at === "objective") return { ...objectiveAt, path: at, message };
       const role = /^agents\.([^.[]+)/.exec(at)?.[1];
-      const file = at.startsWith("steps") ? loop.file : role && fromFile.has(role) ? fromFile.get(role)! : at.startsWith("agents") ? agents.file : project.file;
+      const file = at.startsWith("steps") ? loop.label : role && fromFile.has(role) ? fromFile.get(role)! : at.startsWith("agents") ? agents.label : project.label;
       if (/^agents\.[^.]+$/.test(at) && message.startsWith("needs a runner")) {
         return { file, ...agents.errorAt(["agents", at.slice("agents.".length)], `needs a runner: set one here, at the top of the file, or ${A_DEFAULT}`), noRunner: true };
       }

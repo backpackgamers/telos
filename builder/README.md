@@ -7,11 +7,11 @@ doesn't know about it: what it makes is a complete goal, like one written by han
 import { buildGoal } from "@telos/builder";
 
 const built = await buildGoal({
-  project, // these three are files. Every path is absolute
-  loop,
-  agents, // optional: the loop's agents may all be in the repo or a plugin
+  project: { file: projectFile }, // each part is { file } or { text }. Every path is absolute
+  agents: { file: agentsFile },
+  loop: { text: loopYaml, name: "build-and-review" },
   name: "login-rate-limit",
-  objective: "Limit failed logins to 5 per minute per IP.", // or { file }, any text file
+  objective: { text: "Limit failed logins to 5 per minute per IP." }, // or { file }, any text file
   goalDir, // the folder you'll save it in, absolute
   defaultRunner, // optional: when no file names a runner, e.g. from the user's settings
 });
@@ -38,6 +38,11 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   `noRunner`, so a caller can ask for a default and build again.
 - **Plugins** can be listed by the project, the agents file or both. The goal gets them all,
   so a shared agents file can bring the plugins whose skills its agents use.
+- **Parts as text**, such as from a database, build the same goal as their files.
+  `{ text, dir, name }`: `dir` is the folder their relative paths start from, and
+  without it a relative path is an error. `name` is what errors and the goal's first
+  comment call it, and defaults to `project`, `agents` or `loop`. `sources` lists only
+  files.
 - **Paths** start from the folder of the file they're in, and are rewritten to start from
   `goalDir`. Absolute ones stay as they are.
 - **The branch** is `goals/<name>`. To use another, change it in the built goal.
