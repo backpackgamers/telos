@@ -83,8 +83,9 @@ telos build login --project app.yaml --loop build-and-review --agents agents.yam
 **Skills are a plugin.** The library has `skills/` and nothing that runs code, so it's
 already a plugin to the engine. The builder adds it to a goal's `plugins` when an agent
 uses one of its skills, and its skills are `library:<name>`, from the folder's name. A
-plugin only lets the engine find a name: an agent gets a plugin's skills only when its
-`skills:` names them. Within a library agent, a plain `skills: [house-style]` means the
+plugin's skills are offered like the repo's, to agents with the `skills` tool. So once
+an agent lists one of the library's, its agents with the tool are offered all of them:
+a line each in every run. Within a library agent, a plain `skills: [house-style]` means the
 library's own skill: the builder writes it as `library:house-style` when it copies the
 agent in.
 
@@ -119,14 +120,14 @@ reproducible:
 | | What an agent gets |
 |---|---|
 | **The repo's instructions** | Always: `AGENTS.md`, and its vendor's file (`CLAUDE.md` for Claude Code) |
-| **The repo's skills** | With the `skills` tool: each one's name and description, to open when it applies |
+| **The repo's and plugins' skills** | With the `skills` tool: each one's name and description, to open when it applies |
 | **An agent's `skills:`** | Always, in full, when it starts |
 | **The goal's `instructions`** | Always, in full: what the repo doesn't have |
 | **Your own, in `~/.claude`** | Never, unless the goal names them |
 
 **A `skills` tool,** beside `read`, `edit`, `shell`, `search` and `fetch`. With it, an
-agent is told of the repo's skills (in `.agents/skills`, and its vendor's folder) and
-opens one when it applies. Without it, it gets no others than the ones its `skills:`
+agent is told of the repo's skills (in `.agents/skills`, and its vendor's folder), and
+every skill of the goal's plugins, and opens one when it applies. Without it, it gets no others than the ones its `skills:`
 loads. As in Claude Code, where leaving out `Skill` does the same. It needs `read`,
 since the agent opens a skill by reading it: the engine refuses one without the other.
 
@@ -182,9 +183,6 @@ file no longer lists everything an agent gets.
 - **Your own instructions and skills** stay out: they're per person, per machine and per
   vendor, and a goal run on another machine shouldn't depend on them. Name a file in
   the goal's `instructions`, or put a skill in the library.
-- **The library's and plugins' skills** aren't offered to every agent: one gets them
-  only when its `skills:` names them. A library can be large, and each skill offered is
-  a line in every run.
 - **Telos gives skills itself,** rather than turning on the vendor's `Skill` tool, since
   a skill can carry hooks and `allowed-tools` that would widen the agent.
 

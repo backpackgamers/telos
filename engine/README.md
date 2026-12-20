@@ -87,11 +87,10 @@ name like `backend:api-style` comes from a plugin instead.
   as Claude Code and Copilot load an agent's `skills`. Each run pays for their whole
   text, so list only what it always needs. One with files beside its `SKILL.md` needs
   `read`, for the agent to open them.
-- **With the `skills` tool, the repo's others are offered:** its instructions list each
-  one's `description`, from the frontmatter, and where its `SKILL.md` is, and the agent
-  reads one when it applies. It needs `read`. Without the tool, it gets only the ones
-  it lists, as a Claude Code agent without `Skill` does. A plugin's skills are never
-  offered: an agent gets them only by listing them.
+- **With the `skills` tool, the others are offered:** the repo's and every plugin's. Its
+  instructions list each one's `description`, from the frontmatter, and where its
+  `SKILL.md` is, and the agent reads one when it applies. It needs `read`. Without the
+  tool, it gets only the ones it lists, as a Claude Code agent without `Skill` does.
 - **The CLI doesn't load any itself,** since a skill can carry hooks and permissions
   that would widen the agent. Other frontmatter fields are ignored.
 - **A skill needs a `description`.** A broken one in the repo stops every goal whose

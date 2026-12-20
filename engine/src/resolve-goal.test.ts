@@ -154,6 +154,16 @@ describe("plugins and instruction files", () => {
     write("plugin/skills/api-style/SKILL.md", STYLE);
   });
 
+  it("have every skill offered, like the repo's, with the skills tool", async () => {
+    write("plugin/skills/naming/SKILL.md", "---\ndescription: Names.\n---\nName things well.");
+    const names = async (skills: string[], tools: object = { skills: true }) =>
+      (await resolved({ plugins, ...withSkills(skills, { tools: { ...readOnly, ...tools } }) })).agents.reviewer?.offeredSkills.map((s) => s.name);
+    expect(await names([])).toEqual(["test-runner", "backend:api-style", "backend:naming"]);
+    // One it lists is given in full instead.
+    expect(await names(["backend:naming"])).toEqual(["test-runner", "backend:api-style"]);
+    expect(await names([], {})).toEqual([]);
+  });
+
   it("give skills named <plugin>:<name>, beside the repo's", async () => {
     const result = await resolved({ plugins, ...withSkills(["backend:api-style", "test-runner"]) });
     expect(result.agents.reviewer?.skills).toEqual([

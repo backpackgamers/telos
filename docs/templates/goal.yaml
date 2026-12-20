@@ -41,7 +41,8 @@ runner: claude-code
 
 # Optional: more places to find skills, beside the repo. Each is a Claude Code plugin
 # folder: absolute, or relative to this file's folder. Agents name its skills as
-# <plugin>:<name>. Its agents aren't used.
+# <plugin>:<name>, and with the skills tool are offered all of them, as the repo's.
+# Its agents aren't used.
 plugins:
   - ../plugins/backend
 

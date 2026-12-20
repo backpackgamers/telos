@@ -50,7 +50,7 @@ export interface ResolvedAgent {
   tools: Tools;
   /** The ones it lists: given in full when it starts. */
   skills: ResolvedSkill[];
-  /** The repo's others, with the skills tool: it's told what each is for, and reads one when it applies. */
+  /** The repo's and the plugins' others, with the skills tool: it's told what each is for, and reads one when it applies. */
   offeredSkills: ResolvedSkill[];
 }
 
@@ -287,9 +287,21 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     };
   };
   const repoInstructionsFor = once((vendor) => repoInstructionsOf(vendor));
-  const repoSkillsFor = once(async (vendor, at) => {
+  /** Every skill the goal's plugins have, as `<plugin>:<name>`. */
+  const pluginSkillNames = async (): Promise<string[]> => {
+    const names: string[] = [];
+    for (const plugin of plugins.values()) {
+      for (const file of await plugin.files.list("skills")) {
+        const [skill, rest] = file.split(/\/(.*)/s);
+        if (rest === "SKILL.md" && skill && SKILL_NAME.test(skill) && !skill.includes(":")) names.push(`${plugin.name}:${skill}`);
+      }
+    }
+    return names.sort();
+  };
+  // The repo's and the plugins': what an agent with the skills tool is offered.
+  const offeredFor = once(async (vendor, at) => {
     const skills: ResolvedSkill[] = [];
-    for (const skillName of await repoSkillNames(vendor)) {
+    for (const skillName of [...(await repoSkillNames(vendor)), ...(await pluginSkillNames())]) {
       const skill = await readSkill(at, skillName, vendor);
       if (skill) skills.push(skill);
     }
@@ -309,7 +321,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       const skill = await readSkill(`${at}.skills[${i}]`, skillName, vendor);
       if (skill) skills.push(skill);
     }
-    const offeredSkills = agent.tools.skills ? (await repoSkillsFor(vendor, `${at}.tools`)).filter((skill) => !agent.skills.includes(skill.name)) : [];
+    const offeredSkills = agent.tools.skills ? (await offeredFor(vendor, `${at}.tools`)).filter((skill) => !agent.skills.includes(skill.name)) : [];
     const { runner, model, tools } = agent;
     const own = await readInstructions(`${at}.instructions`, agent.instructions);
     // What the goal gives anyway isn't given twice.
