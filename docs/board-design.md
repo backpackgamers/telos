@@ -83,9 +83,10 @@ telos build login --project app.yaml --loop build-and-review --agents agents.yam
 **Skills are a plugin.** The library has `skills/` and nothing that runs code, so it's
 already a plugin to the engine. The builder adds it to a goal's `plugins` when an agent
 uses one of its skills, and its skills are `library:<name>`, from the folder's name. A
-plugin only lets the engine find a name: each agent gets only the skills it lists. Within a library agent, a plain
-`skills: [house-style]` means the library's own skill: the builder writes it as
-`library:house-style` when it copies the agent in.
+plugin only lets the engine find a name: an agent gets a plugin's skills only when its
+`skills:` names them. Within a library agent, a plain `skills: [house-style]` means the
+library's own skill: the builder writes it as `library:house-style` when it copies the
+agent in.
 
 **What it costs a goal that uses its skills:** the library's path is in the goal's `plugins`, so a goal moved
 to another machine needs the library at the same path, as plugins do already. The board
@@ -93,42 +94,117 @@ builds a goal when it starts, so its goals always use the library where it is.
 
 ## A repo's instructions and skills
 
-**Agents get none by themselves.** Working in a repo with Claude Code at a terminal,
-you get its `CLAUDE.md` and its skills, and your own from `~/.claude`. A telos agent
-gets neither: the Claude runner passes `--restricted`, which leaves out `CLAUDE.md` as
-well as settings, and never enables the `Skill` tool. Checked with real runs (see
-[other vendors](../engine/docs/other-vendors.md)). Turning that loading back on would
-also let a repo's settings widen an agent's tools, and each vendor loads different
-files, so telos gives them itself, the same way to every agent.
+DRAFT, 2026-12-20. Not built, except `instructions` as text or files.
 
-**Instructions: listed in the Project. Built.** `instructions` is text, or a file when it
-names one, in a goal, a Project and an agent alike. A file in the repo is read
-from the commit the work starts from, as skills are:
+**Agents get none by themselves today.** Working in a repo with Claude Code at a
+terminal, you get its `CLAUDE.md` and its skills, and your own from `~/.claude`. A telos
+agent gets neither: the Claude runner passes `--restricted`, which leaves out
+`CLAUDE.md` as well as settings, and never enables the `Skill` tool. Checked with real
+runs (see [other vendors](../engine/docs/other-vendors.md)). An agent follows a repo's
+house rules only if the goal names them, which is easy to forget.
+
+**And `skills:` means something else than at the vendors.** In telos it's an allow list:
+the agent sees only those skills, by description. In Claude Code an agent's `skills`
+are loaded in full when it starts, and it can still use every other skill of the repo's
+and the user's through the `Skill` tool; to stop that, the agent leaves `Skill` out of
+its tools. Copilot's custom agents have `skills` too, "to load into the agent's
+context", and find a repo's skills by themselves. People who know either would be
+surprised by telos.
+
+### The plan: work as the vendors do
+
+Every agent works as it would in the repo at a terminal, as far as that's safe and
+reproducible:
+
+| | What an agent gets |
+|---|---|
+| **The repo's instructions** | Always: `AGENTS.md`, and its vendor's file (`CLAUDE.md` for Claude Code) |
+| **The repo's skills** | With the `skills` tool: each one's name and description, to open when it applies |
+| **An agent's `skills:`** | Always, in full, when it starts |
+| **The goal's `instructions`** | Always, in full: what the repo doesn't have |
+| **Your own, in `~/.claude`** | Never, unless the goal names them |
+
+**A `skills` tool,** beside `read`, `edit`, `shell`, `search` and `fetch`. With it, an
+agent is told of the repo's skills (in `.agents/skills`, and its vendor's folder) and
+opens one when it applies. Without it, it gets no others than the ones its `skills:`
+loads. As in Claude Code, where leaving out `Skill` does the same. It needs `read`,
+since the agent opens a skill by reading it: the engine refuses one without the other.
+
+**`skills:` loads them in full,** in the agent's instructions, when it starts, as Claude
+Code and Copilot do. It's for what the agent always needs: each run pays for the whole
+text. A skill's other files are still read when needed, so a skill with more than
+`SKILL.md` needs `read`. The names find a skill as now: plain in the repo,
+`<plugin>:<name>` in a plugin, and the library's through the builder.
+
+**The repo's instructions, by themselves.** The engine reads them when it resolves the
+goal, from the commit the work starts from, as it reads skills. So the same goal on the
+same commit gets the same text.
+
+- **Which files:** `AGENTS.md` for every agent, and its vendor's own beside it. That's
+  what each would load at a terminal, so in a goal with agents of two vendors, each gets
+  its own. The `Vendor` interface says which file is its own, beside `skillsDir`:
+  nothing outside the Claude implementation writes `CLAUDE.md`.
+- **The repo's root only,** for a first version. Claude Code also reads a folder's
+  `CLAUDE.md` when it works in that folder.
+- **Imports:** a `CLAUDE.md` that's just `@AGENTS.md` is common. How a file imports
+  another is the vendor's syntax, so the `Vendor` follows it. The same text is given
+  only once, however many ways it comes.
+- **A way to turn them off,** for a repo whose `CLAUDE.md` is long, or written for people
+  at a terminal. In the workspace, since they're the repo's, so every goal built from
+  the Project gets the same, and the goal says so:
+
+```yaml
+# the Project, and so the goals built from it
+workspace:
+  path: ../app
+  repoInstructions: false   # don't give agents the repo's AGENTS.md and CLAUDE.md. Default: true
+```
+
+**The goal's `instructions` are for what the repo doesn't have:** a team's rules kept
+elsewhere, rules for working in telos, such as how to write a goal branch's commits, or
+a file in the repo that isn't loaded by itself, such as `docs/conventions.md`. A file
+listed and loaded anyway is given once.
 
 ```yaml
 # the Project
 instructions:
-  - ../app/AGENTS.md
+  - ../team/house-rules.md
+  - ../app/docs/conventions.md
   - Run pnpm lint before you finish.
 ```
 
-**What it costs:** instruction files are in full in every run, so they cost tokens each
-time. Skills cost about a line each until one is used: an agent sees a skill's name and
-description, and reads the rest when it decides to. Leaving the repo's out saves little,
-and risks agents breaking its house rules.
+**What each run got is kept,** in its folder: the instructions in `instructions.md`, with
+the skills listed there. The board shows them under "What it was told", since the goal
+file no longer lists everything an agent gets.
 
-### Still to do
+### Where telos still differs, on purpose
 
-- **Skills for every agent,** in the Project: `skills: [db-migrations]`, which the
-  builder adds to each agent that can `read`. Plain names already find the repo's.
-- **One goal, one more skill,** without editing the agent: to be designed, now that a
-  role's value is just its agent. The Project's `skills` may be enough.
-- **Filled in when a project is added:** the board finds the repo's instruction files
-  and skills, and shows them ticked, so they're listed from the start. Later, the
-  project page says when the repo has one the Project doesn't list. Which file names to
-  look for (`CLAUDE.md`, `.claude/skills`) is the `Vendor` interface's to say.
-- **Your own** stay out unless listed: a Project can name an absolute path, and the
-  library is where shared skills go.
+- **Your own instructions and skills** stay out: they're per person, per machine and per
+  vendor, and a goal run on another machine shouldn't depend on them. Name a file in
+  the goal's `instructions`, or put a skill in the library.
+- **The library's and plugins' skills** aren't offered to every agent: one gets them
+  only when its `skills:` names them. A library can be large, and each skill offered is
+  a line in every run.
+- **Telos gives skills itself,** rather than turning on the vendor's `Skill` tool, since
+  a skill can carry hooks and `allowed-tools` that would widen the agent.
+
+### What it costs
+
+- **Tokens:** the repo's instructions are in full in every run, as they are at a
+  terminal. Skills offered cost about a line each, until one is used. Skills an agent
+  lists cost their whole text in each run.
+- **Existing goals change meaning:** an agent's skills are loaded in full rather than
+  offered, and agents see the repo's instructions. `goals/v1alpha1` is a draft, so it
+  changes outright, as `instructionFiles` did. An agent that should be offered skills,
+  rather than given them, gets the `skills` tool and drops them from `skills:`.
+
+### Still open
+
+1. **Imports:** follow `@` in `CLAUDE.md` only, or also a vendor's other ways?
+2. **Instructions in subfolders,** later: give them all, or only the folders a step names?
+3. **A size limit** for the repo's instructions: warn above some size?
+4. **One goal, one more skill,** without editing the agent: with the `skills` tool and the
+   repo's skills offered, it may not be needed.
 
 ## A goal's life on the board
 
@@ -288,8 +364,8 @@ is React, in `board/web/`.
 13. Finished cards leave the board after a few days, and Search finds them.
 14. `telos board`, which starts the board and opens it.
 
-**A repo's instructions and skills,** for every agent: what's left is
-[above](#a-repos-instructions-and-skills): skills for every agent, one more skill for one goal, and filling both in when a project is added.
+**A repo's instructions and skills,** for every agent, and `skills:` loaded in full as
+the vendors do: the plan is [above](#a-repos-instructions-and-skills).
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.
