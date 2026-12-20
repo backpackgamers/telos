@@ -67,7 +67,7 @@ Git URLs and other machines aren't supported: a path is a folder this machine ca
 **Agents are defined in the goal**, with neutral tools, and never looked up in a
 vendor's folders. Every agent a step or review names must be in the goal's `agents`.
 Reusable know-how belongs in skills, which every vendor can read. To share agents
-between goals, build goals from parts: an agents file, and agent files (`file:`).
+between goals, build goals from parts: an agents file, and agent files (`from:`).
 
 **Skills stay where the vendor expects them:** `.claude/skills` for Claude Code. A
 name like `backend:api-style` comes from a plugin instead.

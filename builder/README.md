@@ -29,7 +29,7 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **Agents are roles:** a loop says `coder`, and the agents file says who that is. The goal
   gets only the agents its loop uses. Every one the loop names must be in the file, since
   agents aren't looked up anywhere else.
-- **Agent files** hold one agent each. An agents file names one with `file:`, a path from
+- **Agent files** hold one agent each. An agents file names one with `from:`, a path from
   its folder, and can change only its `model`. The goal gets a copy, with the project's vars
   filled in, and lists the file among its sources. It runs on its own `runner`, or else the
   agents file's, or else `defaultRunner`.

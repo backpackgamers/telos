@@ -18,4 +18,4 @@ agents:
       Look at files with your other tools.
 
   # In its own file, so other agents files could share it too.
-  reviewer: { file: ./reviewer.yaml }
+  reviewer: { from: ./reviewer.yaml }

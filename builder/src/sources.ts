@@ -37,15 +37,15 @@ const project = z.strictObject({
   vars: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]*$/, 'must be letters, digits, "-" and "_"'), text).optional(),
 });
 
-/** An agent in its own file, which an agents file names with `file:`. */
+/** An agent in its own file, which an agents file names with `from:`. */
 const agentFile = inlineAgent.extend({ apiVersion, kind: z.literal("Agent", "must be Agent") });
 
 /** An agent file, from this file's folder. Only its model can be changed here. */
-const fromFile = z.strictObject({ file: text, model: text.optional() });
+const fromFile = z.strictObject({ from: text, model: text.optional() });
 
-/** `file` decides which kind it is, so the errors are about that kind only. */
+/** `from` decides which kind it is, so the errors are about that kind only. */
 const entry = z.unknown().transform((value, ctx): z.output<typeof fromFile> | z.output<typeof agent> => {
-  const isFile = typeof value === "object" && value !== null && "file" in value;
+  const isFile = typeof value === "object" && value !== null && "from" in value;
   const result = (isFile ? fromFile : agent).safeParse(value);
   if (result.success) return result.data;
   for (const issue of result.error.issues) ctx.addIssue({ ...issue } as Parameters<typeof ctx.addIssue>[0]);

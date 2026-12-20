@@ -124,11 +124,11 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const fromFile = new Map<string, string>(); // role → its agent file
   const goalAgentEntries: [string, unknown][] = [];
   for (const [key, written] of goalAgents) {
-    if (!(typeof written === "object" && written !== null && "file" in written)) {
+    if (!(typeof written === "object" && written !== null && "from" in written)) {
       goalAgentEntries.push([key, fill(agents, written, ["agents", key])]);
       continue;
     }
-    const { file: relative, model } = written as { file: string; model?: string };
+    const { from: relative, model } = written as { from: string; model?: string };
     const file = path.resolve(path.dirname(agents.file), relative);
     if (!agentFiles.has(file)) {
       const source = await read<AgentFile>(file, AGENT);

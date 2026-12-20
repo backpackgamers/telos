@@ -258,15 +258,15 @@ instructions: You code.
 
 describe("agent files", () => {
   /** An agents file whose coder and reviewer roles come from files. */
-  const team = (coder: string, reviewer = "file: ./team/coder.yaml", top = "runner: claude-code\n") =>
-    `apiVersion: goals/v1alpha1\nkind: Agents\n${top}agents:\n  coder: { ${coder} }\n  reviewer: { ${reviewer} }\n  unused: { file: ./nope.yaml }\n`;
+  const team = (coder: string, reviewer = "from: ./team/coder.yaml", top = "runner: claude-code\n") =>
+    `apiVersion: goals/v1alpha1\nkind: Agents\n${top}agents:\n  coder: { ${coder} }\n  reviewer: { ${reviewer} }\n  unused: { from: ./nope.yaml }\n`;
   beforeEach(() => {
     write("shared/team/coder.yaml", AGENT);
     write("shared/loop.yaml", LOOP.replace("agent: reviewer", "agent: reviewer"));
   });
 
   it("are copied in, once however many roles they play", async () => {
-    write("shared/agents.yaml", team("file: ./team/coder.yaml", "file: team/coder.yaml, model: opus"));
+    write("shared/agents.yaml", team("from: ./team/coder.yaml", "from: team/coder.yaml, model: opus"));
     const result = await build();
     expect(result.ok && result.sources).toEqual([at("projects/app.yaml"), at("shared/agents.yaml"), at("shared/team/coder.yaml"), at("shared/loop.yaml")]);
     const goal = result.ok && parseGoal(result.text);
@@ -282,23 +282,23 @@ describe("agent files", () => {
 
   it("can name their own runner, and need one from somewhere", async () => {
     write("shared/team/coder.yaml", AGENT.replace("kind: Agent\n", "kind: Agent\nrunner: other\n"));
-    write("shared/agents.yaml", team("file: ./team/coder.yaml"));
+    write("shared/agents.yaml", team("from: ./team/coder.yaml"));
     const own = await build();
     expect(own.ok && own.text).toContain("  coder:\n    runner: other\n");
 
     write("shared/team/coder.yaml", AGENT);
-    write("shared/agents.yaml", team("file: ./team/coder.yaml", undefined, ""));
+    write("shared/agents.yaml", team("from: ./team/coder.yaml", undefined, ""));
     expect(await errors()).toEqual(["coder.yaml:1 : needs a runner: set one here, at the top of the agents file, or a default runner"]);
     expect(await build({ defaultRunner: "other" })).toMatchObject({ ok: true, text: expect.stringContaining("\nrunner: other\n") });
   });
 
   it("say which file and line a mistake is in", async () => {
-    write("shared/agents.yaml", team("file: ./team/coder.yaml, use: coder"));
+    write("shared/agents.yaml", team("from: ./team/coder.yaml, use: coder"));
     expect(await errors()).toEqual(["agents.yaml:5 agents.coder.use: unknown field"]);
-    write("shared/agents.yaml", team("file: ./team/coder.yaml", "file: ./team/gone.yaml"));
+    write("shared/agents.yaml", team("from: ./team/coder.yaml", "from: ./team/gone.yaml"));
     expect(await errors()).toEqual([expect.stringMatching(/^gone\.yaml:- : couldn't read it: ENOENT/)]);
     write("shared/team/coder.yaml", AGENT.replace("[read, shell", "[fly, shell"));
-    write("shared/agents.yaml", team("file: ./team/coder.yaml", "file: ./loop.yaml"));
+    write("shared/agents.yaml", team("from: ./team/coder.yaml", "from: ./loop.yaml"));
     expect(await errors()).toEqual([
       'coder.yaml:4 tools[0]: must be read, edit, shell, search or fetch; shell and fetch can take a list, e.g. shell: ["pnpm *"]',
       "loop.yaml:2 kind: must be Agent",

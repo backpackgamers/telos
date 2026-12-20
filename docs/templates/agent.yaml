@@ -1,5 +1,5 @@
 # Agent template: one agent in its own file, which agents files can share. An agents
-# file names it with file:, and a built goal gets a copy. goal.yaml explains the fields.
+# file names it with from:, and a built goal gets a copy. goal.yaml explains the fields.
 # DRAFT: goals/v1alpha1 may still change.
 
 apiVersion: goals/v1alpha1

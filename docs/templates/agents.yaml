@@ -32,5 +32,5 @@ agents:
   # An agent in its own file (see agent.yaml), from this file's folder. The goal gets
   # a copy. Only its model can be changed here.
   platform:
-    file: ./platform-engineer.yaml
+    from: ./platform-engineer.yaml
     # model: claude-haiku-5-5
