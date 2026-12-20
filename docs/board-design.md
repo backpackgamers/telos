@@ -157,18 +157,21 @@ A first sketch:
 
 ## What changes outside the board
 
+Done, except where it says maybe:
+
 - **builder**
   - Takes parts as text, not only paths, so the board can build from its database. The
     CLI keeps passing paths.
   - Finds library agents and loops by plain name.
-  - Adds the library to a goal's `plugins` when its skills are used, and writes a library agent's plain
-    skill names as `library:<name>`.
+  - Adds the library to a goal's `plugins` when its skills are used, and writes a library
+    agent's plain skill names as `library:<name>`.
+  - Reads and saves the user's settings (`config.ts`, from the CLI), so the board reads
+    the same ones.
 - **cli**
   - Reads `library` from `config.yaml`, and passes it to the builder.
   - Maybe: `--agents` optional again, with roles looked for in the library.
-  - `config.ts` moves to a small shared package, or into the builder, so the board reads
-    the same settings.
-- **engine:** nothing for a first version. Maybe later:
+- **engine:** exports `loadPlugin`, so the builder names the library as the engine does.
+  Nothing else for a first version. Maybe later:
   - "Pause after this step", which groundctrl has. Today the engine can only stop.
 
 ## From groundctrl

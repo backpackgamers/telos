@@ -1,5 +1,6 @@
-// The user's settings, in ~/.telos/config.yaml. Only `telos build` uses them, for what
-// the files leave out. The goals it makes say everything, so they run the same anywhere.
+// The user's settings, in ~/.telos/config.yaml, shared by the telos command and the board.
+// Only building uses them, for what the parts leave out: the goals built say everything,
+// so they run the same anywhere.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";

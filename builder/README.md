@@ -56,5 +56,9 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   `goalDir`. Absolute ones stay as they are.
 - **The branch** is `goals/<name>`. To use another, change it in the built goal.
 - **Comments** in the shared files aren't copied.
+- **The user's settings**, in `~/.telos/config.yaml`, are read here too, so the `telos`
+  command and the board share them: `readConfig(dir)` gives `defaultRunner` and
+  `library`, and `libraryDir(dir, config)` is the library, `library` beside the file
+  unless it says otherwise. `saveConfig` writes them.
 - **It checks the format only.** Whether the repo, agents and skills exist is for
   `resolveGoal`, or `telos check`.
