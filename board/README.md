@@ -8,28 +8,39 @@ it's heading for are in [`docs/board-mockups/`](../docs/board-mockups/index.html
 pnpm --filter @telos/board start   # http://localhost:4380, or set TELOS_BOARD_PORT
 ```
 
-So far it's the first slice: add a goal file, run it, and watch its events live. It
-asks you its questions and approvals, stops, and resumes, also after the board was
-stopped while a goal ran. Projects, the library, building goals and the columns come
-next.
+The server has projects, the library, goals and their columns. The page for them is
+being built: until it is, `start` has no page to serve.
+
+A **project** is a folder: a git repo gets a worktree for each goal, branched from the
+branch it's on, and any other folder is worked in as it is. Its settings are a Project
+file, the builder's format, edited as YAML. A **goal** keeps its choices (a title, an
+objective, a loop from the library and an agent for each of the loop's roles) while
+it's in Backlog or Ready. Moving it to Ready starts it: the builder makes its goal file
+then, and from then on it runs that file, so later changes to the project or the
+library don't reach it. Its column follows from what it does: In Progress, Needs Input,
+Complete or Stopped.
 
 ## How it's built
 
-- **`src/board.ts`, `Board`:** runs goals with `runGoal`, and keeps what it's told.
-  Everything a goal does is the engine's: the board waits for a person when the engine
-  asks, and works out a status from whether the goal is running, waiting, or how it
-  ended. Tests drive it with a fake runner.
+- **`src/board.ts`, `Board`:** projects, the library and goals. What a file means is
+  the builder's: the library is read and checked with `readLibrary`, and goals are made
+  with `buildGoal`. What a goal does is the engine's: the board runs it with `runGoal`,
+  waits for a person when the engine asks, and works out a status and a column from
+  whether it's running, waiting, or how it ended. Tests drive it with a fake runner.
+- **`src/git.ts`:** whether a folder is a repo and the branch it's on, and whether a
+  branch name is free.
 - **`src/store.ts`, `Store`:** the database, `~/.telos/board.db`, through `node:sqlite`.
-  Goals with the goal file they run, which is never changed; their events, in order, as
-  JSON; and the last progress to resume from. `PRAGMA user_version` counts the
-  migrations that have run.
+  Projects; goals, with their choices and then the goal file they run, which is never
+  changed; their events, in order, as JSON; and the last progress to resume from.
+  `PRAGMA user_version` counts the migrations that have run.
 - **`src/server.ts`:** the page, `/brand/`, a JSON API over `Board`, and server-sent
   events. A goal's stream starts with the goal as it is, so nothing falls between.
-- **`public/`:** the page, plain HTML and JavaScript with no build step. It shows what
-  the server sends, and decides nothing.
+- **`public/`:** the first slice's page, to be replaced by a React page that Vite
+  builds into `dist/`. It shows what the server sends, and decides nothing.
 
 Each goal's agent runs get a folder in `~/.telos/work/<goal id>`, and worktrees go in
-`~/.telos/worktrees`, as with the `telos` command.
+`~/.telos/worktrees`, as with the `telos` command. Settings and the library are the
+command's too: `~/.telos/config.yaml`.
 
 ## Only for this machine
 

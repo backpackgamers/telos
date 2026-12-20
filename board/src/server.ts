@@ -4,12 +4,14 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
+import type { LibraryKind } from "@telos/builder";
 import type { Approval } from "@telos/engine";
-import type { Board, Update } from "./board.ts";
+import type { Board, Done, GoalDetail, Update } from "./board.ts";
+import type { Place } from "./store.ts";
 
 export interface ServerOptions {
-  /** The page's own files. Absolute. */
-  publicDir: string;
+  /** The page, as Vite builds it. Absolute. */
+  pageDir: string;
   /** Served at /brand/: the logo, palette and motion. Absolute. */
   brandDir: string;
 }
@@ -22,6 +24,7 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".ico": "image/x-icon",
   ".json": "application/json",
+  ".woff2": "font/woff2",
 };
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_BODY = 1024 * 1024;
@@ -39,7 +42,7 @@ export function createBoardServer(board: Board, options: ServerOptions): Server 
     handle(board, options, req, res).catch((err: unknown) => {
       const status = err instanceof HttpError ? err.status : 500;
       if (res.headersSent) return void res.end();
-      send(res, status, { error: err instanceof Error ? err.message : String(err) });
+      send(res, status, { ok: false, errors: [err instanceof Error ? err.message : String(err)] });
     });
   });
 }
@@ -47,60 +50,123 @@ export function createBoardServer(board: Board, options: ServerOptions): Server 
 async function handle(board: Board, options: ServerOptions, req: IncomingMessage, res: ServerResponse): Promise<void> {
   checkLocal(req);
   const url = new URL(req.url ?? "/", "http://localhost");
-  const parts = url.pathname.split("/").filter(Boolean);
+  const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const method = req.method ?? "GET";
 
   if (parts[0] !== "api") {
     if (method !== "GET") throw new HttpError(405, "only GET here");
     if (parts[0] === "brand") return serveFile(res, options.brandDir, parts.slice(1));
-    return serveFile(res, options.publicDir, parts.length === 0 ? ["index.html"] : parts);
+    // The page routes itself: a path that isn't a file's is the page.
+    if (parts.length > 0 && path.extname(parts.at(-1)!) === "") return serveFile(res, options.pageDir, ["index.html"]);
+    return serveFile(res, options.pageDir, parts);
   }
 
-  const [, collection, id, action] = parts;
-  if (collection === "updates" && method === "GET") return streamAll(board, req, res);
-  if (collection !== "goals") throw new HttpError(404, "no such API");
-
-  if (id === undefined) {
-    if (method === "GET") return send(res, 200, board.goals());
-    if (method === "POST") {
-      const { file } = await body<{ file?: unknown }>(req);
-      if (typeof file !== "string") throw new HttpError(400, "give the goal file: { file }");
-      const added = await board.add(file);
-      return send(res, added.ok ? 201 : 400, added);
+  // The library: its own paths, since a kind and a name follow it.
+  if (parts[1] === "library" && parts.length > 2) {
+    if (method === "POST" && parts[2] === "starter" && parts.length === 3) {
+      const added = await board.addStarterSet();
+      return send(res, added.ok ? 200 : 400, added);
     }
-    throw new HttpError(405, "GET or POST");
+    // Its files: /library/agents/<name>, /library/loops/<name>.
+    if ((parts[2] === "agents" || parts[2] === "loops") && parts[3] !== undefined && parts.length === 4) {
+      const kind = parts[2] as LibraryKind;
+      if (method === "PUT") {
+        const { text: content, oldName } = await body(req);
+        return done(res, await board.saveLibraryFile(kind, parts[3], text(content, "text"), oldName === undefined ? undefined : text(oldName, "oldName")));
+      }
+      if (method === "DELETE") return done(res, await board.deleteLibraryFile(kind, parts[3]), 404);
+    }
+    throw new HttpError(404, "no such API");
   }
 
-  if (action === undefined && method === "GET") {
-    const goal = board.goal(id);
-    if (!goal) throw new HttpError(404, "there's no such goal");
-    return send(res, 200, goal);
-  }
-  if (action === "updates" && method === "GET") return streamGoal(board, id, req, res);
-  if (method !== "POST") throw new HttpError(405, "POST");
+  const route = `${method} /${parts.slice(1).map((p, i) => (i % 2 === 1 ? ":" : p)).join("/")}`;
+  const [, , id, , ...rest] = parts;
+  const param = id ?? "";
 
-  switch (action) {
-    case "run": {
-      const done = await board.run(id);
-      return send(res, done.ok ? 200 : 400, done);
+  switch (route) {
+    // ---------- Projects ----------
+    case "GET /projects":
+      return send(res, 200, board.projects());
+    case "POST /projects": {
+      const { name, folder, test } = await body(req);
+      return made(res, await board.addProject({ name: text(name, "name"), folder: text(folder, "folder"), ...(test !== undefined && { test: text(test, "test") }) }));
     }
-    case "stop":
-      return answered(res, board.stop(id), "it isn't running");
-    case "answer": {
-      const { answer } = await body<{ answer?: unknown }>(req);
-      if (typeof answer !== "string") throw new HttpError(400, "give the answer: { answer }");
-      return answered(res, board.answer(id, answer), "it isn't waiting on a question");
+    case "PATCH /projects/:": {
+      const { name, yaml } = await body(req);
+      return done(res, board.updateProject(param, { ...(name !== undefined && { name: text(name, "name") }), ...(yaml !== undefined && { yaml: text(yaml, "yaml") }) }));
     }
-    case "approve": {
-      const { approved, feedback } = await body<{ approved?: unknown; feedback?: unknown }>(req);
+    case "DELETE /projects/:":
+      return done(res, board.deleteProject(param));
+
+    // ---------- The library ----------
+    case "GET /library":
+      return send(res, 200, await board.library());
+
+    // ---------- Goals ----------
+    case "GET /goals": {
+      const project = url.searchParams.get("project");
+      return send(res, 200, await board.goals(project ?? undefined));
+    }
+    case "POST /goals": {
+      const { projectId, title, objective, loop, roles } = await body(req);
+      return made(
+        res,
+        await board.addGoal({
+          projectId: text(projectId, "projectId"),
+          title: text(title, "title"),
+          ...(objective !== undefined && { objective: text(objective, "objective") }),
+          ...(loop !== undefined && loop !== null && { loop: text(loop, "loop") }),
+          ...(roles !== undefined && { roles: roleMap(roles) }),
+        }),
+      );
+    }
+    case "GET /goals/:": {
+      const goal = await board.goal(param);
+      if (!goal) throw new HttpError(404, "there's no such goal");
+      return send(res, 200, goal);
+    }
+    case "PATCH /goals/:": {
+      const { title, objective, loop, roles } = await body(req);
+      return done(
+        res,
+        await board.updateGoal(param, {
+          ...(title !== undefined && { title: text(title, "title") }),
+          ...(objective !== undefined && { objective: text(objective, "objective") }),
+          ...(loop !== undefined && { loop: loop === null ? null : text(loop, "loop") }),
+          ...(roles !== undefined && { roles: roleMap(roles) }),
+        }),
+      );
+    }
+    case "DELETE /goals/:":
+      return done(res, board.deleteGoal(param));
+    case "GET /goals/:/updates":
+      return streamGoal(board, param, req, res);
+    case "POST /goals/:/move": {
+      const { place, before } = await body(req);
+      if (place !== "backlog" && place !== "ready") throw new HttpError(400, "place must be backlog or ready");
+      return done(res, await board.moveGoal(param, place as Place, before === undefined || before === null ? undefined : text(before, "before")));
+    }
+    case "POST /goals/:/run":
+      return done(res, await board.run(param));
+    case "POST /goals/:/stop":
+      return done(res, board.stop(param) ? { ok: true } : { ok: false, errors: ["it isn't running"] }, 409);
+    case "POST /goals/:/answer": {
+      const { answer } = await body(req);
+      return done(res, board.answer(param, text(answer, "answer")) ? { ok: true } : { ok: false, errors: ["it isn't waiting on a question"] }, 409);
+    }
+    case "POST /goals/:/approve": {
+      const { approved, feedback } = await body(req);
       if (typeof approved !== "boolean") throw new HttpError(400, "say whether it's approved: { approved, feedback }");
       if (!approved && (typeof feedback !== "string" || !feedback.trim())) throw new HttpError(400, "say what should change: { approved: false, feedback }");
       const approval: Approval = approved ? { approved: true } : { approved: false, feedback: feedback as string };
-      return answered(res, board.approve(id, approval), "it isn't waiting on an approval");
+      return done(res, board.approve(param, approval) ? { ok: true } : { ok: false, errors: ["it isn't waiting on an approval"] }, 409);
     }
-    default:
-      throw new HttpError(404, "no such action");
+
+    case "GET /updates":
+      return streamAll(board, req, res);
   }
+
+  throw new HttpError(404, "no such API");
 }
 
 /**
@@ -125,7 +191,7 @@ function parsed(url: string): URL | undefined {
   }
 }
 
-async function body<T>(req: IncomingMessage): Promise<Partial<T>> {
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
@@ -133,15 +199,27 @@ async function body<T>(req: IncomingMessage): Promise<Partial<T>> {
     if (size > MAX_BODY) throw new HttpError(413, "too big");
     chunks.push(chunk as Buffer);
   }
-  const text = Buffer.concat(chunks).toString("utf8");
-  if (!text) return {};
+  const content = Buffer.concat(chunks).toString("utf8");
+  if (!content) return {};
   try {
-    const data: unknown = JSON.parse(text);
+    const data: unknown = JSON.parse(content);
     if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error();
-    return data as Partial<T>;
+    return data as Record<string, unknown>;
   } catch {
     throw new HttpError(400, "send a JSON object");
   }
+}
+
+function text(value: unknown, name: string): string {
+  if (typeof value !== "string") throw new HttpError(400, `${name} must be text`);
+  return value;
+}
+
+function roleMap(value: unknown): Record<string, string> {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !Object.values(value).every((v) => typeof v === "string")) {
+    throw new HttpError(400, "roles must map each role to an agent's name");
+  }
+  return value as Record<string, string>;
 }
 
 function send(res: ServerResponse, status: number, data: unknown): void {
@@ -149,12 +227,16 @@ function send(res: ServerResponse, status: number, data: unknown): void {
   res.end(JSON.stringify(data));
 }
 
-function answered(res: ServerResponse, ok: boolean, otherwise: string): void {
-  send(res, ok ? 200 : 409, ok ? { ok } : { ok, errors: [otherwise] });
+function done(res: ServerResponse, result: Done, failed = 400): void {
+  send(res, result.ok ? 200 : failed, result);
+}
+
+function made(res: ServerResponse, result: { ok: true; id: string } | { ok: false; errors: string[] }): void {
+  send(res, result.ok ? 201 : 400, result);
 }
 
 async function serveFile(res: ServerResponse, dir: string, parts: string[]): Promise<void> {
-  const file = path.resolve(dir, ...parts.map(decodeURIComponent));
+  const file = path.resolve(dir, ...(parts.length === 0 ? ["index.html"] : parts));
   if (!file.startsWith(dir + path.sep)) throw new HttpError(404, "not found");
   let content: Buffer;
   try {
@@ -162,14 +244,41 @@ async function serveFile(res: ServerResponse, dir: string, parts: string[]): Pro
   } catch {
     throw new HttpError(404, "not found");
   }
-  res.writeHead(200, { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-cache" });
+  // Vite names its built files by their content, so they never change.
+  const cache = parts[0] === "assets" ? "public, max-age=31536000, immutable" : "no-cache";
+  res.writeHead(200, { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": cache });
   res.end(content);
 }
 
-/** Starts server-sent events, and stops listening when the page goes. */
-function stream(req: IncomingMessage, res: ServerResponse, listen: (send: (data: unknown) => void) => () => void): void {
+/**
+ * Starts server-sent events: what `snapshot` gives, then each update. Listening starts
+ * first, and updates wait until the snapshot is sent, so nothing falls between. `skip`
+ * leaves out the ones the snapshot already has.
+ */
+function stream<S>(
+  req: IncomingMessage,
+  res: ServerResponse,
+  listen: (listener: (update: Update) => void) => () => void,
+  snapshot: () => Promise<S>,
+  skip: (snapshot: S, update: Update) => boolean = () => false,
+  extra: (update: Update) => Promise<unknown | undefined> = async () => undefined,
+): void {
   res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
-  const stop = listen((data) => res.write(`data: ${JSON.stringify(data)}\n\n`));
+  const write = (data: unknown) => res.write(`data: ${JSON.stringify(data)}\n\n`);
+  let waiting: Update[] | undefined = [];
+  let taken: S | undefined;
+  const handle = (update: Update) => {
+    if (taken !== undefined && skip(taken, update)) return;
+    write(update);
+    void extra(update).then((more) => more !== undefined && write(more));
+  };
+  const stop = listen((update) => (waiting ? waiting.push(update) : handle(update)));
+  void snapshot().then((value) => {
+    taken = value;
+    write({ type: "snapshot", ...value });
+    for (const update of waiting ?? []) handle(update);
+    waiting = undefined;
+  });
   // Proxies and browsers drop a quiet stream.
   const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
   req.on("close", () => {
@@ -181,27 +290,26 @@ function stream(req: IncomingMessage, res: ServerResponse, listen: (send: (data:
 /** Events after which the goal's numbers have changed. */
 const COUNTED = new Set(["agent_paused", "agent_finished", "goal_finished"]);
 
-/**
- * The goal as it is, then each update, and its stats again when they change. Listening
- * starts first, so nothing falls between.
- */
-function streamGoal(board: Board, id: string, req: IncomingMessage, res: ServerResponse): void {
-  if (!board.goal(id)) throw new HttpError(404, "there's no such goal");
-  stream(req, res, (write) => {
-    const stop = board.listen(id, (update: Update) => {
-      write(update);
-      if (update.type === "event" && COUNTED.has(update.event.type)) write({ type: "stats", stats: board.goal(id)?.stats });
-    });
-    write({ type: "snapshot", goal: board.goal(id) });
-    return stop;
-  });
+/** The goal as it is, then each update, and its stats again when they change. */
+async function streamGoal(board: Board, id: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (!(await board.goal(id))) throw new HttpError(404, "there's no such goal");
+  stream<{ goal: GoalDetail | undefined }>(
+    req,
+    res,
+    (listener) => board.listen(id, listener),
+    async () => ({ goal: await board.goal(id) }),
+    // An event the snapshot has, by its run and number.
+    ({ goal }, update) => update.type === "event" && !!goal?.events.some((e) => e.runId === update.event.runId && e.seq === update.event.seq),
+    async (update) => (update.type === "event" && COUNTED.has(update.event.type) ? { type: "stats", stats: (await board.goal(id))?.stats } : undefined),
+  );
 }
 
-/** Every goal as it is, then each one whose status changes. */
+/** Every goal as it is, then each one that changes or goes. */
 function streamAll(board: Board, req: IncomingMessage, res: ServerResponse): void {
-  stream(req, res, (write) => {
-    const stop = board.listen("*", (update: Update) => update.type === "goal" && write(update));
-    write({ type: "snapshot", goals: board.goals() });
-    return stop;
-  });
+  stream(
+    req,
+    res,
+    (listener) => board.listen("*", (update) => update.type !== "event" && listener(update)),
+    async () => ({ goals: await board.goals() }),
+  );
 }

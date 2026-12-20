@@ -1,49 +1,47 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { Board } from "./board.ts";
 import { createBoardServer } from "./server.ts";
-import { Store } from "./store.ts";
-import { GOAL, fakeRunner, makeRepo } from "./testing.ts";
+import { TestBoard } from "./testing.ts";
 
-let root: string;
-let store: Store;
-let board: Board;
+let t: TestBoard;
 let server: Server;
 let base: string;
-const at = (...parts: string[]) => path.join(root, ...parts);
 
 beforeEach(async () => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-server-")));
-  mkdirSync(at("goals"));
-  writeFileSync(at("goals/demo.yaml"), GOAL);
-  makeRepo(at("app"));
-  store = new Store(at("board.db"));
-  board = new Board({ store, workDir: at("work"), worktreesDir: at("worktrees"), runners: { "claude-code": fakeRunner() } });
-  server = createBoardServer(board, {
-    publicDir: path.join(import.meta.dirname, "../public"),
-    brandDir: path.join(import.meta.dirname, "../../brand"),
-  });
+  t = new TestBoard();
+  // As Vite builds it.
+  t.write("page/index.html", '<script src="/assets/app-1a2b.js"></script>');
+  t.write("page/assets/app-1a2b.js", "");
+  server = createBoardServer(t.board, { pageDir: t.at("page"), brandDir: path.join(import.meta.dirname, "../../brand") });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
 });
 afterEach(async () => {
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
-  await board.close();
-  store.close();
-  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  await t.close();
 });
 
-/** A POST from the board's own page. */
-const post = (url: string, body: unknown = {}) =>
-  fetch(`${base}${url}`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify(body) });
+/** A change from the board's own page. */
+const send = (method: string, url: string, body: unknown = {}) =>
+  fetch(`${base}${url}`, { method, headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify(body) });
+const post = (url: string, body: unknown = {}) => send("POST", url, body);
+const json = async (res: Response | Promise<Response>) => (await res).json() as Promise<Record<string, unknown>>;
 
-/** Reads server-sent events from `url` until `until` says stop. Returns what it read. */
-async function read(url: string, until: (data: Record<string, unknown>) => boolean): Promise<Record<string, unknown>[]> {
+/** A project for app/ and a goal in it that's ready to start, made through the API. */
+async function makeGoal(): Promise<{ projectId: string; id: string }> {
+  const project = await json(post("/api/projects", { name: "app", folder: t.at("app"), test: "true" }));
+  const goal = await json(post("/api/goals", { projectId: project["id"], title: "Make it work", objective: "Make it work.", loop: "build-approve", roles: { coder: "coder" } }));
+  return { projectId: project["id"] as string, id: goal["id"] as string };
+}
+
+/**
+ * Reads server-sent events from `url` until `until` says stop, and does `then` once the
+ * first has come, so it can't happen before the stream starts. Returns what it read.
+ */
+async function read(url: string, until: (data: Record<string, unknown>) => boolean, then?: () => Promise<unknown>): Promise<Record<string, unknown>[]> {
   const res = await fetch(`${base}${url}`);
   expect(res.headers.get("content-type")).toContain("text/event-stream");
   const reader = res.body!.getReader();
@@ -61,6 +59,7 @@ async function read(url: string, until: (data: Record<string, unknown>) => boole
       if (!message.startsWith("data: ")) continue;
       const data = JSON.parse(message.slice("data: ".length)) as Record<string, unknown>;
       seen.push(data);
+      if (seen.length === 1) await then?.();
       if (until(data)) {
         await reader.cancel();
         return seen;
@@ -72,14 +71,12 @@ async function read(url: string, until: (data: Record<string, unknown>) => boole
 const statusIs = (status: string) => (data: Record<string, unknown>) => data["type"] === "goal" && (data["goal"] as { status: string }).status === status;
 
 it("runs a goal from the page, and streams it", async () => {
-  const added = await post("/api/goals", { file: at("goals/demo.yaml") });
-  expect(added.status).toBe(201);
-  const { id } = (await added.json()) as { id: string };
-  expect(await (await fetch(`${base}/api/goals`)).json()).toMatchObject([{ id, name: "demo", status: "new" }]);
+  const { projectId, id } = await makeGoal();
+  expect(await json(fetch(`${base}/api/goals?project=${projectId}`))).toMatchObject([{ id, title: "Make it work", column: "backlog", status: "new", problems: [] }]);
 
-  const waiting = read(`/api/goals/${id}/updates`, statusIs("waiting"));
-  expect(await (await post(`/api/goals/${id}/run`)).json()).toEqual({ ok: true });
-  const seen = await waiting;
+  const seen = await read(`/api/goals/${id}/updates`, statusIs("waiting"), async () =>
+    expect(await json(post(`/api/goals/${id}/move`, { place: "ready" }))).toEqual({ ok: true }),
+  );
   // First the goal as it was, then what happened.
   expect(seen[0]).toMatchObject({ type: "snapshot", goal: { id, status: "new", events: [] } });
   expect(seen).toContainEqual(expect.objectContaining({ type: "event", event: expect.objectContaining({ type: "goal_started" }) }));
@@ -91,19 +88,21 @@ it("runs a goal from the page, and streams it", async () => {
   const passed = read(`/api/goals/${id}/updates`, (data) => data["type"] === "snapshot" ? (data["goal"] as { status: string }).status === "passed" : statusIs("passed")(data));
   expect(await (await post(`/api/goals/${id}/approve`, { approved: true })).json()).toEqual({ ok: true });
   await passed;
-  expect(await (await fetch(`${base}/api/goals/${id}`)).json()).toMatchObject({ status: "passed", outcome: { status: "passed" }, stats: { status: "passed" } });
+  expect(await json(fetch(`${base}/api/goals/${id}`))).toMatchObject({ status: "passed", column: "complete", outcome: { status: "passed" }, stats: { status: "passed" } });
 });
 
 it("streams every goal's status", async () => {
-  const all = read("/api/updates", (data) => data["type"] === "goal");
-  const { id } = (await (await post("/api/goals", { file: at("goals/demo.yaml") })).json()) as { id: string };
-  const seen = await all;
-  expect(seen).toEqual([{ type: "snapshot", goals: [] }, { type: "goal", goal: expect.objectContaining({ id, status: "new" }) }]);
+  let id = "";
+  const seen = await read("/api/updates", (data) => data["type"] === "goal", async () => ({ id } = await makeGoal()));
+  expect(seen).toEqual([{ type: "snapshot", goals: [] }, { type: "goal", goal: expect.objectContaining({ id, status: "new", column: "backlog" }) }]);
 });
 
 it("says what's wrong", async () => {
-  expect(await (await post("/api/goals", { file: "demo.yaml" })).json()).toEqual({ ok: false, errors: ["give the goal file's absolute path: demo.yaml"] });
-  expect((await post("/api/goals", { path: "x" })).status).toBe(400);
+  expect(await json(post("/api/projects", { name: "x", folder: "app" }))).toEqual({ ok: false, errors: ["give the folder's absolute path: app"] });
+  expect(await json(post("/api/goals", { projectId: "nope", title: "x" }))).toEqual({ ok: false, errors: ["there's no such project"] });
+  expect((await post("/api/goals", { title: 3 })).status).toBe(400);
+  expect((await post("/api/goals", { projectId: "p", title: "x", roles: { coder: 1 } })).status).toBe(400);
+  expect((await post("/api/goals/nope/move", { place: "done" })).status).toBe(400);
   expect((await fetch(`${base}/api/goals/nope`)).status).toBe(404);
   expect((await post("/api/goals/nope/run")).status).toBe(400);
   expect((await post("/api/goals/nope/stop")).status).toBe(409);
@@ -122,21 +121,43 @@ it("is only for this machine, and only changed from its own page", async () => {
   expect(status).toBe(403);
 
   const from = (origin: string | undefined, type = "application/json") =>
-    fetch(`${base}/api/goals`, { method: "POST", headers: { ...(origin && { origin }), "content-type": type }, body: JSON.stringify({ file: at("goals/demo.yaml") }) });
+    fetch(`${base}/api/projects`, { method: "POST", headers: { ...(origin && { origin }), "content-type": type }, body: JSON.stringify({ name: "app", folder: t.at("app") }) });
   expect((await from(undefined)).status).toBe(403);
   expect((await from("http://evil.example")).status).toBe(403);
   expect((await from("null")).status).toBe(403);
   expect((await from(base, "text/plain")).status).toBe(415);
-  expect(store.goals()).toEqual([]);
+  expect(t.board.projects()).toEqual([]);
 });
 
 it("serves the page and the brand's files, and nothing else", async () => {
   const page = await fetch(`${base}/`);
   expect(page.headers.get("content-type")).toContain("text/html");
-  expect(await page.text()).toContain("/app.js");
-  expect((await fetch(`${base}/app.js`)).headers.get("content-type")).toContain("javascript");
+  expect(await page.text()).toContain("/assets/app-1a2b.js");
+  const script = await fetch(`${base}/assets/app-1a2b.js`);
+  expect(script.headers.get("content-type")).toContain("javascript");
+  expect(script.headers.get("cache-control")).toContain("immutable");
+  // The page routes itself.
+  expect(await (await fetch(`${base}/projects/x`)).text()).toContain("/assets/app-1a2b.js");
   expect((await fetch(`${base}/brand/assets/continuum/web/favicon.svg`)).headers.get("content-type")).toBe("image/svg+xml");
   expect((await fetch(`${base}/brand/%2e%2e/package.json`)).status).toBe(404);
   expect((await fetch(`${base}/%2e%2e/src/main.ts`)).status).toBe(404);
-  expect((await fetch(`${base}/nope.html`)).status).toBe(404);
+  expect((await fetch(`${base}/assets/nope.js`)).status).toBe(404);
+  expect((await fetch(`${base}/brand/nope.svg`)).status).toBe(404);
+});
+
+it("has projects and the library", async () => {
+  const { id } = (await json(post("/api/projects", { name: "app", folder: t.at("app") }))) as { id: string };
+  expect(await json(fetch(`${base}/api/projects`))).toMatchObject([{ id, name: "app", problems: [] }]);
+  expect(await json(send("PATCH", `/api/projects/${id}`, { name: "renamed" }))).toEqual({ ok: true });
+
+  expect(await json(fetch(`${base}/api/library`))).toMatchObject({ agents: [{ name: "coder" }], loops: [{ name: "build-approve", roles: ["coder"] }] });
+  const coder = ((await json(fetch(`${base}/api/library`))) as { agents: { text: string }[] }).agents[0]!.text;
+  expect(await json(send("PUT", "/api/library/agents/tester", { text: coder }))).toEqual({ ok: true });
+  expect((await send("PUT", "/api/library/agents/tester", { text: "kind: Agent" })).status).toBe(400);
+  expect(await json(send("DELETE", "/api/library/agents/tester"))).toEqual({ ok: true });
+  expect((await send("DELETE", "/api/library/agents/tester")).status).toBe(404);
+  expect(await json(post("/api/library/starter"))).toMatchObject({ ok: true, added: ["agents/reviewer", "loops/build-and-review"] });
+
+  expect(await json(send("DELETE", `/api/projects/${id}`))).toEqual({ ok: true });
+  expect(await json(fetch(`${base}/api/projects`))).toEqual([]);
 });

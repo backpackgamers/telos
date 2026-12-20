@@ -1,5 +1,6 @@
 // The board, on http://localhost:4380. Set TELOS_BOARD_PORT for another port.
-// Goals and their events are kept in ~/.telos/board.db.
+// Projects, goals and their events are kept in ~/.telos/board.db, and the settings and
+// library are the CLI's: ~/.telos/config.yaml. The page is Vite's build, in dist/.
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -12,9 +13,9 @@ const port = Number(process.env["TELOS_BOARD_PORT"] ?? 4380);
 mkdirSync(home, { recursive: true });
 
 const store = new Store(path.join(home, "board.db"));
-const board = new Board({ store, workDir: path.join(home, "work"), worktreesDir: path.join(home, "worktrees") });
+const board = new Board({ store, workDir: path.join(home, "work"), worktreesDir: path.join(home, "worktrees"), configDir: home });
 const server = createBoardServer(board, {
-  publicDir: path.join(import.meta.dirname, "../public"),
+  pageDir: path.join(import.meta.dirname, "../dist"),
   brandDir: path.join(import.meta.dirname, "../../brand"),
 });
 server.on("error", (err: NodeJS.ErrnoException) => {

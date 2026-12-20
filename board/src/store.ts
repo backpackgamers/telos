@@ -1,26 +1,58 @@
-// The board's database: SQLite, through node:sqlite. Goals, their events in order, and
-// the progress to resume them from. What's only shown, such as events, is JSON.
+// The board's database: SQLite, through node:sqlite. Projects; goals, with their choices
+// until they start and the goal file they run after; their events in order; and the
+// progress to resume them from. What's only shown, such as events, is JSON.
 import { DatabaseSync } from "node:sqlite";
 import type { GoalEvent, GoalResult, GoalState } from "@telos/engine";
 
 /** How a goal ended: the engine's result, or why it couldn't start. */
 export type Outcome = Pick<GoalResult, "status"> & Partial<Omit<GoalResult, "status">>;
 
-export interface GoalRow {
+export interface ProjectRow {
   id: string;
   name: string;
-  /** Where its relative paths start. Absolute. */
-  goalDir: string;
-  /** The goal file it runs. Never changed: it's the record of what ran, and what resuming uses. */
-  goalText: string;
+  /** The repo, or the folder goals work in. Absolute. Relative paths in the YAML start here. */
+  folder: string;
+  /** A Project file, as the builder reads it. */
+  yaml: string;
   createdAt: string;
+}
+
+/** Stored only until a goal starts: after that, its column follows from what it does. */
+export type Place = "backlog" | "ready";
+
+export interface GoalRow {
+  id: string;
+  projectId: string;
+  title: string;
+  /** Markdown, for every agent. */
+  objective: string;
+  /** A library loop's name. */
+  loop?: string;
+  /** Which library agent plays each role the loop names. */
+  roles: Record<string, string>;
+  /** Missing once it has started. */
+  place?: Place;
+  /** Its order in its column. */
+  position: number;
+  /** Why it couldn't start, the last time it tried. */
+  startErrors: string[];
+  createdAt: string;
+  /** From here on, set when it starts. Also names its branch, goals/<name>. */
+  name?: string;
+  /** Where the goal file's relative paths start. Absolute. */
+  goalDir?: string;
+  /** The goal file it runs. Never changed: it's the record of what ran, and what resuming uses. */
+  goalText?: string;
   /** Missing until it ends, and while it runs again. */
   outcome?: Outcome;
   /** It has run before: with no outcome, the board stopped while it ran. */
   started: boolean;
 }
 
-/** Each one is run once, in order, and `PRAGMA user_version` says how many have been. */
+/**
+ * Each one is run once, in order, and `PRAGMA user_version` says how many have been.
+ * They run with foreign keys off, so a table can be made again.
+ */
 const MIGRATIONS = [
   `CREATE TABLE goals (
      id TEXT PRIMARY KEY,
@@ -40,6 +72,35 @@ const MIGRATIONS = [
      goal_id TEXT PRIMARY KEY REFERENCES goals(id) ON DELETE CASCADE,
      state TEXT NOT NULL
    );`,
+  // Projects, and goals built from them. The first slice's goals came from files, with no
+  // project: they're dropped, with their events.
+  `CREATE TABLE projects (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL UNIQUE,
+     folder TEXT NOT NULL,
+     yaml TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   DELETE FROM events;
+   DELETE FROM progress;
+   DROP TABLE goals;
+   CREATE TABLE goals (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+     title TEXT NOT NULL,
+     objective TEXT NOT NULL,
+     loop TEXT,
+     roles TEXT NOT NULL,
+     place TEXT,
+     position REAL NOT NULL,
+     start_errors TEXT,
+     created_at TEXT NOT NULL,
+     name TEXT,
+     goal_dir TEXT,
+     goal_text TEXT,
+     outcome TEXT
+   );
+   CREATE INDEX goals_by_project ON goals(project_id, position);`,
 ];
 
 type Row = Record<string, unknown>;
@@ -50,7 +111,7 @@ export class Store {
   /** `file` is a path, or ":memory:". */
   constructor(file: string) {
     this.#db = new DatabaseSync(file);
-    this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
     const version = Number((this.#db.prepare("PRAGMA user_version").get() as Row)["user_version"]);
     if (version > MIGRATIONS.length) throw new Error(`${file} is from a newer board (version ${version}); update telos`);
     for (const [i, sql] of MIGRATIONS.entries()) {
@@ -65,20 +126,54 @@ export class Store {
         throw err;
       }
     }
+    this.#db.exec("PRAGMA foreign_keys = ON;");
   }
 
   close(): void {
     this.#db.close();
   }
 
-  addGoal(goal: Pick<GoalRow, "id" | "name" | "goalDir" | "goalText" | "createdAt">): void {
+  // ---------- Projects ----------
+
+  addProject(project: ProjectRow): void {
     this.#db
-      .prepare("INSERT INTO goals (id, name, goal_dir, goal_text, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(goal.id, goal.name, goal.goalDir, goal.goalText, goal.createdAt);
+      .prepare("INSERT INTO projects (id, name, folder, yaml, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(project.id, project.name, project.folder, project.yaml, project.createdAt);
   }
 
-  goals(): GoalRow[] {
-    return this.#db.prepare(`${SELECT_GOAL} ORDER BY created_at DESC, id`).all().map(toGoal);
+  projects(): ProjectRow[] {
+    return this.#db.prepare("SELECT * FROM projects ORDER BY name COLLATE NOCASE").all().map(toProject);
+  }
+
+  project(id: string): ProjectRow | undefined {
+    const row = this.#db.prepare("SELECT * FROM projects WHERE id = ?").get(id);
+    return row && toProject(row);
+  }
+
+  updateProject(id: string, changes: Partial<Pick<ProjectRow, "name" | "folder" | "yaml">>): void {
+    for (const [key, column] of [["name", "name"], ["folder", "folder"], ["yaml", "yaml"]] as const) {
+      const value = changes[key];
+      if (value !== undefined) this.#db.prepare(`UPDATE projects SET ${column} = ? WHERE id = ?`).run(value, id);
+    }
+  }
+
+  /** Deletes it, with its goals and their events. */
+  deleteProject(id: string): void {
+    this.#db.prepare("DELETE FROM projects WHERE id = ?").run(id);
+  }
+
+  // ---------- Goals ----------
+
+  addGoal(goal: Pick<GoalRow, "id" | "projectId" | "title" | "objective" | "loop" | "roles" | "place" | "position" | "createdAt">): void {
+    this.#db
+      .prepare("INSERT INTO goals (id, project_id, title, objective, loop, roles, place, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(goal.id, goal.projectId, goal.title, goal.objective, goal.loop ?? null, JSON.stringify(goal.roles), goal.place ?? null, goal.position, goal.createdAt);
+  }
+
+  goals(projectId?: string): GoalRow[] {
+    const where = projectId === undefined ? "" : "WHERE project_id = ?";
+    const args = projectId === undefined ? [] : [projectId];
+    return this.#db.prepare(`${SELECT_GOAL} ${where} ORDER BY position, created_at`).all(...args).map(toGoal);
   }
 
   goal(id: string): GoalRow | undefined {
@@ -86,9 +181,56 @@ export class Store {
     return row && toGoal(row);
   }
 
+  /** The highest position in a project, so a new goal can go after it. */
+  lastPosition(projectId: string): number {
+    const row = this.#db.prepare("SELECT MAX(position) AS last FROM goals WHERE project_id = ?").get(projectId);
+    return Number(row?.["last"] ?? 0);
+  }
+
+  /** Its choices, while it hasn't started. */
+  updateChoices(id: string, choices: Partial<Pick<GoalRow, "title" | "objective" | "loop" | "roles">>): void {
+    const { title, objective, loop, roles } = choices;
+    if (title !== undefined) this.#db.prepare("UPDATE goals SET title = ? WHERE id = ?").run(title, id);
+    if (objective !== undefined) this.#db.prepare("UPDATE goals SET objective = ? WHERE id = ?").run(objective, id);
+    if ("loop" in choices) this.#db.prepare("UPDATE goals SET loop = ? WHERE id = ?").run(loop ?? null, id);
+    if (roles !== undefined) this.#db.prepare("UPDATE goals SET roles = ? WHERE id = ?").run(JSON.stringify(roles), id);
+  }
+
+  move(id: string, place: Place, position: number): void {
+    this.#db.prepare("UPDATE goals SET place = ?, position = ? WHERE id = ?").run(place, position, id);
+  }
+
+  setStartErrors(id: string, errors: string[]): void {
+    this.#db.prepare("UPDATE goals SET start_errors = ? WHERE id = ?").run(errors.length > 0 ? JSON.stringify(errors) : null, id);
+  }
+
+  /** It has started: its goal file is kept, and its column follows from what it does. */
+  setBuilt(id: string, built: Pick<Required<GoalRow>, "name" | "goalDir" | "goalText">): void {
+    this.#db
+      .prepare("UPDATE goals SET name = ?, goal_dir = ?, goal_text = ?, place = NULL, start_errors = NULL WHERE id = ?")
+      .run(built.name, built.goalDir, built.goalText, id);
+  }
+
+  /** The names its project's goals use, for their branches. */
+  goalNames(projectId: string): Set<string> {
+    return new Set(
+      this.#db
+        .prepare("SELECT name FROM goals WHERE project_id = ? AND name IS NOT NULL")
+        .all(projectId)
+        .map((row) => String(row["name"])),
+    );
+  }
+
+  /** Deletes it, with its events and progress. */
+  deleteGoal(id: string): void {
+    this.#db.prepare("DELETE FROM goals WHERE id = ?").run(id);
+  }
+
   setOutcome(id: string, outcome: Outcome | undefined): void {
     this.#db.prepare("UPDATE goals SET outcome = ? WHERE id = ?").run(outcome ? JSON.stringify(outcome) : null, id);
   }
+
+  // ---------- Events and progress ----------
 
   addEvent(id: string, event: GoalEvent): void {
     this.#db.prepare("INSERT INTO events (goal_id, event) VALUES (?, ?)").run(id, JSON.stringify(event));
@@ -113,17 +255,34 @@ export class Store {
   }
 }
 
-const SELECT_GOAL = `SELECT id, name, goal_dir, goal_text, created_at, outcome,
-  EXISTS (SELECT 1 FROM events WHERE goal_id = goals.id) AS started FROM goals`;
+const SELECT_GOAL = `SELECT *, EXISTS (SELECT 1 FROM events WHERE goal_id = goals.id) AS started FROM goals`;
+
+const text = (value: unknown) => (value == null ? undefined : String(value));
+
+function toProject(row: Row): ProjectRow {
+  return { id: String(row["id"]), name: String(row["name"]), folder: String(row["folder"]), yaml: String(row["yaml"]), createdAt: String(row["created_at"]) };
+}
 
 function toGoal(row: Row): GoalRow {
+  const optional = {
+    loop: text(row["loop"]),
+    place: text(row["place"]) as Place | undefined,
+    name: text(row["name"]),
+    goalDir: text(row["goal_dir"]),
+    goalText: text(row["goal_text"]),
+    outcome: row["outcome"] == null ? undefined : (JSON.parse(String(row["outcome"])) as Outcome),
+  };
   return {
     id: String(row["id"]),
-    name: String(row["name"]),
-    goalDir: String(row["goal_dir"]),
-    goalText: String(row["goal_text"]),
+    projectId: String(row["project_id"]),
+    title: String(row["title"]),
+    objective: String(row["objective"]),
+    roles: JSON.parse(String(row["roles"])) as Record<string, string>,
+    position: Number(row["position"]),
+    startErrors: row["start_errors"] == null ? [] : (JSON.parse(String(row["start_errors"])) as string[]),
     createdAt: String(row["created_at"]),
-    ...(row["outcome"] != null && { outcome: JSON.parse(String(row["outcome"])) as Outcome }),
     started: Number(row["started"]) === 1,
+    // Only the ones it has, since optional fields can't be undefined.
+    ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
   };
 }

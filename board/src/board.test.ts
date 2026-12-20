@@ -1,158 +1,205 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RunRequest, RunResult } from "@telos/engine";
-import { Board, type Status, type Update } from "./board.ts";
-import { Store } from "./store.ts";
-import { GOAL, fakeRunner, makeRepo, writeAndFinish } from "./testing.ts";
-
-let root: string;
-let store: Store;
-let board: Board;
-const at = (...parts: string[]) => path.join(root, ...parts);
-const write = (file: string, text: string) => {
-  mkdirSync(path.dirname(at(file)), { recursive: true });
-  writeFileSync(at(file), text);
-};
+import { columnOf, type Update } from "./board.ts";
+import { fakeRunner, TestBoard, writeAndFinish } from "./testing.ts";
 
 /** What the fake agent does each time it runs. By default, writes a file and finishes. */
 let act: (request: RunRequest) => Partial<RunResult>;
-const coder = writeAndFinish;
-const runner = fakeRunner((request) => act(request));
-
-const newBoard = () => new Board({ store, workDir: at("work"), worktreesDir: at("worktrees"), runners: { "claude-code": runner } });
-
+let t: TestBoard;
 beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-board-")));
-  write("goals/demo.yaml", GOAL);
-  makeRepo(at("app"));
-  act = coder;
-  store = new Store(at("board.db"));
-  board = newBoard();
+  act = writeAndFinish;
+  t = new TestBoard(fakeRunner((request) => act(request)));
 });
-afterEach(async () => {
-  await board.close();
-  store.close();
-  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-});
+afterEach(() => t.close());
 
-/** Resolves when the goal's status is one of these. */
-function until(id: string, ...statuses: Status[]): Promise<void> {
-  return new Promise((resolve) => {
-    if (statuses.includes(board.goal(id)!.status)) return resolve();
-    const stop = board.listen(id, (update) => {
-      if (update.type === "goal" && statuses.includes(update.goal.status)) {
-        stop();
-        resolve();
-      }
-    });
+describe("projects", () => {
+  it("are made for a repo, branching from where it is", async () => {
+    const added = await t.board.addProject({ name: "app", folder: t.at("app"), test: "pnpm test" });
+    expect(added.ok).toBe(true);
+    const [project] = t.board.projects();
+    expect(project).toMatchObject({ name: "app", folder: t.at("app"), problems: [] });
+    expect(project!.yaml).toContain("isolation: worktree\n  base: main\n");
+    expect(project!.yaml).toContain("vars:\n  test: pnpm test\n");
   });
-}
 
-async function added(): Promise<string> {
-  const result = await board.add(at("goals/demo.yaml"));
-  if (!result.ok) throw new Error(result.errors.join("\n"));
-  return result.id;
-}
+  it("are made for a folder that isn't a repo, worked in as it is", async () => {
+    t.write("notes/a.md", "a");
+    expect(await t.board.addProject({ name: "notes", folder: t.at("notes") })).toMatchObject({ ok: true });
+    expect(t.board.projects()[0]!.yaml).toContain("isolation: none");
+    expect(t.board.projects()[0]!.yaml).not.toContain("vars");
+  });
 
-it("runs a goal, keeps its events, and waits for an approval", async () => {
-  const id = await added();
-  expect(board.goals()).toMatchObject([{ id, name: "demo", status: "new" }]);
-  const updates: Update[] = [];
-  board.listen(id, (update) => updates.push(update));
+  it("say what's wrong", async () => {
+    expect(await t.board.addProject({ name: "", folder: "app" })).toEqual({ ok: false, errors: ["give it a name", "give the folder's absolute path: app"] });
+    expect(await t.board.addProject({ name: "x", folder: t.at("nope") })).toEqual({ ok: false, errors: [`there's no folder ${t.at("nope")}`] });
+    await t.board.addProject({ name: "app", folder: t.at("app") });
+    expect(await t.board.addProject({ name: "App", folder: t.at("app") })).toEqual({ ok: false, errors: ['there\'s a project named "App" already'] });
+    const id = t.board.projects()[0]!.id;
+    expect(t.board.updateProject(id, { yaml: "kind: Project" })).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
+    expect(t.board.updateProject(id, { name: "renamed" })).toEqual({ ok: true });
+    expect(t.board.projects()[0]!.name).toBe("renamed");
+  });
 
-  expect(await board.run(id)).toEqual({ ok: true });
-  expect(await board.run(id)).toEqual({ ok: false, errors: ["it's running already"] });
-  await until(id, "waiting");
-  expect(board.goal(id)).toMatchObject({ status: "waiting", waiting: { kind: "approval", step: "build", round: 1, summary: "Built it.", changes: ["A\tmade.txt"] } });
-  expect(board.answer(id, "no question was asked")).toBe(false);
-
-  expect(board.approve(id, { approved: true })).toBe(true);
-  await until(id, "passed");
-  const goal = board.goal(id)!;
-  expect(goal).toMatchObject({ status: "passed", outcome: { status: "passed", branch: "goals/demo" } });
-  expect(goal.waiting).toBeUndefined();
-  // Every event, in order, and the same ones the page was sent.
-  expect(goal.events.map((e) => e.type)).toEqual(expect.arrayContaining(["goal_started", "approval_asked", "approval_given", "goal_finished"]));
-  expect(goal.events.map((e) => e.seq)).toEqual([...goal.events.map((e) => e.seq)].sort((a, b) => a - b));
-  expect(updates.flatMap((u) => (u.type === "event" ? [u.event] : []))).toEqual(goal.events);
-  expect(goal.stats).toMatchObject({ status: "passed", agentRuns: 1 });
-  expect(readFileSync(at("worktrees/app-goals-demo/made.txt"), "utf8")).toContain("Make it work.");
-  // The agent run's folder is the board's.
-  expect(existsSync(at("work", id))).toBe(true);
+  it("are deleted with their goals, unless one is running", async () => {
+    const { projectId, id } = await t.goal();
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    expect(t.board.deleteProject(projectId)).toEqual({ ok: false, errors: ["stop its running goals first"] });
+    t.board.stop(id);
+    await t.until(id, "stopped");
+    expect(t.board.deleteProject(projectId)).toEqual({ ok: true });
+    expect(await t.board.goals()).toEqual([]);
+  });
 });
 
-it("asks a person an agent's question, with the agent waiting", async () => {
-  let asked = false;
-  act = (request) => {
-    if (!asked) {
+describe("goals", () => {
+  it("keep their choices in the Backlog, and say what's missing", async () => {
+    const { projectId } = await t.goal();
+    const added = await t.board.addGoal({ projectId, title: "Second" });
+    const id = added.ok ? added.id : "";
+    expect(await t.board.goal(id)).toMatchObject({ column: "backlog", status: "new", problems: ["write an objective", "choose a loop"] });
+
+    await t.board.updateGoal(id, { objective: "Do it.", loop: "build-approve" });
+    expect((await t.board.goal(id))!.problems).toEqual(['choose an agent for "coder"']);
+    await t.board.updateGoal(id, { roles: { coder: "gone" } });
+    expect((await t.board.goal(id))!.problems).toEqual(['the library has no agent "gone", for "coder"']);
+    await t.board.updateGoal(id, { roles: { coder: "coder" } });
+    expect((await t.board.goal(id))!.problems).toEqual([]);
+    // The library can change under it.
+    expect(await t.board.deleteLibraryFile("loops", "build-approve")).toEqual({ ok: true });
+    expect((await t.board.goal(id))!.problems).toEqual(['the library has no loop "build-approve"']);
+  });
+
+  it("can't start until they have what they need, and say why on the card", async () => {
+    const { projectId } = await t.goal();
+    const added = await t.board.addGoal({ projectId, title: "Second", objective: "x", loop: "build-approve" });
+    const id = added.ok ? added.id : "";
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['choose an agent for "coder"'] });
+    expect(await t.board.goal(id)).toMatchObject({ column: "ready", status: "new", startErrors: ['choose an agent for "coder"'] });
+  });
+
+  it("start when moved to Ready, built from the project and the library", async () => {
+    const { id } = await t.goal();
+    const updates: Update[] = [];
+    t.board.listen(id, (update) => updates.push(update));
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: true });
+    await t.until(id, "waiting");
+    const goal = (await t.board.goal(id))!;
+    expect(goal).toMatchObject({ column: "input", name: "make-it-work", startErrors: [], waiting: { kind: "approval", summary: "Built it.", changes: ["A\tmade.txt"] } });
+    expect(goal.goalText).toContain("model: haiku");
+    expect(goal.goalText).toContain("branch: goals/make-it-work");
+    // Its choices are kept as they were.
+    expect(await t.board.updateGoal(id, { title: "x" })).toMatchObject({ ok: false });
+    expect(await t.board.moveGoal(id, "backlog")).toMatchObject({ ok: false });
+
+    expect(t.board.approve(id, { approved: true })).toBe(true);
+    await t.until(id, "passed");
+    const passed = (await t.board.goal(id))!;
+    expect(passed).toMatchObject({ column: "complete", outcome: { status: "passed", branch: "goals/make-it-work" } });
+    expect(passed.events.map((e) => e.seq)).toEqual([...passed.events.map((e) => e.seq)].sort((a, b) => a - b));
+    expect(updates.flatMap((u) => (u.type === "event" ? [u.event] : []))).toEqual(passed.events);
+    expect(passed.stats).toMatchObject({ status: "passed", agentRuns: 1 });
+    expect(readFileSync(t.at("worktrees/app-goals-make-it-work/made.txt"), "utf8")).toContain("Make it work.");
+    expect(existsSync(t.at("work", id))).toBe(true);
+  });
+
+  it("get a name and branch nothing else uses", async () => {
+    const { projectId, id } = await t.goal("Make it work!");
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    const second = await t.board.addGoal({ projectId, title: "make it WORK", objective: "x", loop: "build-approve", roles: { coder: "coder" } });
+    await t.board.run(second.ok ? second.id : "");
+    expect((await t.board.goal(second.ok ? second.id : ""))!.name).toBe("make-it-work-2");
+  });
+
+  it("ask a person an agent's question, with the agent waiting", async () => {
+    let asked = false;
+    act = (request) => {
+      if (asked) return writeAndFinish(request);
       asked = true;
       return { answer: { reply: "", question: "Dash or underscore?" } };
-    }
-    return coder(request);
-  };
-  const id = await added();
-  await board.run(id);
-  await until(id, "waiting");
-  expect(board.goal(id)!.waiting).toEqual({ kind: "question", step: "build", round: 1, agent: "coder", question: "Dash or underscore?" });
-  expect(board.approve(id, { approved: true })).toBe(false);
-  expect(board.answer(id, "underscore")).toBe(true);
-  await until(id, "waiting");
-  expect(board.goal(id)!.waiting).toMatchObject({ kind: "approval" });
-  expect(readFileSync(at("worktrees/app-goals-demo/made.txt"), "utf8")).toContain("underscore");
+    };
+    const { id } = await t.goal();
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    expect((await t.board.goal(id))!.waiting).toEqual({ kind: "question", step: "build", round: 1, agent: "coder", question: "Dash or underscore?" });
+    expect(t.board.approve(id, { approved: true })).toBe(false);
+    expect(t.board.answer(id, "underscore")).toBe(true);
+    await t.until(id, "waiting");
+    expect((await t.board.goal(id))!.waiting).toMatchObject({ kind: "approval" });
+  });
+
+  it("stop, and resume from their progress with the goal file they were built with", async () => {
+    const { id } = await t.goal();
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    expect(t.board.stop(id)).toBe(true);
+    await t.until(id, "stopped");
+    expect(await t.board.goal(id)).toMatchObject({ column: "stopped" });
+    // A library change doesn't reach a goal that has started.
+    await t.board.deleteLibraryFile("agents", "coder");
+
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    t.board.approve(id, { approved: true });
+    await t.until(id, "passed");
+    const events = (await t.board.goal(id))!.events;
+    expect(events.filter((e) => e.type === "goal_started").map((e) => e.type === "goal_started" && e.resumed)).toEqual([false, true]);
+    expect(events.filter((e) => e.type === "agent_started")).toHaveLength(1);
+  });
+
+  it("can be resumed after the board stopped while they ran", async () => {
+    const { id } = await t.goal();
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    t.board.stop(id);
+    await t.until(id, "stopped");
+    // As if the program had been killed: no outcome, but events and progress.
+    t.store.setOutcome(id, undefined);
+
+    t.board = t.newBoard();
+    expect(await t.board.goal(id)).toMatchObject({ status: "interrupted", column: "input" });
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    t.board.approve(id, { approved: true });
+    await t.until(id, "passed");
+  });
+
+  it("are deleted unless running, and keep their order", async () => {
+    const { projectId, id } = await t.goal("First");
+    const second = await t.board.addGoal({ projectId, title: "Second" });
+    const third = await t.board.addGoal({ projectId, title: "Third" });
+    const ids = [id, second.ok && second.id, third.ok && third.id] as string[];
+    await t.board.moveGoal(ids[2]!, "backlog", ids[0]);
+    expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "First", "Second"]);
+    await t.board.moveGoal(ids[1]!, "backlog", ids[0]);
+    expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "Second", "First"]);
+    expect(t.board.deleteGoal(ids[1]!)).toEqual({ ok: true });
+    expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "First"]);
+  });
 });
 
-it("stops, and resumes from its progress", async () => {
-  const id = await added();
-  await board.run(id);
-  await until(id, "waiting");
-  expect(board.stop(id)).toBe(true);
-  await until(id, "stopped");
-  expect(board.goal(id)!.waiting).toBeUndefined();
-
-  await board.run(id);
-  await until(id, "waiting");
-  board.approve(id, { approved: true });
-  await until(id, "passed");
-  // One goal run, resumed: the agent didn't work again.
-  const events = board.goal(id)!.events;
-  expect(events.filter((e) => e.type === "goal_started").map((e) => e.type === "goal_started" && e.resumed)).toEqual([false, true]);
-  expect(events.filter((e) => e.type === "agent_started")).toHaveLength(1);
+describe("the library", () => {
+  it("is read, changed and given a starter set through the board", async () => {
+    expect((await t.board.library()).loops.map((l) => [l.name, l.roles])).toEqual([["build-approve", ["coder"]]]);
+    expect(await t.board.saveLibraryFile("agents", "renamed", LIBRARY_CODER, "coder")).toEqual({ ok: true });
+    expect((await t.board.library()).agents.map((a) => a.name)).toEqual(["renamed"]);
+    expect(await t.board.saveLibraryFile("agents", "broken", "kind: Agent")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
+    expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/build-and-review"] });
+    // The only runner there is became the default.
+    expect(readFileSync(t.at("config/config.yaml"), "utf8")).toBe("defaultRunner: claude-code\n");
+  });
 });
 
-it("can resume a goal it was running when it stopped", async () => {
-  const id = await added();
-  await board.run(id);
-  await until(id, "waiting");
-  board.stop(id);
-  await until(id, "stopped");
-  // As if the program had been killed: no outcome, but events and progress.
-  store.setOutcome(id, undefined);
-
-  board = newBoard();
-  expect(board.goal(id)!.status).toBe("interrupted");
-  await board.run(id);
-  await until(id, "waiting");
-  board.approve(id, { approved: true });
-  await until(id, "passed");
+it("puts each goal in a column from where it was put and what it does", () => {
+  expect(columnOf("backlog", "new")).toBe("backlog");
+  expect(columnOf("ready", "new")).toBe("ready");
+  expect(columnOf("ready", "running")).toBe("progress");
+  expect(columnOf(undefined, "running")).toBe("progress");
+  for (const status of ["waiting", "interrupted", "needs_input", "limit", "failed"] as const) expect(columnOf(undefined, status)).toBe("input");
+  expect(columnOf(undefined, "passed")).toBe("complete");
+  expect(columnOf(undefined, "stopped")).toBe("stopped");
 });
 
-it("says what's wrong with a goal it can't add or start", async () => {
-  expect(await board.add("goals/demo.yaml")).toEqual({ ok: false, errors: ["give the goal file's absolute path: goals/demo.yaml"] });
-  expect(await board.add(at("goals/nope.yaml"))).toMatchObject({ ok: false, errors: [expect.stringContaining("couldn't read")] });
-  write("goals/demo.yaml", GOAL.replace("maxRounds: 2", "maxRounds: none"));
-  expect(await board.add(at("goals/demo.yaml"))).toMatchObject({ ok: false, errors: [expect.stringMatching(/^line \d+, guardrails\.maxRounds: /)] });
-
-  write("goals/demo.yaml", GOAL.replace("../app", "../gone"));
-  const id = await added();
-  expect(await board.run(id)).toMatchObject({ ok: false, errors: [expect.stringContaining("workspace.path")] });
-  expect(board.goal(id)!.status).toBe("new");
-  expect(await board.run("nope")).toEqual({ ok: false, errors: ["there's no such goal"] });
-});
-
-it("keeps the goal as it was added", async () => {
-  const id = await added();
-  write("goals/demo.yaml", "changed");
-  expect(board.goal(id)!.goalText).toBe(GOAL);
-});
+const LIBRARY_CODER = "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\ninstructions: You code.\n";
