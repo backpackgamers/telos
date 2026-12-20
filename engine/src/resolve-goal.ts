@@ -1,10 +1,10 @@
-// Goal → ResolvedGoal: finds the workspace, instruction files, plugins, agents
+// Goal → ResolvedGoal: finds the workspace, instructions, plugins, agents
 // and skills a goal names. Only reads; runGoal makes the branch and worktree.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { commitFiles, folderFiles, git, isFolder, type Files } from "./files.ts";
-import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
+import { commitFiles, folderFiles, git, isFile, isFolder, type Files } from "./files.ts";
+import type { Goal, Guardrails, Instruction, Step, Tools } from "./goal.ts";
 import { loadPlugin, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
 import { FRONTMATTER, SHARED_SKILLS_DIR, VENDORS, type Vendor } from "./vendors.ts";
@@ -22,7 +22,7 @@ export interface ResolveOptions {
 export interface ResolvedGoal {
   name: string;
   objective: string;
-  /** The instruction files' text, in the goal's order. */
+  /** The goal's instructions, files read, in its order. */
   instructions: string[];
   workspace: ResolvedWorkspace;
   agents: Record<string, ResolvedAgent>;
@@ -94,20 +94,6 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     return fail(at, `"${written}" is relative to the goal file's folder, and this goal didn't come from a file`);
   };
 
-  const instructions: string[] = [];
-  for (const [i, written] of goal.instructionFiles.entries()) {
-    const at = `instructionFiles[${i}]`;
-    const file = locate(at, written);
-    if (!file) continue;
-    try {
-      const text = (await readFile(file, "utf8")).trim();
-      if (text) instructions.push(text);
-      else fail(at, `${file} is empty`);
-    } catch (err) {
-      fail(at, `couldn't read ${file}: ${messageOf(err)}`);
-    }
-  }
-
   const plugins = new Map<string, Plugin>();
   for (const [i, written] of goal.plugins.entries()) {
     const at = `plugins[${i}]`;
@@ -128,6 +114,51 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
   const pluginFailed = errors.some((e) => e.path.startsWith("plugins["));
 
   const found = await resolveWorkspace(goal, options, resume?.data, locate, fail);
+
+  /**
+   * Each instruction's text, in order. A file in the workspace is read as its skills
+   * are: from the commit the work starts from, rather than the folder as it is now.
+   * One outside it, such as a person's own, is read from disk.
+   */
+  const readInstructions = async (at: string, items: Instruction[]): Promise<string[]> => {
+    const texts: string[] = [];
+    for (const [i, item] of items.entries()) {
+      if ("text" in item) {
+        texts.push(item.text);
+        continue;
+      }
+      const here = `${at}[${i}]`;
+      const file = locate(here, item.file);
+      if (!file) continue;
+      // Whether it's in the repo depends on where that is, which is reported already.
+      if (!found) continue;
+      const root = found.workspace.path;
+      try {
+        let text: string;
+        if (isInside(root, file)) {
+          const relative = path.relative(root, file).replaceAll(path.sep, "/");
+          if (!(await found.files.exists(relative))) {
+            const uncommitted = found.uncommitted && (await found.uncommitted.exists(relative));
+            fail(here, uncommitted ? `${file} isn't there${UNCOMMITTED}` : `${file} isn't there${AS_FILE}`);
+            continue;
+          }
+          text = await found.files.read(relative);
+        } else {
+          if (!(await isFile(file))) {
+            fail(here, `${file} isn't there${AS_FILE}`);
+            continue;
+          }
+          text = await readFile(file, "utf8");
+        }
+        if (text.trim()) texts.push(text.trim());
+        else fail(here, `${file} is empty`);
+      } catch (err) {
+        fail(here, `couldn't read ${file}: ${messageOf(err)}`);
+      }
+    }
+    return texts;
+  };
+  const instructions = await readInstructions("instructions", goal.instructions);
 
   /**
    * Where a name is looked up: a plugin's files or the repo's. Undefined if
@@ -207,8 +238,9 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       const skill = await readSkill(`${at}.skills[${i}]`, skillName, vendor);
       if (skill) skills.push(skill);
     }
-    const { runner, model, instructions, tools } = agent;
-    agents[name] = { runner, model, instructions, tools, skills };
+    const { runner, model, tools } = agent;
+    const own = await readInstructions(`${at}.instructions`, agent.instructions);
+    agents[name] = { runner, model, instructions: own.join("\n\n"), tools, skills };
     try {
       vendor.checkTools(tools);
       // It's told only what each skill is for, and reads the rest itself.
@@ -241,6 +273,12 @@ function unsupported(runner: string): string {
 const MAX_SKILL_BYTES = 10 * 1024 * 1024;
 
 /** On Windows, `d:\a` and `D:\A` are the same folder. */
+/** Whether `file` is in `dir`, or below it. path.relative knows that Windows ignores case. */
+function isInside(dir: string, file: string): boolean {
+  const relative = path.relative(dir, file);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
 function samePath(a: string, b: string): boolean {
   return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
@@ -255,6 +293,8 @@ function sameFiles(a: Record<string, Buffer>, b: Record<string, Buffer>): boolea
   return names.length === Object.keys(b).length && names.every((name) => b[name]?.equals(a[name]!) === true);
 }
 
+/** It may have been meant as text. */
+const AS_FILE = " (a path ending in .md is a file to read)";
 const UNCOMMITTED = "; it's in the folder, but not in the commit the work starts from";
 const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*(:[A-Za-z0-9][A-Za-z0-9_-]*)?$/;
 

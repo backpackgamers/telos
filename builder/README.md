@@ -30,9 +30,9 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **Agents are roles:** a loop says `coder`, and the agents file says who that is. The goal
   gets only the agents its loop uses. Every one the loop names must be in the file, since
   agents aren't looked up anywhere else.
-- **Agent files** hold one agent each. An agents file names one with `from:`, a path from
-  its folder, and can change only its `model`. The goal gets a copy, with the project's vars
-  filled in, and lists the file among its sources. It runs on its own `runner`, or else the
+- **Agent files** hold one agent each. An agents file names one as a role's value, such
+  as `coder: ./team/coder.yaml`, a path from its folder. The goal gets a copy, as it
+  is, with the project's vars filled in, and lists the file among its sources. It runs on its own `runner`, or else the
   agents file's, or else `defaultRunner`.
 - **The runner** comes from the agents file, or else `defaultRunner`, and the goal always
   states it. With neither, an agent with no runner of its own is an error that says
@@ -40,7 +40,7 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **Plugins** can be listed by the project, the agents file or both. The goal gets them all,
   so a shared agents file can bring the plugins whose skills its agents use.
 - **The library:** a plain name (letters, digits, `-` and `_`; see `isLibraryName`) is
-  looked up there. `{ library: name }` is `loops/<name>.yaml`, and `from: <name>` in an
+  looked up there. `{ library: name }` is `loops/<name>.yaml`, and `<role>: <name>` in an
   agents file is `agents/<name>.yaml`. When an agent in the goal uses one of its skills,
   the library is added to the goal's plugins, by its absolute path, and must be one the
   engine can load. Its skills are

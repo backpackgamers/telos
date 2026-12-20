@@ -3,7 +3,7 @@
 // where the goal is saved.
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { loadPlugin, parseFile, parseGoal, type FileResult } from "@telos/engine";
+import { isInstructionFile, loadPlugin, parseFile, parseGoal, type FileResult } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
 import { AGENT, AGENTS, LOOP, PROJECT, type AgentFile, type AgentsFile, type LoopFile, type ProjectFile } from "./sources.ts";
@@ -175,7 +175,18 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     return moved === "" ? "." : moved.startsWith("../") || moved === ".." || path.isAbsolute(moved) ? moved : `./${moved}`;
   };
 
-  const { workspace, instructionFiles, plugins, guardrails } = project.data;
+  /** Instructions as written, with each file's path from the goal's folder. */
+  const moveInstructions = (source: Source<unknown>, written: unknown, at: PropertyKey[]): unknown => {
+    const moved = (item: unknown, itemAt: PropertyKey[]) => (typeof item === "string" && isInstructionFile(item) ? move(source, item.trim(), itemAt) : item);
+    return Array.isArray(written) ? written.map((item: unknown, i) => moved(item, [...at, i])) : moved(written, at);
+  };
+  /** An agent's fields as written, with its instructions' files from the goal's folder. */
+  const moveAgent = <T>(source: Source<unknown>, fields: T, at: PropertyKey[]): T =>
+    typeof fields === "object" && fields !== null && "instructions" in fields
+      ? { ...fields, instructions: moveInstructions(source, fields.instructions, [...at, "instructions"]) }
+      : fields;
+
+  const { workspace, instructions, plugins, guardrails } = project.data;
   const runner = agents.data.runner ?? options.defaultRunner;
 
   // Each agent the loop uses, as the goal gets it. One from an agent file is copied in,
@@ -184,12 +195,12 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const fromFile = new Map<string, string>(); // role → its agent file
   const goalAgentEntries: [string, unknown][] = [];
   for (const [key, written] of goalAgents) {
-    if (!(typeof written === "object" && written !== null && "from" in written)) {
-      goalAgentEntries.push([key, fill(agents, written, ["agents", key])]);
+    if (typeof written !== "string") {
+      goalAgentEntries.push([key, moveAgent(agents, fill(agents, written, ["agents", key]), ["agents", key])]);
       continue;
     }
-    const { from, model } = written as { from: string; model?: string };
-    const at = ["agents", key, "from"];
+    const from = written;
+    const at = ["agents", key];
     let file: string | undefined;
     let missingFile: (() => BuildError) | undefined;
     const fromLibrary = isLibraryName(from);
@@ -212,7 +223,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
         const { prefix, names } = librarySkills;
         filled.skills = filled.skills.map((skill: unknown) => (typeof skill === "string" && names.has(skill) ? `${prefix}:${skill}` : skill));
       }
-      agentFiles.set(file, source && agentRunner && filled ? { source, runner: agentRunner, fields: filled } : undefined);
+      agentFiles.set(file, source && agentRunner && filled ? { source, runner: agentRunner, fields: moveAgent(source, filled, []) } : undefined);
     }
     const found = agentFiles.get(file);
     if (!found) continue;
@@ -223,7 +234,6 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
         // Only when it isn't the goal's.
         ...(found.runner !== runner && { runner: found.runner }),
         ...found.fields,
-        ...(model !== undefined && { model: fill(agents, model, ["agents", key, "model"]) }),
       },
     ]);
   }
@@ -251,7 +261,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     metadata: { name },
     // A block (|) can't hold a \r, so Windows line endings would make it one long quoted line.
     objective: objective.replace(/\r\n?/g, "\n").trim(),
-    ...(instructionFiles?.length && { instructionFiles: instructionFiles.map((written, i) => move(project, written, ["instructionFiles", i])) }),
+    ...(instructions !== undefined && { instructions: moveInstructions(project, fill(project, instructions, ["instructions"]), ["instructions"]) }),
     workspace: { path: move(project, workspacePath, ["workspace", "path"]), isolation, ...(isolation === "worktree" && { branch: `goals/${name}` }), ...rest },
     ...(runner && { runner }),
     ...(allPlugins.length > 0 && { plugins: allPlugins }),

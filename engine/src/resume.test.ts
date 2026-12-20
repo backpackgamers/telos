@@ -44,12 +44,12 @@ function goal(steps: Partial<Step>[], changes: Partial<Goal> = {}): Goal {
   return {
     name: "g",
     objective: "o",
-    instructionFiles: [],
+    instructions: [],
     plugins: [],
     workspace: { path: app(), isolation: "worktree", branch: "goals/g", base: "main" },
     agents: {
-      coder: { runner: "claude-code", model: "m", instructions: "coder", skills: [], tools: { read: true, edit: true, shell: false, search: false, fetch: false } },
-      reviewer: { runner: "claude-code", model: "m", instructions: "reviewer", skills: ["reviewing"], tools: { read: true, edit: false, shell: false, search: false, fetch: false } },
+      coder: { runner: "claude-code", model: "m", instructions: [{ text: "coder" }], skills: [], tools: { read: true, edit: true, shell: false, search: false, fetch: false } },
+      reviewer: { runner: "claude-code", model: "m", instructions: [{ text: "reviewer" }], skills: ["reviewing"], tools: { read: true, edit: false, shell: false, search: false, fetch: false } },
     },
     steps: steps.map((s, i) => ({ id: `s${i + 1}`, agent: "coder", prompt: "Do it.", gates: [], ...s })),
     guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 },

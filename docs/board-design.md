@@ -1,8 +1,8 @@
 # Board design
 
-DRAFT, 2026-12-19. Nothing here is built yet. It's the plan for a board that runs goals
-with the engine, and for a library of agents, loops and skills that the board and the
-`telos` command share.
+DRAFT, 2026-12-19. The plan for a board that runs goals with the engine, and for a
+library of agents, loops and skills that the board and the `telos` command share. Its
+first version is mostly built, in `board/`: [What's left](#whats-left) says what isn't.
 
 The board is a localhost app, like `d:\develop\groundctrl`: projects, goals on columns,
 and a window per goal with its rounds, log, questions and changes. Groundctrl does all
@@ -65,15 +65,15 @@ and anything with a slash, or ending in `.yaml`, is a path as today:
 ```yaml
 # an agents file, for telos build
 agents:
-  coder: { from: platform-engineer }      # library/agents/platform-engineer.yaml
-  reviewer: { from: ./team/reviewer.yaml } # a file beside this one, as today
+  coder: platform-engineer        # library/agents/platform-engineer.yaml
+  reviewer: ./team/reviewer.yaml  # a file beside this one
 ```
 
 ```sh
 telos build login --project app.yaml --loop build-and-review --agents agents.yaml --objective login.md
 ```
 
-- The agent is copied into the goal, as `from:` files are today, and listed among the
+- The agent is copied into the goal, as agent files are, and listed among the
   goal's sources. The goal stays self-contained, and the engine never knows a library
   exists.
 - With no `--agents`, each role the loop names could be looked for in the library by
@@ -90,6 +90,45 @@ plugin only lets the engine find a name: each agent gets only the skills it list
 **What it costs a goal that uses its skills:** the library's path is in the goal's `plugins`, so a goal moved
 to another machine needs the library at the same path, as plugins do already. The board
 builds a goal when it starts, so its goals always use the library where it is.
+
+## A repo's instructions and skills
+
+**Agents get none by themselves.** Working in a repo with Claude Code at a terminal,
+you get its `CLAUDE.md` and its skills, and your own from `~/.claude`. A telos agent
+gets neither: the Claude runner passes `--restricted`, which leaves out `CLAUDE.md` as
+well as settings, and never enables the `Skill` tool. Checked with real runs (see
+[other vendors](../engine/docs/other-vendors.md)). Turning that loading back on would
+also let a repo's settings widen an agent's tools, and each vendor loads different
+files, so telos gives them itself, the same way to every agent.
+
+**Instructions: listed in the Project. Built.** `instructions` is text, or a file (a path
+ending in `.md`), in a goal, a Project and an agent alike. A file in the repo is read
+from the commit the work starts from, as skills are:
+
+```yaml
+# the Project
+instructions:
+  - ../app/AGENTS.md
+  - Run pnpm lint before you finish.
+```
+
+**What it costs:** instruction files are in full in every run, so they cost tokens each
+time. Skills cost about a line each until one is used: an agent sees a skill's name and
+description, and reads the rest when it decides to. Leaving the repo's out saves little,
+and risks agents breaking its house rules.
+
+### Still to do
+
+- **Skills for every agent,** in the Project: `skills: [db-migrations]`, which the
+  builder adds to each agent that can `read`. Plain names already find the repo's.
+- **One goal, one more skill,** without editing the agent: to be designed, now that a
+  role's value is just its agent. The Project's `skills` may be enough.
+- **Filled in when a project is added:** the board finds the repo's instruction files
+  and skills, and shows them ticked, so they're listed from the start. Later, the
+  project page says when the repo has one the Project doesn't list. Which file names to
+  look for (`CLAUDE.md`, `.claude/skills`) is the `Vendor` interface's to say.
+- **Your own** stay out unless listed: a Project can name an absolute path, and the
+  library is where shared skills go.
 
 ## A goal's life on the board
 
@@ -212,5 +251,45 @@ agent run's prompt and instructions.
    has that skill, and otherwise the repo's.
 5. ~~The library's folder name is its skills' prefix~~ Built that way: the builder asks
    the engine for the plugin's name, so a manifest's name would win too.
-6. ~~Where the board's code goes~~ In `board/`, beside `cli/`. Its first slice runs a
-   goal file and shows its events live.
+6. ~~Where the board's code goes~~ In `board/`, beside `cli/`.
+
+## What's left
+
+Built, as of 2026-12-20: projects, the library (agents and loops as YAML, skills
+listed, the starter set), goals built from them when they start, the columns, and the
+goal window with its limits, rounds grid, live log, questions and approvals. The page
+is React, in `board/web/`.
+
+**Finishing a goal**, next:
+1. **Merge** a passed goal's branch into its base, with the branch's changes and diffs.
+   Delete the branch. A follow-up goal on the same branch.
+2. **Raise a limit and resume:** `maxTokens`, `maxRounds` or `maxMinutes`, for that
+   goal only.
+3. **Accept the work as it is,** which moves it to Complete.
+4. **When a goal ends,** copy each agent run's prompt files into the database, and
+   delete `work/<goal id>/`. Until then those folders pile up, and "What it was told"
+   has only the first prompt.
+
+**Seeing more:**
+5. The changes and diffs of each round. The approval shows only file names.
+6. Tokens on each part of a round, and on the cards.
+7. The goal file a goal would get, before it starts.
+
+**Pages in the mockups that aren't built:**
+8. Waiting: every question and approval, across projects.
+9. Search, with FTS5, over titles, objectives and results.
+10. Settings: the default runner, the library's folder, how long to keep detail,
+    backups with `VACUUM INTO`.
+11. Forms for agents, loops and projects, beside their YAML.
+
+**Keeping things tidy:**
+12. Keep detail for a while: drop old goals' events and prompts, but keep their
+    summaries and final diffs.
+13. Finished cards leave the board after a few days, and Search finds them.
+14. `telos board`, which starts the board and opens it.
+
+**A repo's instructions and skills,** for every agent: what's left is
+[above](#a-repos-instructions-and-skills): skills for every agent, one more skill for one goal, and filling both in when a project is added.
+
+**Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
+this step", which needs the engine.

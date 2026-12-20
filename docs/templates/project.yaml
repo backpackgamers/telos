@@ -18,9 +18,11 @@ guardrails:
   maxTokens: 250000 # whole goal
   maxMinutes: 30 # whole goal
 
-# Optional, as in a goal
-instructionFiles:
-  - ./house-rules.md
+# Optional, as in a goal. Every agent gets them: list the repo's own, such as its
+# AGENTS.md or CLAUDE.md, since nothing is added by itself.
+instructions:
+  - ../my-app/AGENTS.md
+  - Run pnpm lint before you finish.
 plugins:
   - ../plugins/backend
 

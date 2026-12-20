@@ -492,7 +492,7 @@ export class Board {
     const name = await this.#freeName(row, project);
     const config = await readConfig(configDir);
     const defaultRunner = await this.#defaultRunner();
-    const agents = stringify({ apiVersion: "goals/v1alpha1", kind: "Agents", agents: Object.fromEntries(Object.entries(row.roles).map(([role, agent]) => [role, { from: agent }])) });
+    const agents = stringify({ apiVersion: "goals/v1alpha1", kind: "Agents", agents: Object.fromEntries(Object.entries(row.roles).map(([role, agent]) => [role, agent])) });
     const built = await buildGoal({
       project: { text: project.yaml, dir: project.folder, name: `the project "${project.name}"` },
       agents: { text: agents, name: "the goal's agents" },

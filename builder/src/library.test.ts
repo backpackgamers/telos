@@ -46,7 +46,7 @@ it("has a starter set that builds a goal", async () => {
 
   const built = await buildGoal({
     project: { text: project(), name: "app" },
-    agents: { text: "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { from: coder }\n  reviewer: { from: reviewer }\n" },
+    agents: { text: "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: coder\n  reviewer: reviewer\n" },
     loop: { library: "build-and-review" },
     name: "login",
     objective: { text: "Limit logins." },

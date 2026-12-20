@@ -3,7 +3,7 @@
 import { partsV1alpha1 } from "@telos/engine";
 import { z } from "zod";
 
-const { text, vendorName, gitRef, agent, inlineAgent, step, guardrails } = partsV1alpha1;
+const { text, vendorName, gitRef, agent, inlineAgent, instructions, step, guardrails } = partsV1alpha1;
 const apiVersion = z.literal("goals/v1alpha1");
 
 const workspace = z.discriminatedUnion(
@@ -28,7 +28,7 @@ const project = z.strictObject({
   workspace,
   // It's the agents': one repo can hold more than one vendor's.
   runner: z.never("isn't set here: set it in the agents file").optional(),
-  instructionFiles: z.array(text).optional(),
+  instructions: instructions.optional(),
   plugins: z.array(text).optional(),
   guardrails,
   // Each goal chooses them, so one project can have goals of many kinds.
@@ -37,16 +37,21 @@ const project = z.strictObject({
   vars: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]*$/, 'must be letters, digits, "-" and "_"'), text).optional(),
 });
 
-/** An agent in its own file, which an agents file names with `from:`. */
+/** An agent in its own file, which an agents file names as a role's value. */
 const agentFile = inlineAgent.extend({ apiVersion, kind: z.literal("Agent", "must be Agent") });
 
-/** An agent file, from this file's folder. Only its model can be changed here. */
-const fromFile = z.strictObject({ from: text, model: text.optional() });
-
-/** `from` decides which kind it is, so the errors are about that kind only. */
-const entry = z.unknown().transform((value, ctx): z.output<typeof fromFile> | z.output<typeof agent> => {
-  const isFile = typeof value === "object" && value !== null && "from" in value;
-  const result = (isFile ? fromFile : agent).safeParse(value);
+/**
+ * A role's agent: its name in the library, or its file, as text, e.g.
+ * `coder: platform-engineer` or `coder: ./team/coder.yaml`. Or defined here.
+ */
+const entry = z.unknown().transform((value, ctx): string | z.output<typeof agent> => {
+  if (typeof value === "string") {
+    const result = text.safeParse(value);
+    if (result.success) return result.data;
+    ctx.addIssue({ code: "custom", message: "is empty" });
+    return z.NEVER;
+  }
+  const result = agent.safeParse(value);
   if (result.success) return result.data;
   for (const issue of result.error.issues) ctx.addIssue({ ...issue } as Parameters<typeof ctx.addIssue>[0]);
   return z.NEVER;

@@ -337,7 +337,7 @@ describe("the library", () => {
     write("lib/loops/build-it.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
     write("lib/agents/engineer.yaml", "apiVersion: goals/v1alpha1\nkind: Agent\nmodel: haiku\ntools: [read, edit]\nskills: [house-style]\ninstructions: You code.\n");
     write("lib/skills/house-style/SKILL.md", "---\nname: house-style\ndescription: How we write.\n---\nShort lines.\n");
-    write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: { from: engineer }\n");
+    write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: engineer\n");
     write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
     write("goals/login.md", "Limit logins.\n");
   });

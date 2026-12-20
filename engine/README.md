@@ -67,7 +67,7 @@ Git URLs and other machines aren't supported: a path is a folder this machine ca
 **Agents are defined in the goal**, with neutral tools, and never looked up in a
 vendor's folders. Every agent a step or review names must be in the goal's `agents`.
 Reusable know-how belongs in skills, which every vendor can read. To share agents
-between goals, build goals from parts: an agents file, and agent files (`from:`).
+between goals, build goals from parts: an agents file, and agent files it names.
 
 **Skills stay where the vendor expects them:** `.claude/skills` for Claude Code. A
 name like `backend:api-style` comes from a plugin instead.
@@ -89,9 +89,17 @@ name like `backend:api-style` comes from a plugin instead.
   itself, since a skill can carry hooks and permissions that would widen the agent.
   Other frontmatter fields are ignored.
 - **A skill needs a `description`,** and the agent needs `read` to open it.
-- **Rules every run must follow go in `instructionFiles`**, which are in full in every
+- **Rules every run must follow go in `instructions`**, which are in full in every
   run. Skills are for know-how the agent uses when it's relevant, since it may not
   open one it doesn't think applies.
+- **Instructions are text, or a file:** a path ending in `.md`, such as
+  `./docs/AGENTS.md`, is read as a file, and is an error if it isn't there. With spaces
+  in it, it must start like a path (`./`, `../`, `/` or a drive), or it's text, such as
+  "Keep the plan in docs/plan.md". The goal's are for every agent, and an agent's own
+  say who it is. A file in the workspace is read like a skill: from the
+  commit the work starts from, so an uncommitted one isn't found (the error says so).
+  One outside it is read from disk. Nothing is added by itself: not the repo's
+  `CLAUDE.md` or `AGENTS.md`, and not a person's own. List the ones agents need.
 - **A skill's whole folder is copied for each run**, into a folder outside the
   worktree that only that run's agent can read. It's a fresh copy every run, since an
   agent that can edit can change it. Nothing is copied into the worktree, so nothing is
@@ -122,7 +130,7 @@ agents aren't used, like any agent the goal doesn't define.
 - **Not supported yet:** zip files, marketplaces, and manifests that move the `skills`
   folder.
 - **No instructions of their own:** Claude Code ignores a plugin's `CLAUDE.md`. List
-  the file in the goal's `instructionFiles` instead.
+  the file in the goal's `instructions` instead.
 
 ### Tools
 
@@ -260,7 +268,7 @@ An agent gets its tools and nothing else. Checked with Claude Code 2.1.347 on Wi
   settings.
 - **The repo can't widen an agent:** its `.claude/settings.json` (rules and hooks) and
   its MCP servers aren't loaded. Neither is its `CLAUDE.md`: list it in
-  `instructionFiles` if agents need it.
+  `instructions` if agents need it.
 - **`fetch` with sites** is checked before every fetch (`src/web-hook.ts`), because the CLI
   fetches some documentation sites whatever its rules say.
 

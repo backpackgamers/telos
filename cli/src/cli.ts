@@ -55,7 +55,7 @@ Options for build
   --loop <file|name>    The steps and their gates (required). A plain name, such as
                         build-and-review, is a loop in your library
   --agents <file>       The agents the loop names, and their runner (required). In it,
-                        from: <name> is an agent in your library
+                        <role>: <name> is an agent in your library
   --objective <file>    What you want, in a text file such as Markdown (required)
   --force               Replace <name>.yaml if it exists
 

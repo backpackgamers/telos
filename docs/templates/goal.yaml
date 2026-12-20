@@ -11,11 +11,16 @@ metadata:
 objective: |
   Limit failed logins to 5 per minute per IP. Return 429 with Retry-After.
 
-# Optional: files added to every agent run, in full, e.g. house rules: for what every run
-# must follow. Absolute, or relative to this file's folder. Every run pays for their
-# tokens, so keep them short. Know-how that's only sometimes needed is better as a skill.
-instructionFiles:
+# Optional: added to every agent run, in full, in order, e.g. house rules: for what
+# every run must follow. Each is text, or a file: a path ending in .md, absolute or
+# relative to this file's folder. With spaces in it, start it like a path, e.g.
+# "./My Docs/rules.md". A file in the repo is read from the commit the work starts
+# from, so it must be committed. Every run pays for their tokens, so keep them short.
+# Know-how that's only sometimes needed is better as a skill. One can be written on
+# its own: instructions: Be brief.
+instructions:
   - ./house-rules.md
+  - Run pnpm lint before you finish.
 
 # Where the work happens. The whole goal shares one worktree, and each working run
 # is committed to the branch.
@@ -53,6 +58,7 @@ agents:
     # From .agents/skills or .claude/skills, and from a plugin. The agent sees each one's
     # description, and reads the rest when it applies, so it needs read.
     skills: [test-runner, backend:api-style]
+    # Who it is and how it works: text, or a list of texts and files, as above.
     instructions: You are a careful backend engineer.
   reviewer:
     runner: claude-code # optional: its own vendor, instead of the one above

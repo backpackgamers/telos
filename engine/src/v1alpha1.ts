@@ -1,7 +1,7 @@
 // The goals/v1alpha1 file format, and how it becomes a Goal.
 // docs/templates/goal.yaml shows every field.
 import { z } from "zod";
-import type { Agent, Goal, Tools } from "./goal.ts";
+import type { Agent, Goal, Instruction, Tools } from "./goal.ts";
 
 const text = z.string().trim().min(1, "is empty");
 const limit = z.int("must be a whole number").min(1, "must be at least 1");
@@ -67,12 +67,42 @@ const tools = z.array(tool).transform((items, ctx): Tools => {
   return result;
 });
 
+/**
+ * A file to read: ends in .md, and has no spaces or starts like a path, such as
+ * ./docs/AGENTS.md or "../My Docs/AGENTS.md". Anything else is text, such as
+ * "Keep the plan in docs/plan.md".
+ */
+export function isInstructionFile(written: string): boolean {
+  const trimmed = written.trim();
+  return /\.md$/i.test(trimmed) && (!/\s/.test(trimmed) || /^(\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])/.test(trimmed));
+}
+
+/**
+ * Text, or a list of texts and files, in order:
+ *   instructions:
+ *     - ./AGENTS.md
+ *     - Run the linter before you finish.
+ */
+// Each item is checked by itself, so an error says which one.
+const instructions = z.union([text, z.array(z.unknown())], { error: "must be text, or a list of texts and files" }).transform((value, ctx): Instruction[] => {
+  const one = typeof value === "string";
+  return (one ? [value] : value).flatMap((written, i): Instruction[] => {
+    const result = text.safeParse(written);
+    if (!result.success) {
+      const message = typeof written === "string" ? "is empty" : "must be text, or a path ending in .md";
+      ctx.addIssue({ code: "custom", path: one ? [] : [i], message });
+      return [];
+    }
+    return [isInstructionFile(result.data) ? { file: result.data } : { text: result.data }];
+  });
+});
+
 const inlineAgent = z.strictObject({
   runner: vendorName.optional(),
   model: text,
   tools,
   skills: z.array(lookupName).default([]),
-  instructions: text,
+  instructions,
 });
 
 /** `use` looked an agent up in a vendor's folder: say what replaced it, rather than every field it lacks. */
@@ -114,7 +144,7 @@ const file = z.strictObject({
   kind: z.literal("Goal", "must be Goal"),
   metadata: z.strictObject({ name: slug }),
   objective: text,
-  instructionFiles: z.array(text).default([]),
+  instructions: instructions.default([]),
   workspace,
   // For every agent that doesn't name its own.
   runner: vendorName.optional(),
@@ -125,7 +155,7 @@ const file = z.strictObject({
 });
 
 /** For the files a goal can be built from, so they follow the same rules. */
-export const partsV1alpha1 = { text, vendorName, gitRef, agent, inlineAgent, step, guardrails };
+export const partsV1alpha1 = { text, vendorName, gitRef, agent, inlineAgent, instructions, step, guardrails };
 
 /** Where a step or review first names this agent. */
 function firstUse(steps: { agent: string; gates: { type: string; agent?: string }[] }[], name: string): PropertyKey[] {
@@ -163,7 +193,7 @@ export const goalV1alpha1 = file.transform((f, ctx): Goal => {
   return {
     name: f.metadata.name,
     objective: f.objective,
-    instructionFiles: f.instructionFiles,
+    instructions: f.instructions,
     plugins: f.plugins,
     workspace: f.workspace,
     agents,

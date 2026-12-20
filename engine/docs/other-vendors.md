@@ -96,11 +96,16 @@ needs only `plugin.ts` to find them. A plugin's agents aren't used, in either fo
 Each agent has its own `runner`, so a Claude Code agent can build while a Codex agent
 reviews. Two things to handle when the second runner is added:
 
-- **Repo instructions differ.** Claude Code loads `CLAUDE.md` and Codex loads
-  `AGENTS.md`, so agents in one goal can follow different house rules without anyone
-  noticing. A goal's `instructionFiles` reach every agent whatever its vendor: say so
-  in the docs, and consider warning when agents of more than one vendor share a goal
-  and the repo has one vendor's file but not the other's.
+- **Repo instructions and skills are telos's to give, not the CLI's.** Checked on
+  2026-12-20 with real runs: under the Claude runner's flags, Claude Code loads no
+  `CLAUDE.md` or `AGENTS.md`, at the repo or user level, and lists no skills.
+  `--restricted` leaves out `CLAUDE.md` as well as settings, and the runner never
+  enables the `Skill` tool: an agent's skills are listed in its instructions by telos.
+  So an agent gets a repo's house rules only through the goal's `instructions` and its
+  own `skills`. Codex loads `AGENTS.md` by itself: its runner must stop that too,
+  or its agents would get rules that Claude agents in the same goal don't. A plan for
+  giving every agent the repo's instructions and skills is in
+  [the board's design](../../docs/board-design.md#a-repos-instructions-and-skills).
 - **Check every runner can start before the first step.** `runGoal` checks only that
   each agent's runner is registered. A missing or signed-out CLI would otherwise fail
   at the review, after the build has spent its tokens.

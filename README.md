@@ -93,7 +93,7 @@ a `SKILL.md`). It's `~/.telos/library` unless `telos config library <folder>` sa
 otherwise. Keep it in a folder you sync, or `git init` inside it.
 
 A plain name, with no slash or dot, means the library's: `--loop build-and-review` is
-`loops/build-and-review.yaml`, and `from: platform-engineer` in an agents file is
+`loops/build-and-review.yaml`, and `coder: platform-engineer` in an agents file is
 `agents/platform-engineer.yaml`. The goal gets a copy of each, as with files. The
 library's skills are `library:<name>`, after the folder's name, and in a library agent a
 plain skill name that the library has means the library's. When an agent uses one, the
