@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { useEffect, useMemo, useState } from "react";
-import { send, useGoal, type GoalDetail, type Library, type LibraryFile, type ProjectSummary, type Result } from "./api.ts";
+import { send, useGoal, type GoalDetail, type Library, type LibraryAgent, type ProjectSummary, type Result } from "./api.ts";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
 import { ago, COLUMNS, Errors, formatTokens, Loader, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
@@ -189,7 +189,6 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
               Delete
             </button>
             <div className="row">
-              {!changed && problems.length === 0 && <span className="hint">✓ Ready to start</span>}
               <button className="btn" onClick={() => act(save)} disabled={busy || !changed}>
                 Save
               </button>
@@ -234,8 +233,8 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
 }
 
 /** An agent's model, tools and skills, as its file says. */
-export function AgentTags({ agent }: { agent: LibraryFile<Record<string, unknown>> }) {
-  if (!agent.data) return <span className="small" style={{ color: "var(--status-error-text)" }}>{agent.problems[0]?.message ?? "It has mistakes"}</span>;
+export function AgentTags({ agent }: { agent: LibraryAgent }) {
+  if (typeof agent.data === "string") return <span className="tag">the repo's agent {agent.data}</span>;
   const { model, tools, skills } = agent.data;
   return (
     <div className="row wrap small">

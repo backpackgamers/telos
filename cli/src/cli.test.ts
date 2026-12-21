@@ -23,9 +23,9 @@ workspace:
   isolation: worktree
   branch: goals/demo
   base: main
-runner: claude-code
 agents:
   coder:
+    runner: claude-code
     model: haiku
     tools: [read, edit]
     instructions: You code.
@@ -286,90 +286,57 @@ it("doesn't run a goal twice at once", async () => {
   expect(second).toMatchObject({ code: 2, output: expect.stringContaining("running already") });
 });
 
-describe("a default runner", () => {
-  beforeEach(() => {
-    write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
-    // No runner, so it takes the default.
-    write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { model: haiku, tools: [read, edit], instructions: You code. }\n");
-    write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
-    write("goals/login.md", "Limit logins.\n");
-  });
-  const args = ["build", "login", "--project", "../project.yaml", "--agents", "../shared/agents.yaml", "--loop", "../shared/loop.yaml", "--objective", "login.md"];
-  const config = () => readFileSync(at("config/config.yaml"), "utf8");
-
-  it("is saved the first time a build needs one, when there's only one runner", async () => {
-    const first = await run(args, { cwd: at("goals") });
-    expect(first.code, first.output).toBe(0);
-    expect(first.output).toContain(`Default runner: claude-code, saved in ${at("config/config.yaml")}`);
-    expect(config()).toBe("defaultRunner: claude-code\n");
-    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("\nrunner: claude-code\n");
-    const second = await run([...args, "--force"], { cwd: at("goals") });
-    expect(second.output).not.toContain("Default runner");
-  });
-
-  it("is asked for when there's more than one, or explained when nobody can answer", async () => {
-    const runners = { "claude-code": { run: async () => ({}) }, other: { run: async () => ({}) } } as unknown as Terminal["runners"];
-    const chosen = await run(args, { cwd: at("goals"), runners, answers: ["other"] });
-    expect(chosen.code, chosen.output).toBe(0);
-    expect(chosen.output).toContain("Which runner should telos use when no file names one? (claude-code, other) other");
-    expect(config()).toBe("defaultRunner: other\n");
-
-    rmSync(at("config"), { recursive: true });
-    const unasked = await run(args, { cwd: at("goals"), runners });
-    expect(unasked).toMatchObject({ code: 2, output: expect.stringContaining("To set a default runner: telos config default-runner <name>, with one of claude-code, other") });
-    expect(existsSync(at("config"))).toBe(false);
-  });
-
-  it("can be shown and changed with telos config", async () => {
-    expect(await run(["config"])).toEqual({ code: 0, output: `Settings in ${at("config/config.yaml")}\n  default-runner: (not set)\n  library: ${at("config/library")}` });
-    expect(await run(["config", "default-runner", "claude-code"])).toMatchObject({ code: 0 });
-    expect(await run(["config"])).toMatchObject({ output: expect.stringContaining("default-runner: claude-code") });
-    expect(await run(["config", "default-runner", "nope"])).toEqual({ code: 2, output: 'there\'s no runner "nope"; use claude-code' });
-    expect(await run(["config", "colour", "red"])).toEqual({ code: 2, output: 'unknown setting "colour"; there\'s default-runner or library' });
-    write("config/config.yaml", "defaultRunner: claude-code\ncolour: red\n");
-    expect(await run(["config"])).toMatchObject({ code: 2, output: expect.stringContaining("has a setting telos doesn't know: colour") });
-    expect(await run(args, { cwd: at("goals") })).toMatchObject({ code: 2, output: expect.stringContaining("has a setting telos doesn't know: colour") });
-  });
-});
-
-describe("the library", () => {
-  beforeEach(() => {
-    write("lib/loops/build-it.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
-    write("lib/agents/engineer.yaml", "apiVersion: goals/v1alpha1\nkind: Agent\nmodel: haiku\ntools: [read, edit]\nskills: [house-style]\ninstructions: You code.\n");
-    write("lib/skills/house-style/SKILL.md", "---\nname: house-style\ndescription: How we write.\n---\nShort lines.\n");
-    write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: engineer\n");
-    write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
-    write("goals/login.md", "Limit logins.\n");
-  });
-  const args = ["build", "login", "--project", "../project.yaml", "--agents", "../shared/agents.yaml", "--loop", "build-it", "--objective", "login.md"];
-
-  it("is set with telos config, and gives loops and agents by name", async () => {
+describe("settings", () => {
+  it("are shown and changed with telos config", async () => {
+    expect(await run(["config"])).toEqual({ code: 0, output: `Settings in ${at("config/config.yaml")}\n  library: ${at("config/library")}` });
     expect(await run(["config", "library", "lib"])).toEqual({ code: 0, output: `Library: ${at("lib")}, saved in ${at("config/config.yaml")}` });
     expect(readFileSync(at("config/config.yaml"), "utf8")).toBe(`library: ${at("lib")}\n`);
-    const built = await run(args, { cwd: at("goals") });
-    expect(built.code, built.output).toBe(0);
-    const goal = readFileSync(at("goals/login.yaml"), "utf8");
-    expect(goal).toContain("# Built from project.yaml, agents.yaml, engineer.yaml, build-it.yaml, login.md.");
-    // The library's skills are named for its folder, as the engine names a plugin.
-    expect(goal).toContain("    skills:\n      - lib:house-style\n");
-    expect(goal).toContain(`plugins:\n  - ${at("lib")}\n`);
-    // And the engine finds the skill there.
-    const checked = await run(["check", "login.yaml"], { cwd: at("goals") });
-    expect(checked.code, checked.output).toBe(0);
-  });
-
-  it("is ~/.telos/library unless set, and says when a name isn't in it", async () => {
-    expect(await run(args, { cwd: at("goals") })).toMatchObject({
-      code: 2,
-      output: expect.stringContaining(`the library has no loop "build-it" (no ${path.join(at("config/library"), "loops", "build-it.yaml")})`),
-    });
+    expect(await run(["config", "colour", "red"])).toEqual({ code: 2, output: 'unknown setting "colour"; there\'s library' });
+    // Earlier versions saved a default runner: it's no longer used, and drops out when settings are saved.
+    write("config/config.yaml", "defaultRunner: claude-code\n");
+    expect((await run(["config", "library", "lib"])).code).toBe(0);
+    expect(readFileSync(at("config/config.yaml"), "utf8")).toBe(`library: ${at("lib")}\n`);
+    write("config/config.yaml", "colour: red\n");
+    expect(await run(["config"])).toMatchObject({ code: 2, output: expect.stringContaining("has a setting telos doesn't know: colour") });
     write("config/config.yaml", "library: lib\n");
     expect(await run(["config"])).toMatchObject({ code: 2, output: expect.stringContaining("library must be a folder's absolute path") });
   });
 });
 
+describe("building from shared files", () => {
+  beforeEach(() => {
+    write("lib/loops/build-it.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
+    write("lib/agents/team.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, edit], instructions: ../engineer.md }\n");
+    write("lib/engineer.md", "You code.\n");
+    write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
+    write("goals/login.md", "Limit logins.\n");
+  });
+
+  it("takes loops and agents by path, never by name", async () => {
+    const args = ["build", "login", "--project", "../project.yaml", "--agents", "../lib/agents/team.yaml", "--loop", "../lib/loops/build-it.yaml", "--objective", "login.md"];
+    const built = await run(args, { cwd: at("goals") });
+    expect(built.code, built.output).toBe(0);
+    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("# Built from project.yaml, team.yaml, build-it.yaml, login.md.");
+    const checked = await run(["check", "login.yaml"], { cwd: at("goals") });
+    expect(checked.code, checked.output).toBe(0);
+
+    const byName = await run([...args.slice(0, 7), "build-it", ...args.slice(8)], { cwd: at("goals") });
+    expect(byName).toMatchObject({ code: 2, output: "build-it  isn't there" });
+  });
+
+  it("takes the repo's own agents by name", async () => {
+    write("app/.claude/agents/engineer.md", "---\nname: engineer\ndescription: Codes.\nmodel: haiku\ntools: Read, Edit\n---\nYou code.\n");
+    execFileSync("git", ["add", "."], { cwd: at("app") });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "agent"], { cwd: at("app") });
+    write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: engineer\n");
+    const built = await run(["build", "login", "--project", "../project.yaml", "--agents", "../shared/agents.yaml", "--loop", "../lib/loops/build-it.yaml", "--objective", "login.md"], { cwd: at("goals") });
+    expect(built.code, built.output).toBe(0);
+    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("  coder:\n    runner: claude-code\n    model: haiku\n");
+  });
+});
+
 it("builds a goal that's ready to run", async () => {
-  write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: { model: haiku, tools: [read, edit], instructions: You code. }\n");
+  write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, edit], instructions: You code. }\n");
   write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it., gates: [{ type: approval }] }\n");
   write(
     "project.yaml",
@@ -414,7 +381,7 @@ it("explains mistakes in building", async () => {
   write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Goal\n");
   write("y.md", "An objective.");
   write("loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps: [{ id: build, agent: coder, prompt: Build it. }]\n");
-  write("agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nrunner: claude-code\nagents:\n  coder: { model: haiku, tools: [read], instructions: You code. }\n");
+  write("agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read], instructions: You code. }\n");
   const project = ["--project", "project.yaml", "--agents", "agents.yaml", "--loop", "loop.yaml"];
   for (const [args, message] of [
     [["build"], "give one name"],
@@ -423,7 +390,7 @@ it("explains mistakes in building", async () => {
     [["build", "x", "--project", "project.yaml", "--agents", "agents.yaml", "--objective", "y.md"], "which loop"],
     [["build", "x", ...project], "say what you want"],
     [["build", "x", ...project, "--objective-file", "y.md"], "Unknown option"],
-    [["build", "x", ...project, "--objective", "nope.md"], "nope.md  couldn't read"],
+    [["build", "x", ...project, "--objective", "nope.md"], "nope.md  isn't there"],
     [["build", "x", ...project, "--objective", "y.md", "--new"], "--new isn't for telos build"],
     [["run", "goals/demo.yaml", "--force"], "--force isn't for telos run"],
     [["build", "x", ...project, "--objective", "y.md"], "project.yaml:2  kind: must be Project"],

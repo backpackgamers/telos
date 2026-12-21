@@ -1,7 +1,13 @@
 // Reading a workspace's files: from a folder, or as they are in a git commit.
 import { execFile } from "node:child_process";
 import { readFile, readdir, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
+
+/** `~` at the start of a path, written in a file or a command, is the person's home folder. */
+export function expandHome(written: string): string {
+  return written === "~" || /^~[\\/]/.test(written) ? path.join(homedir(), written.slice(1)) : written;
+}
 
 /** Paths use "/" and start at the root. */
 export interface Files {

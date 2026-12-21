@@ -1,35 +1,15 @@
-// The library: agents and loops, edited as YAML, and skills, listed. It's files, shared
+// The library: agents files (teams) and loops, edited as YAML, and skills, listed. It's files, shared
 // with `telos build`, so what's here is read again each time the page asks. Whether a
 // file is right is the builder's to say.
 import { useEffect, useState } from "react";
-import { send, type GoalSummary, type Library, type LibraryFile, type Problem } from "./api.ts";
+import { send, type GoalSummary, type Library, type LibraryFile, type LibraryView, type Problem } from "./api.ts";
 import { StarterSet } from "./AddProject.tsx";
-import { AgentTags } from "./GoalWindow.tsx";
 import { go, href } from "./router.ts";
 import { Errors, Status } from "./ui.tsx";
 
 type Kind = "agents" | "loops" | "skills";
 
-const NEW: Record<"agents" | "loops", string> = {
-  agents: `apiVersion: goals/v1alpha1
-kind: Agent
-model: claude-sonnet-5-5
-tools: [read, edit]
-instructions: |-
-  You are ...
-`,
-  loops: `apiVersion: goals/v1alpha1
-kind: Loop
-steps:
-  - id: build
-    agent: coder
-    prompt: Do what the objective says.
-    gates:
-      - type: approval
-`,
-};
-
-export function LibraryPage({ kind: given, name, library, goals }: { kind: string | undefined; name: string | undefined; library: { data: Library | undefined; reload: () => Promise<void> }; goals: GoalSummary[] }) {
+export function LibraryPage({ kind: given, name, library, goals }: { kind: string | undefined; name: string | undefined; library: { data: LibraryView | undefined; reload: () => Promise<void> }; goals: GoalSummary[] }) {
   const kind: Kind = given === "loops" || given === "skills" ? given : "agents";
   const [filter, setFilter] = useState("");
   const { data } = library;
@@ -42,7 +22,7 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
       ? data.skills.map((s) => ({ name: s.name, sub: s.description ?? "", problems: s.problems }))
       : kind === "loops"
         ? data.loops.map((l) => ({ name: l.name, sub: l.roles.length > 0 ? `roles ${l.roles.join(", ")}` : "", problems: l.problems }))
-        : data.agents.map((a) => ({ name: a.name, sub: typeof a.data?.["model"] === "string" ? a.data["model"] : "", problems: a.problems }));
+        : data.teams.map((t) => ({ name: t.name, sub: t.data ? Object.keys(t.data.agents).join(", ") : "", problems: t.problems }));
   const shown = items.filter((i) => i.name.toLowerCase().includes(filter.toLowerCase()));
   const adding = name === "+new";
 
@@ -103,9 +83,9 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
           </div>
           {data && kind === "skills" && name && <SkillDetail library={data} name={name} />}
           {data && kind !== "skills" && (adding || (name && items.some((i) => i.name === name))) && (
-            <FileEditor key={`${kind}/${name}`} kind={kind} file={adding ? undefined : findFile(data, kind, name!)} goals={goals} reload={library.reload} />
+            <FileEditor key={`${kind}/${name}`} kind={kind} file={adding ? undefined : findFile(data, kind, name!)} template={data.templates[kind]} goals={goals} reload={library.reload} />
           )}
-          {data && kind !== "skills" && name && !adding && !items.some((i) => i.name === name) && <p className="muted">The library has no {kind === "agents" ? "agent" : "loop"} "{name}".</p>}
+          {data && kind !== "skills" && name && !adding && !items.some((i) => i.name === name) && <p className="muted">The library has no {kind === "agents" ? "agents file" : "loop"} "{name}".</p>}
         </div>
       </div>
     </main>
@@ -113,17 +93,17 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
 }
 
 function findFile(library: Library, kind: "agents" | "loops", name: string): LibraryFile<unknown> | undefined {
-  return (kind === "agents" ? library.agents : library.loops).find((f) => f.name === name);
+  return (kind === "agents" ? library.teams : library.loops).find((f) => f.name === name);
 }
 
-function FileEditor({ kind, file, goals, reload }: { kind: "agents" | "loops"; file: LibraryFile<unknown> | undefined; goals: GoalSummary[]; reload: () => Promise<void> }) {
+function FileEditor({ kind, file, template, goals, reload }: { kind: "agents" | "loops"; file: LibraryFile<unknown> | undefined; template: string; goals: GoalSummary[]; reload: () => Promise<void> }) {
   const [name, setName] = useState(file?.name ?? "");
-  const [text, setText] = useState(file?.text ?? NEW[kind]);
+  const [text, setText] = useState(file?.text ?? template);
   const [errors, setErrors] = useState<string[]>();
   const [saved, setSaved] = useState(false);
-  const one = kind === "agents" ? "agent" : "loop";
+  const one = kind === "agents" ? "agents file" : "loop";
   // Goals that haven't started get the library's copy when they do.
-  const users = file ? goals.filter((g) => g.name === undefined && (kind === "loops" ? g.loop === file.name : Object.values(g.roles).includes(file.name))) : [];
+  const users = file ? goals.filter((g) => g.name === undefined && (kind === "loops" ? g.loop === file.name : Object.values(g.roles).some((agent) => agent.startsWith(`${file.name}/`)))) : [];
 
   const save = async () => {
     const done = await send("PUT", `/api/library/${kind}/${encodeURIComponent(name)}`, { text, ...(file && file.name !== name && { oldName: file.name }) });
@@ -158,7 +138,6 @@ function FileEditor({ kind, file, goals, reload }: { kind: "agents" | "loops"; f
           <input className="input mono" value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} placeholder={kind === "agents" ? "coder" : "build-and-review"} />
           <span className="hint">What goals call it, and its file's name. Letters, digits, - and _.</span>
         </label>
-        {kind === "agents" && file?.data !== undefined && <AgentTags agent={file as LibraryFile<Record<string, unknown>>} />}
         <label className="field">
           <span>YAML</span>
           <textarea className="input code" spellCheck={false} value={text} onChange={(e) => (setText(e.target.value), setSaved(false))} />
@@ -198,7 +177,7 @@ function FileEditor({ kind, file, goals, reload }: { kind: "agents" | "loops"; f
 function SkillDetail({ library, name }: { library: Library; name: string }) {
   const skill = library.skills.find((s) => s.name === name);
   if (!skill) return <p className="muted">The library has no skill "{name}".</p>;
-  const users = library.agents.filter((a) => Array.isArray(a.data?.["skills"]) && (a.data["skills"] as unknown[]).includes(name));
+  const users = library.agents.filter((a) => typeof a.data === "object" && Array.isArray(a.data["skills"]) && (a.data["skills"] as unknown[]).includes(name));
   return (
     <div className="panel">
       <a className="back-link" href={href("library", "skills")}>

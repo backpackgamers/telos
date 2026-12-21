@@ -34,7 +34,7 @@ const json = async (res: Response | Promise<Response>) => (await res).json() as 
 /** A project for app/ and a goal in it that's ready to start, made through the API. */
 async function makeGoal(): Promise<{ projectId: string; id: string }> {
   const project = await json(post("/api/projects", { name: "app", folder: t.at("app"), test: "true" }));
-  const goal = await json(post("/api/goals", { projectId: project["id"], title: "Make it work", objective: "Make it work.", loop: "build-approve", roles: { coder: "coder" } }));
+  const goal = await json(post("/api/goals", { projectId: project["id"], title: "Make it work", objective: "Make it work.", loop: "build-approve", roles: { coder: "team/coder" } }));
   return { projectId: project["id"] as string, id: goal["id"] as string };
 }
 
@@ -173,13 +173,13 @@ it("has projects and the library", async () => {
   expect(await json(fetch(`${base}/api/projects`))).toMatchObject([{ id, name: "app", problems: [] }]);
   expect(await json(send("PATCH", `/api/projects/${id}`, { name: "renamed" }))).toEqual({ ok: true });
 
-  expect(await json(fetch(`${base}/api/library`))).toMatchObject({ agents: [{ name: "coder" }], loops: [{ name: "build-approve", roles: ["coder"] }] });
-  const coder = ((await json(fetch(`${base}/api/library`))) as { agents: { text: string }[] }).agents[0]!.text;
-  expect(await json(send("PUT", "/api/library/agents/tester", { text: coder }))).toEqual({ ok: true });
+  expect(await json(fetch(`${base}/api/library`))).toMatchObject({ teams: [{ name: "team" }], agents: [{ name: "team/coder" }], loops: [{ name: "build-approve", roles: ["coder"] }] });
+  const team = ((await json(fetch(`${base}/api/library`))) as { teams: { text: string }[] }).teams[0]!.text;
+  expect(await json(send("PUT", "/api/library/agents/tester", { text: team }))).toEqual({ ok: true });
   expect((await send("PUT", "/api/library/agents/tester", { text: "kind: Agent" })).status).toBe(400);
   expect(await json(send("DELETE", "/api/library/agents/tester"))).toEqual({ ok: true });
   expect((await send("DELETE", "/api/library/agents/tester")).status).toBe(404);
-  expect(await json(post("/api/library/starter"))).toMatchObject({ ok: true, added: ["agents/reviewer", "loops/build-and-review"] });
+  expect(await json(post("/api/library/starter"))).toMatchObject({ ok: true, added: ["agents/starter", "loops/build-and-review"] });
 
   expect(await json(send("DELETE", `/api/projects/${id}`))).toEqual({ ok: true });
   expect(await json(fetch(`${base}/api/projects`))).toEqual([]);

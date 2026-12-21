@@ -34,11 +34,6 @@ workspace:
   # for claude-code), from the commit the work starts from. false: they don't.
   repoInstructions: true
 
-# The vendor that runs every agent that doesn't name its own. It also says where
-# repo skills are: claude-code looks in .claude/skills, beside .agents/skills. Only
-# claude-code works for now.
-runner: claude-code
-
 # Optional: more places to find skills, beside the repo. Each is a Claude Code plugin
 # folder: absolute, or relative to this file's folder. Agents name its skills as
 # <plugin>:<name>, and with the skills tool are offered all of them, as the repo's.
@@ -50,6 +45,10 @@ plugins:
 # one between goals, build them from parts (README.md).
 agents:
   coder:
+    # The vendor that runs it. It also says where the repo's skills and instructions
+    # are: claude-code looks in .claude/skills, beside .agents/skills, and gives
+    # CLAUDE.md beside AGENTS.md. Only claude-code works for now.
+    runner: claude-code
     model: claude-sonnet-5-5 # must be a model the runner has
     # All this agent may use. Neutral names; each runner translates them, and
     # refuses to start if it can't enforce them.
@@ -68,7 +67,7 @@ agents:
     # Who it is and how it works: text, or a list of texts and files, as above.
     instructions: You are a careful backend engineer.
   reviewer:
-    runner: claude-code # optional: its own vendor, instead of the one above
+    runner: claude-code
     model: claude-opus-5-5
     tools: [read, shell: ["git diff*"]]
     instructions: You review changes for bugs and missing tests.

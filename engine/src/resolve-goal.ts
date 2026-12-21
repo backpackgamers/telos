@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { commitFiles, folderFiles, git, isFile, isFolder, type Files } from "./files.ts";
+import { commitFiles, expandHome, folderFiles, git, isFile, isFolder, type Files } from "./files.ts";
 import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
@@ -93,7 +93,8 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
   const fail: Fail = (at, message) => void errors.push({ path: at, message });
 
   /** The absolute path, or undefined (reported). */
-  const locate: Locate = (at, written) => {
+  const locate: Locate = (at, given) => {
+    const written = expandHome(given);
     if (path.isAbsolute(written)) return path.normalize(written);
     if (options.goalDir) return path.resolve(options.goalDir, written);
     return fail(at, `"${written}" is relative to the goal file's folder, and this goal didn't come from a file`);
@@ -137,7 +138,8 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       }
       const meantAsFile = MD.test(written);
       // Relative, it needs a folder to start from.
-      const file = path.isAbsolute(written) ? path.normalize(written) : options.goalDir && path.resolve(options.goalDir, written);
+      const expanded = expandHome(written);
+      const file = path.isAbsolute(expanded) ? path.normalize(expanded) : options.goalDir && path.resolve(options.goalDir, expanded);
       if (!file) {
         if (meantAsFile) locate(here, written);
         else texts.push(written);

@@ -66,7 +66,6 @@ files, and build each goal from them. To see it work, try the
 
 - [`project.yaml`](docs/templates/project.yaml): the repo, limits and house rules.
 - [`agents.yaml`](docs/templates/agents.yaml): agents, for any project.
-- [`agent.yaml`](docs/templates/agent.yaml): optional, one agent that agents files share.
 - [`loop.yaml`](docs/templates/loop.yaml): steps and their gates, for any project.
 
 ```sh
@@ -75,30 +74,32 @@ telos run login-rate-limit.yaml
 ```
 
 Each goal chooses its own loop and agents, so one project can have goals of different
-kinds. Every agent the loop names must be in the agents file: telos doesn't use vendor
-agents such as `.claude/agents`, so agents stay neutral, and reusable know-how goes in
-skills. The agents file can also say which vendor runs them. If no file names a vendor,
-`telos build` uses your default runner. The first build that needs a default sets it, and
-`telos config default-runner <name>` changes it. It's kept in `~/.telos/config.yaml`.
-Goals always say their runner, so they run the same on any machine.
+kinds. Every agent the loop names must be in the agents file, in one of two ways:
+
+- **Defined there,** with its fields. Its `instructions` can be the path of a Markdown
+  file, such as `./coder.md`, so agents in several files can share them.
+- **A plain name** is one of the repo's own vendor agents: `reviewer: code-reviewer` is
+  `.claude/agents/code-reviewer.md`, as it is in the project's `base` commit. Its tools
+  are translated to telos's, and one that telos can't enforce, such as an MCP server or
+  a hook, is refused. A name is never looked up anywhere else.
+
+Every agent names the vendor that runs it, its `runner`, so agents of different vendors
+can work on one goal. A vendor agent's runner is the vendor whose folder it's in. Goals
+copy in every agent, so they run the same on any machine.
 `--objective` is a text file with what you want, such as Markdown. `telos build` makes a
 complete goal file in the current folder, which you can edit. Later changes to the shared
 files and the objective don't reach it.
 
-### Keep agents, loops and skills in a library
+### Keep agents and loops in a library
 
-A library is a folder of parts that any project can use: `agents/` (one agent per file,
-as [`agent.yaml`](docs/templates/agent.yaml)), `loops/` and `skills/` (each a folder with
-a `SKILL.md`). It's `~/.telos/library` unless `telos config library <folder>` says
-otherwise. Keep it in a folder you sync, or `git init` inside it.
+A library is a folder of parts that any project can use: `agents/`, with agents files
+as teams, and `loops/`. It's `~/.telos/library` unless `telos config library <folder>`
+says otherwise. The board keeps it, and a goal there can choose each role's agent from
+any team. Keep it in a folder you sync, or `git init` inside it.
 
-A plain name, with no slash or dot, means the library's: `--loop build-and-review` is
-`loops/build-and-review.yaml`, and `coder: platform-engineer` in an agents file is
-`agents/platform-engineer.yaml`. The goal gets a copy of each, as with files. The
-library's skills are `library:<name>`, after the folder's name, and in a library agent a
-plain skill name that the library has means the library's. When an agent uses one, the
-library is added to the goal's plugins, by its absolute path. Each agent still gets
-only the skills it lists.
+Its files are named by path, like any other: `--agents ~/.telos/library/agents/starter.yaml`
+and `--loop ~/.telos/library/loops/build-and-review.yaml`. `~` is your home folder.
+Skills aren't kept there: a repo has its own, and a plugin brings others.
 
 In the goal, a relative path from the shared files starts from the goal's folder,
 and an absolute path is kept as it is. Use relative paths when goals stay beside

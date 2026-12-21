@@ -23,14 +23,15 @@ workspace:
   isolation: worktree
   branch: goals/add
   base: main
-runner: claude-code
 agents:
   coder:
+    runner: claude-code
     model: haiku
     tools: [read, edit]
     skills: [notes]
     instructions: You fix small bugs, changing as little as you can.
   reviewer:
+    runner: claude-code
     model: haiku
     tools: [read, shell: ["git diff *"]]
     instructions: You review small changes.

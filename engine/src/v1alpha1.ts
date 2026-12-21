@@ -87,7 +87,7 @@ const instructions = z.union([text, z.array(z.unknown())], { error: "must be tex
 });
 
 const inlineAgent = z.strictObject({
-  runner: vendorName.optional(),
+  runner: vendorName,
   model: text,
   tools,
   skills: z.array(lookupName).default([]),
@@ -135,8 +135,6 @@ const file = z.strictObject({
   objective: text,
   instructions: instructions.default([]),
   workspace,
-  // For every agent that doesn't name its own.
-  runner: vendorName.optional(),
   plugins: z.array(text).default([]),
   agents: z.record(vendorName, agent).default({}),
   steps: z.array(step).min(1, "needs at least one step"),
@@ -173,10 +171,8 @@ export const goalV1alpha1 = file.transform((f, ctx): Goal => {
   const agents: Record<string, Agent> = {};
   for (const name of used) {
     const entry = Object.hasOwn(f.agents, name) ? f.agents[name] : undefined;
-    const runner = entry?.runner ?? f.runner;
     if (!entry) ctx.addIssue({ code: "custom", path: firstUse(f.steps, name), message: `"${name}" isn't in the goal's agents: define it there` });
-    else if (!runner) ctx.addIssue({ code: "custom", path: ["agents", name], message: "needs a runner: set one here, or at the top of the file" });
-    else agents[name] = { ...entry, runner };
+    else agents[name] = entry;
   }
 
   return {

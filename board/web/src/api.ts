@@ -1,13 +1,12 @@
 // The board's API, and hooks that keep what it says up to date. The page decides
 // nothing: what a goal is doing, and what's wrong with a file, come from the server.
 import { useCallback, useEffect, useState } from "react";
-import type { Library } from "@telos/builder";
 import type { GoalStats } from "@telos/engine";
-import type { GoalDetail, GoalSummary, ProjectSummary, Update, Used } from "../../src/board.ts";
+import type { GoalDetail, GoalSummary, LibraryView, ProjectSummary, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, Step } from "@telos/engine";
-export type { Library, LibraryFile, LibraryLoop, LibrarySkill, Problem } from "@telos/builder";
+export type { Library, LibraryAgent, LibraryFile, LibraryLoop, LibrarySkill, Problem } from "@telos/builder";
 
 /** What a change gives back: done, or why not. */
 export type Result<T = {}> = ({ ok: true } & T) | { ok: false; errors: string[] };
@@ -46,7 +45,7 @@ export function useFetched<T>(url: string): { data: T | undefined; error: string
 }
 
 export const useProjects = () => useFetched<ProjectSummary[]>("/api/projects");
-export const useLibrary = () => useFetched<Library>("/api/library");
+export const useLibrary = () => useFetched<LibraryView>("/api/library");
 
 /** Server-sent events from `url`, to `onMessage`. EventSource reconnects by itself, and each connection starts with a snapshot. */
 function useStream(url: string | undefined, onMessage: (data: Record<string, unknown>) => void): boolean {

@@ -1,6 +1,6 @@
 # Board design
 
-DRAFT, 2026-12-19. The plan for a board that runs goals with the engine, and for a
+DRAFT, 2026-12-19, last changed 2026-12-21. The plan for a board that runs goals with the engine, and for a
 library of agents, loops and skills that the board and the `telos` command share. Its
 first version is mostly built, in `board/`: [What's left](#whats-left) says what isn't.
 
@@ -20,9 +20,10 @@ engine, and keeps only what's a board's: the UI, its database, and a little git.
   and the config, not runs.
 - **The board keeps what it makes in a database:** goals, the goal file each one ran,
   its progress, events, prompts, logs and numbers, and the board's own state.
-- **What you write and reuse is files, in a library:** agents and loops, in
-  `~/.telos/library`, which can be a git repo of its own. Skills are the repo's or a
-  plugin's, and a repo's vendor agents can be used too.
+- **What you write and reuse is files, in a library:** agents, one to a file, and loops,
+  in `~/.telos/library`, which can be a git repo of its own. Skills are the repo's or a
+  plugin's, and a repo's vendor agents can be used too. A goal's team says which agent
+  plays each role.
 - **The engine never looks anything up outside the repo and the goal's plugins.** The
   builder reads what it's given by path, finds the repo's vendor agents by name, and
   copies them into the goal.
@@ -34,13 +35,13 @@ engine, and keeps only what's a board's: the UI, its database, and a little git.
 
 ```
 ~/.telos/
-  config.yaml      default runner, and where the library is
+  config.yaml      where the library is
   runs/            the CLI's active goals
   history/         the CLI's archived goals
   board.db         the board's database
   work/            the board's working folders, one per active goal
   library/         yours: can be a git repo
-    agents/          kind: Agent, in Markdown (planned: YAML now)
+    agents/          kind: Agent, one to a file
     loops/           kind: Loop
 ```
 
@@ -59,102 +60,144 @@ The library's place is a setting in `config.yaml`, `library`, defaulting to
 `~/.telos/library`. Keep it in a folder you sync, or `git init` inside it. Putting
 `~/.telos` itself in git would mean excluding runs, history, the database and settings.
 
-**It holds shared pieces of goals, and nothing else:** agents, in `agents/`, and loops,
-in `loops/`. Agent files are telos's own format, in Markdown: see
-[agents](#agents-teloss-own-or-the-vendors). Planned: they're YAML now, and the library
-has `skills/` too.
+**It holds shared pieces of goals, and nothing else:** agents, in `agents/`, one to a
+file, and loops, in `loops/`. A goal on the board chooses an agent for each role, from
+the library's agents and the repo's vendor agents. Teams aren't kept in the library:
+the board writes one for each goal. Planned: the library still has `skills/`, which
+the board lists.
 
 **No skills.** Skills belong in the repo, where every agent finds them, or in a plugin, a
 folder of skills that a goal lists. An agent that wants skills of its own lists them, and
-the project or agents file lists the plugin:
+the project lists the plugin:
 
 ```yaml
-# a project or agents file
+# a project
 plugins: [~/skills/backend]   # a folder with skills/ in it
 ```
 
+**Plugins are the project's only.** Agents and teams don't list them. A goal's plugins
+are the whole goal's: the engine offers every plugin's skills to any agent with the
+`skills` tool, so a plugin an agent brought would be every agent's anyway. A Claude Code
+agent can't bring plugins either: they're installed for the project, and agents use what's
+there. An agent that lists a skill from a plugin the project doesn't have is an error
+that names the skill, and the fix is to add the plugin to the project.
+
 **Named by path, never looked up.** The CLI takes paths, as for any other file. The
-board lists the library's agents and loops, and hands the builder the paths of the ones
+board lists the library's agents and loops, and writes a team with the paths of the ones
 you pick:
 
 ```sh
 telos build login --project app.yaml --loop ~/.telos/library/loops/build-and-review.yaml \
-  --agents agents.yaml --objective login.md
+  --team team.yaml --objective login.md
 ```
 
 - **One rule:** names find things in the repo, and in the plugins a goal lists. Anything
   else is a path. A name that found a file on your machine would make the same command
   mean something else on another one, and the command wouldn't show it.
-- **`~` in paths,** in the CLI and in YAML files, is your home folder. Planned: telos
-  doesn't expand it yet.
+- **`~` in paths,** in the CLI and in YAML files, is your home folder.
 - What the builder reads is copied into the goal, and listed among its sources. The
   goal stays self-contained, and the engine never knows a library exists.
 - **What goes from the builder:** `isLibraryName`, finding loops and agents by name,
   adding the library as a plugin, and writing a library agent's plain skill names as
   `library:<name>`.
 
-## Agents: telos's own, or the vendor's
+## Agents and teams
 
-DRAFT, 2026-12-20. Not built.
+Decided on 2026-12-21, replacing the agents files built on 2026-12-20.
 
-**An agents file says who plays each role, in one of three ways,** told apart by how
-they're written:
+**A role is a part in a loop,** such as `coder` or `reviewer`. **An agent** plays it:
+one defined in telos YAML, or a vendor's agent in the repo. **A team** says which agent
+plays each role. The word stays "agent", as Claude Code says it: a telos agent and a
+vendor's agent are the same kind of thing, defined in different places.
+
+**An agent file is one agent,** in telos YAML:
 
 ```yaml
-# an agents file
-agents:
-  coder: ~/.telos/library/agents/backend-engineer.md   # telos's own agent file: a path
-  reviewer: code-reviewer                              # the repo's vendor agent: a name
-  helper:                                              # telos's own, inline
-    runner: claude-code
-    model: claude-haiku-5-5
-    tools: [read]
-    instructions: You answer questions about the code.
-```
-
-- **A path** is a telos agent file, in the library or anywhere: neutral, so it runs on any
-  runner, and shared by pointing at it.
-- **A plain name** is a vendor's agent in the repo, such as `.claude/agents/code-reviewer.md`,
-  which works at a terminal with Claude Code too. The builder translates it.
-- **Fields** are a telos agent, inline.
-
-A name never looks in the library, and a path never looks in the repo's vendor folders,
-so there's no telling which one was meant: a file added in one place can't change what
-another goal means.
-
-**Telos agent files are Markdown,** the shape Claude Code and Copilot use: the fields in
-frontmatter, and the body is its instructions, which read better as Markdown than as a
-YAML block. The fields are telos's: neutral tools, and no vendor's own.
-
-```markdown
----
+# ~/.telos/library/agents/strict-reviewer.yaml
+apiVersion: goals/v1alpha1
+kind: Agent
 runner: claude-code
-model: claude-sonnet-5-5
-tools: [read, edit, shell, skills]
+model: claude-opus-5-5
+tools: [read, shell, skills]
 skills: [house-style]
----
-You are a careful backend engineer...
+instructions: ./reviewer.md   # text, or a file's path: shared by pointing at it
 ```
+
+It's neutral, so it runs on any runner it names. Long instructions go in a Markdown file
+that its `instructions` name, and several agents can share that file. Most of what's
+worth sharing is in skills anyway. It has no `plugins`: they're the project's.
+
+**A team says who plays each role,** in one of three ways:
+
+```yaml
+apiVersion: goals/v1alpha1
+kind: Team
+roles:
+  coder:                             # defined here: an agent's fields
+    runner: claude-code
+    model: claude-sonnet-5-5
+    tools: [read, edit, shell]
+    instructions: ./coder.md
+  reviewer: ./strict-reviewer.yaml   # an agent file: a path
+  security: code-reviewer            # the repo's vendor agent: a name
+```
+
+- **Fields** are an agent defined in the team, so a quick goal needs one file, as an
+  agents file did.
+- **A path** is an agent file. It ends in `.yaml`, and starts from the team's folder.
+- **A plain name** is a vendor's agent in the repo, such as `.claude/agents/code-reviewer.md`,
+  which works at a terminal with Claude Code too. The builder translates it. Only a team
+  names one: an agent file is always telos's own.
+- **A team points only at agent files,** never at another team, so nothing chains.
+- **Every path starts from the file it's in:** a team's from the team's folder, and an
+  agent file's instructions from the agent file's. The builder fills in vars and moves
+  each path to start from the goal's folder, as now.
+
+**The builder takes only a team:** `buildGoal({ project, team, loop, objective, name,
+goalDir })`, where `team` is a file or text. The CLI takes `--team team.yaml`. There's
+no way to replace one role on the command line: edit the team, or write another.
+
+**The board writes a team for each goal,** from the agent picked for each role, with
+absolute paths and names, and passes it as text. It parses nothing and copies no agent:
+
+```yaml
+apiVersion: goals/v1alpha1
+kind: Team
+roles:
+  coder: /home/me/.telos/library/agents/coder.yaml
+  reviewer: /home/me/.telos/library/agents/strict-reviewer.yaml
+  security: code-reviewer
+```
+
+**What goes:** the Agents kind and its `plugins`, `agents: { roles }` and `libraryAgent`
+in the builder, `<team>/<agent>` names on the board, and `--agents` in the CLI. The
+starter set becomes two agent files, a coder and a reviewer, and a loop.
+
+**Why not the others we weighed:**
+- **Agents files cascading,** later ones replacing roles: for the board to choose one
+  agent from a file, it would copy that agent's fields into a file of its own, and move
+  its instruction paths and plugins, which is the builder's work.
+- **Agents files with a map of `{ file, agent }` choices:** a file of vendor agents'
+  names would be right as either kind, with nothing to tell you which to write.
+- **Markdown agent files,** with fields in frontmatter, were built and taken out on
+  2026-12-20: a second way to write the same agent, beside the vendor's Markdown.
 
 **There's no round trip.** The goal holds telos's form, which each runner turns into its
 CLI's flags (`--model`, `--tools`, the instructions in a file), as now. No runner writes a
 vendor agent file. Translating is where telos checks what an agent may do, and records
 it in the goal.
 
-**Every agent names its runner.** An inline one or an agent file has `runner:`, as it has
-`model:`. A vendor's agent runs on that vendor, from where it was found: `.claude/agents`
-is `claude-code`. There's no runner for a whole file, a whole goal, or by default in the
-settings, so an agent picked from one place and put beside one from another never
-depends on a default it didn't come with. The goal writes each agent's runner, and the
-engine requires it. What goes: the goal's and agents file's `runner`, the builder's
-`defaultRunner` and its `noRunner` error, the settings' default runner, and the board
-saving one.
+**Every agent names its runner.** It has `runner:`, as it has `model:`. A vendor's agent
+runs on that vendor, from where it was found: `.claude/agents` is `claude-code`. There's
+no runner for a whole team, a whole goal, or by default in the settings, so an agent
+picked from one place and put beside one from another never depends on a default it
+didn't come with. The goal writes each agent's runner, and the engine requires it.
 
 ### A vendor's agent, found like a skill
 
 | | Skills | A vendor's agent |
 |---|---|---|
-| Written as | a plain name | a plain name: `reviewer: code-reviewer` |
+| Written as | a plain name | a plain name, in a team: `security: code-reviewer` |
 | Looked up in | the repo: `.agents/skills`, then the vendor's folder | the repo: each vendor's folder, such as `.claude/agents` |
 | Which vendor | the agent's runner | the vendor whose folder it's in |
 | Read from | `base` when the goal starts | `base` when the goal is built |
@@ -172,8 +215,9 @@ saving one.
 
 ### Translating, behind `Vendor`
 
-Reading a vendor's agent file is the vendor's: `Vendor` gets an optional `readAgent`. A
-vendor without an agent format doesn't have one. For Claude Code:
+Reading a vendor's agent file is the vendor's: an optional `agents` in its `VENDORS`
+row, with the folder, the extension and `read`. A vendor without an agent format
+doesn't have one. For Claude Code:
 
 - **Tools:** `Read`, `Glob` and `Grep` are `read`; `Read` alone is `read` too, which lets
   it search files, since reading and searching are one tool in telos. `Edit`, `Write`
@@ -194,18 +238,21 @@ vendor without an agent format doesn't have one. For Claude Code:
   enforced. A field it doesn't know is refused too, so a new one is never quietly
   dropped.
 
-### In two steps
+### In three steps
 
-1. **The engine, the builder and the CLI:** every agent names its runner, and the
-   default runner goes. Agent files become Markdown. Agents files take a path, a vendor
-   agent's name, or fields. Loops are named by path, and the builder stops finding the
-   library's files by name, and does nothing with library skills. `~` in paths. Claude
-   Code's `readAgent`, with tests from real agent files. The board changes only as much
-   as it must to keep building goals: paths for the library agents and loop it picks, and
-   no default runner.
-2. **The board and the library page:** a role picks from the library's agents and the
-   repo's vendor agents. The library page edits agents in Markdown and loops, with no
-   skills, and the starter set's agents name their runner.
+1. **Built on 2026-12-20. The engine, the builder and the CLI:** every agent names its
+   runner, and the default runner goes (an old `defaultRunner` setting is ignored).
+   Loops are named by path, and the builder finds nothing in the library by name and
+   does nothing with library skills. `~` in paths. Claude Code's reader is
+   `src/claude-agents.ts`, and `findRepoAgent` finds one by name. Agents files took
+   fields or a vendor agent's name, and the board picked `<team>/<agent>`: step 2
+   replaces both.
+2. **Agents and teams:** the Agent and Team kinds, and the Agents kind goes. The
+   builder takes a team; the CLI takes `--team`; plugins are the project's only. The
+   library's `agents/` holds agent files, the starter set is two of them and a loop, and
+   the board writes a team for each goal.
+3. **The board and the library page:** a role picks from the library's agents and the
+   repo's vendor agents. The library page edits agents and loops, with no skills.
 
 ### Decided
 
@@ -213,8 +260,13 @@ vendor without an agent format doesn't have one. For Claude Code:
 2. **`Read` alone** becomes `read`, with searching files.
 3. **The board picks an agent for each role,** from the library's agents and the repo's
    vendor agents, mixed as you like.
-4. **Telos agent files stay,** in Markdown, named by path. A plain name is only ever a
-   vendor's agent in the repo.
+4. **Agents and teams,** on 2026-12-21: an agent file is one agent, in telos YAML. A team
+   gives each role an agent: defined in it, an agent file, or the repo's vendor agent.
+   The builder takes only a team.
+5. **No teams in the library,** for now: the board writes one for each goal.
+6. **Plugins are the project's only,** not an agent's or a team's.
+7. **The word stays "agent",** and a loop's steps keep `agent:` for the role they name.
+8. **No overriding one role** on the command line.
 
 ## A repo's instructions and skills
 
@@ -477,7 +529,7 @@ is React, in `board/web/`.
 **Pages in the mockups that aren't built:**
 8. Waiting: every question and approval, across projects.
 9. Search, with FTS5, over titles, objectives and results.
-10. Settings: the default runner, the library's folder, how long to keep detail,
+10. Settings: the library's folder, how long to keep detail,
     backups with `VACUUM INTO`.
 11. Forms for agents, loops and projects, beside their YAML.
 
@@ -488,7 +540,8 @@ is React, in `board/web/`.
 14. `telos board`, which starts the board and opens it.
 
 **Agents: telos's own, or the vendor's,** and a library of only agents and loops, named
-by path: the plan is [above](#agents-teloss-own-or-the-vendors), in two steps.
+by path: the plan is [above](#agents-teloss-own-or-the-vendors). Step 1 is built; step 2,
+the board's role picker and library page, is next.
 
 **A repo's instructions and skills,** for every agent, and `skills:` loaded in full as
 the vendors do: the plan is [above](#a-repos-instructions-and-skills).

@@ -1,5 +1,6 @@
 // Where each vendor keeps skills in a repo, and what its runner can enforce. Adding a
 // vendor starts with a row in VENDORS: see docs/other-vendors.md.
+import { readClaudeAgent } from "./claude-agents.ts";
 import { claudeTools } from "./claude-tools.ts";
 import type { Tools } from "./goal.ts";
 
@@ -10,11 +11,29 @@ export interface Vendor {
   instructionsFile: string;
   /** The files an instructions file brings in, as written: relative to its folder. */
   imports(text: string): string[];
+  /** Its agent files, for a vendor that has them: where they are in a repo, and how to read one. */
+  agents?: {
+    /** From the workspace's root. Holds `<name><extension>`. */
+    dir: string;
+    extension: string;
+    read(text: string): VendorAgentResult;
+  };
   /** Throws an Error with a readable message if the runner couldn't enforce them. */
   checkTools(tools: Tools): void;
   /** Whether they let the agent read files: it needs to, to use its skills. Only for tools `checkTools` accepts. */
   readsFiles(tools: Tools): boolean;
 }
+
+/** A vendor's agent, as a goal writes a telos agent: neutral tools, and no runner, which is the vendor's. */
+export interface VendorAgent {
+  model: string;
+  tools: unknown[];
+  skills?: string[];
+  instructions: string;
+}
+
+/** The errors say what in the file can't be used, without its name: the caller adds it. */
+export type VendorAgentResult = { ok: true; agent: VendorAgent } | { ok: false; errors: string[] };
 
 /** A --- block, then the text. Every vendor's SKILL.md has one. */
 export const FRONTMATTER = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
@@ -32,6 +51,7 @@ export const VENDORS = new Map<string, Vendor>([
       skillsDir: ".claude/skills",
       instructionsFile: "CLAUDE.md",
       imports: claudeImports,
+      agents: { dir: ".claude/agents", extension: ".md", read: readClaudeAgent },
       checkTools: claudeTools,
       readsFiles: (tools) => claudeTools(tools).available.includes("Read"),
     },

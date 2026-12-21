@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { parseGoal, resolveGoal, runGoal, supportedRunners, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@telos/engine";
+import { expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@telos/engine";
 import { build } from "./build.ts";
 import { configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
@@ -37,10 +37,8 @@ const HELP = `telos: build and run goals, described in YAML files.
   telos check <file>    Check the goal, its agents and its skills, without running it
   telos build <name>    Make a goal, <name>.yaml, in this folder
   telos config          Show your settings, from ~/.telos/config.yaml
-  telos config default-runner <name>
-                        The runner telos build uses when no file names one
   telos config library <folder>
-                        Where your agents, loops and skills are (default: ~/.telos/library)
+                        Where the board keeps your agents and loops (default: ~/.telos/library)
 
 Options for run, resume and check
   --workspace <folder>  Work in this repo instead of the goal's workspace.path
@@ -52,10 +50,9 @@ Options for run, resume and check
 
 Options for build
   --project <file>      The project it's for: the repo, limits and vars (required)
-  --loop <file|name>    The steps and their gates (required). A plain name, such as
-                        build-and-review, is a loop in your library
-  --agents <file>       The agents the loop names, and their runner (required). In it,
-                        <role>: <name> is an agent in your library
+  --loop <file>         The steps and their gates (required)
+  --agents <file>       The agents the loop names (required). In it, <role>: <name> is
+                        the repo's agent, such as .claude/agents/<name>.md
   --objective <file>    What you want, in a text file such as Markdown (required)
   --force               Replace <name>.yaml if it exists
 
@@ -123,22 +120,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     if (agents === undefined) return mistake("say which agents to use: --agents <file>");
     if (loop === undefined) return mistake("say which loop to use: --loop <file>");
     if (objective === undefined) return mistake("say what you want, in a file: --objective <file>");
-    let config: Config;
-    try {
-      config = await readConfig(terminal.configDir);
-    } catch (err) {
-      return mistake(messageOf(err));
-    }
-    const args = { name: file, project, agents, objective, loop, force, library: libraryDir(terminal.configDir, config) };
-    let built = await build({ ...args, ...(config.defaultRunner !== undefined && { defaultRunner: config.defaultRunner }) }, terminal.cwd);
-    // Nothing named a runner, and there's no default yet: choose one, the first time it's needed.
-    if (!built.ok && built.noRunner && config.defaultRunner === undefined) {
-      const chosen = await chooseRunner(terminal);
-      if (!chosen) return mistake(`${built.message}\nTo set a default runner: telos config default-runner <name>, with one of ${runnersOf(terminal).join(", ")}`);
-      await saveConfig(terminal.configDir, { ...config, defaultRunner: chosen });
-      print(`Default runner: ${chosen}, saved in ${configFile(terminal.configDir)}. To change it: telos config default-runner <name>`);
-      built = await build({ ...args, defaultRunner: chosen }, terminal.cwd);
-    }
+    const built = await build({ name: file, project, agents, objective, loop, force }, terminal.cwd);
     if (!built.ok) return mistake(built.message);
     print(`${paint("green", `Built ${built.file}`)}\n  Check it:  telos check ${built.file}\n  Run it:    telos run ${built.file}`);
     return PASSED;
@@ -312,20 +294,6 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The runners this telos can use: the ones it was given, or the real ones. */
-function runnersOf(terminal: Terminal): string[] {
-  return terminal.runners ? Object.keys(terminal.runners) : supportedRunners();
-}
-
-/** The only one there is, or the one the person chooses. Undefined if nobody can choose. */
-async function chooseRunner(terminal: Terminal): Promise<string | undefined> {
-  const runners = runnersOf(terminal);
-  if (runners.length === 1) return runners[0];
-  if (!terminal.ask) return undefined;
-  const answer = (await terminal.ask(`Which runner should telos use when no file names one? (${runners.join(", ")}) `, terminal.signal)).trim();
-  return runners.includes(answer) ? answer : undefined;
-}
-
 /** `telos config`: shows the settings, or changes one. */
 async function configure(setting: string | undefined, rest: string[], terminal: Terminal, mistake: (message: string) => number): Promise<number> {
   let config: Config;
@@ -336,23 +304,14 @@ async function configure(setting: string | undefined, rest: string[], terminal: 
   }
   const file = configFile(terminal.configDir);
   if (setting === undefined) {
-    terminal.print(`Settings in ${file}\n  default-runner: ${config.defaultRunner ?? "(not set)"}\n  library: ${libraryDir(terminal.configDir, config)}`);
+    terminal.print(`Settings in ${file}\n  library: ${libraryDir(terminal.configDir, config)}`);
     return PASSED;
   }
-  if (setting === "library") {
-    const [folder, ...more] = rest;
-    if (folder === undefined || more.length > 0) return mistake("give one folder: telos config library <folder>");
-    const library = path.resolve(terminal.cwd, folder);
-    await saveConfig(terminal.configDir, { ...config, library });
-    terminal.print(`Library: ${library}, saved in ${file}`);
-    return PASSED;
-  }
-  if (setting !== "default-runner") return mistake(`unknown setting "${setting}"; there's default-runner or library`);
-  const [runner, ...more] = rest;
-  const runners = runnersOf(terminal);
-  if (runner === undefined || more.length > 0) return mistake(`give one runner: telos config default-runner <name>, with one of ${runners.join(", ")}`);
-  if (!runners.includes(runner)) return mistake(`there's no runner "${runner}"; use ${runners.join(", ")}`);
-  await saveConfig(terminal.configDir, { ...config, defaultRunner: runner });
-  terminal.print(`Default runner: ${runner}, saved in ${file}`);
+  if (setting !== "library") return mistake(`unknown setting "${setting}"; there's library`);
+  const [folder, ...more] = rest;
+  if (folder === undefined || more.length > 0) return mistake("give one folder: telos config library <folder>");
+  const library = path.resolve(terminal.cwd, expandHome(folder));
+  await saveConfig(terminal.configDir, { ...config, library });
+  terminal.print(`Library: ${library}, saved in ${file}`);
   return PASSED;
 }

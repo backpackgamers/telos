@@ -18,7 +18,15 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
    are left there for people to look at. A reopened session gets the same `skillsDir`,
    since Claude Code keeps the instructions a session started with (a real test
    checks it). A vendor that takes new instructions when it reopens one is fine too.
-3. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
+3. **Optional: its agent files,** `agents` in its `VENDORS` row: their folder, their
+   extension, and `read`, which translates one into a telos agent (neutral tools, a
+   model, skills and instructions) or says what in it can't be used. `findRepoAgent`
+   (`src/repo-agents.ts`) looks for a name in every vendor's folder; a name in two is an
+   error. A vendor without `agents` simply has no agents to name. Claude Code's reader is
+   `src/claude-agents.ts`: it refuses an agent with no `tools` (in Claude Code that means
+   every tool), a model to `inherit`, any tool it has no name for, and fields such as
+   `hooks` and `mcpServers` that telos can't enforce.
+4. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
    doesn't enforce, which its docs wouldn't have shown.
 
 Skills need nothing else: `skillsSection` (in `src/runner.ts`) gives an agent's own in
@@ -26,16 +34,16 @@ full and lists the ones it's offered, in its instructions, and their files are i
 `skillsDir`, for any vendor. The `skills` tool is telos's, not the CLI's: a runner
 translates it to nothing, and must keep the vendor's own skill loading off.
 
-Nothing in a goal changes. Agents are defined in goals with neutral tools, and vendor
-agent files (`.claude/agents`, `.codex/agents`) aren't used, so there's no agent format
-to read for a new vendor. Telos stopped reading Claude Code's on 2026-12-19, before a
-second vendor would have needed a second parser.
+Nothing in a goal changes. Agents in goals have neutral tools. The builder copies in a
+repo's vendor agent, translated by the vendor's `read`, so the engine never runs one
+from its file. Codex's agent files are TOML (`.codex/agents/*.toml`): a reader for them
+would follow the same rules as Claude Code's.
 
 ## Where things are
 
 | | Claude Code | Codex | Copilot CLI |
 |---|---|---|---|
-| Agents (not used by telos) | `.claude/agents/*.md` | `.codex/agents/*.toml` | Not confirmed |
+| Agents (read when a goal is built) | `.claude/agents/*.md` | `.codex/agents/*.toml` | Not confirmed |
 | Skills | `.claude/skills/` | `.agents/skills/` | `.github/skills/`, `.claude/skills/` or `.agents/skills/` |
 
 Every vendor's skill is a folder; Claude Code and Codex document a `SKILL.md` in it.

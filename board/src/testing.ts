@@ -21,7 +21,7 @@ export function makeRepo(dir: string): void {
 
 /** A coder, and a loop where it works and a person approves. */
 export const LIBRARY = {
-  "agents/coder.yaml": "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\ninstructions: You code.\n",
+  "agents/team.yaml": "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, edit], instructions: You code. }\n",
   "loops/build-approve.yaml":
     "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - id: build\n    agent: coder\n    prompt: Build it.\n    gates:\n      - type: approval\n",
 };
@@ -76,7 +76,7 @@ export class TestBoard {
   async goal(title = "Make it work"): Promise<{ projectId: string; id: string }> {
     const project = await this.board.addProject({ name: "app", folder: this.at("app"), test: "true" });
     if (!project.ok) throw new Error(project.errors.join("\n"));
-    const goal = await this.board.addGoal({ projectId: project.id, title, objective: "Make it work.", loop: "build-approve", roles: { coder: "coder" } });
+    const goal = await this.board.addGoal({ projectId: project.id, title, objective: "Make it work.", loop: "build-approve", roles: { coder: "team/coder" } });
     if (!goal.ok) throw new Error(goal.errors.join("\n"));
     return { projectId: project.id, id: goal.id };
   }

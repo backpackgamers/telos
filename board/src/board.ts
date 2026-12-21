@@ -5,14 +5,20 @@
 import path from "node:path";
 import {
   addStarterSet,
+  buildErrorText,
   buildGoal,
   checkProject,
   deleteLibraryFile,
+  goalName,
+  libraryAgent,
   libraryDir,
+  libraryLoop,
+  libraryTemplates,
+  newProject,
   readConfig,
   readLibrary,
-  saveConfig,
   saveLibraryFile,
+  starterRunners,
   type Library,
   type LibraryKind,
   type Problem,
@@ -31,7 +37,6 @@ import {
   type Runner,
   type Step,
 } from "@telos/engine";
-import { stringify } from "yaml";
 import { hasBranch, inspectFolder } from "./git.ts";
 import type { GoalRow, Outcome, Place, ProjectRow, Store } from "./store.ts";
 
@@ -71,6 +76,11 @@ export interface ProjectSummary {
   problems: Problem[];
 }
 
+/** The library, and what a new file in it starts as. */
+export interface LibraryView extends Library {
+  templates: Record<LibraryKind, string>;
+}
+
 export interface GoalSummary {
   id: string;
   projectId: string;
@@ -81,7 +91,7 @@ export interface GoalSummary {
   column: Column;
   position: number;
   status: Status;
-  /** Why it can't start yet, such as an agent the library doesn't have. Only before it starts. */
+  /** What it needs before it can be built, such as an objective. Only before it starts: the builder says the rest when it moves to Ready. */
   problems: string[];
   /** Why it couldn't start, the last time it tried. */
   startErrors: string[];
@@ -136,9 +146,6 @@ export type Update = { type: "event"; goalId: string; event: GoalEvent } | { typ
 export type Done = { ok: true } | { ok: false; errors: string[] };
 export type Made = { ok: true; id: string } | { ok: false; errors: string[] };
 
-/** A new project's limits, for each goal: changed in its YAML. */
-const LIMITS = { maxRounds: 3, maxTokens: 400_000, maxMinutes: 60 };
-
 interface Active {
   stop: AbortController;
   /** Settles when the goal has ended and its outcome is kept. */
@@ -154,8 +161,6 @@ export class Board {
   readonly #options: BoardOptions;
   readonly #active = new Map<string, Active>();
   readonly #listeners = new Map<string, Set<(update: Update) => void>>();
-  /** The library as last read, for what goals that haven't started are missing. */
-  #library: Library | undefined;
 
   constructor(options: BoardOptions) {
     for (const key of ["workDir", "worktreesDir", "configDir"] as const) {
@@ -167,9 +172,9 @@ export class Board {
   // ---------- The library ----------
 
   /** Reads it again: it's files, which can change outside the board. */
-  async library(): Promise<Library> {
-    this.#library = await readLibrary(await this.#libraryDir());
-    return this.#library;
+  async library(): Promise<LibraryView> {
+    const library = await readLibrary(await this.#libraryDir());
+    return { ...library, templates: libraryTemplates(this.#runners()[0]!) };
   }
 
   /** Saves an agent or loop. With `oldName`, it was renamed: the old file goes. */
@@ -178,49 +183,36 @@ export class Board {
     const saved = await saveLibraryFile(dir, kind, name, text);
     if (!saved.ok) return { ok: false, errors: saved.problems.map(problemText) };
     if (oldName !== undefined && oldName !== name) await deleteLibraryFile(dir, kind, oldName);
-    await this.#libraryChanged();
     return { ok: true };
   }
 
   async deleteLibraryFile(kind: LibraryKind, name: string): Promise<Done> {
     const deleted = await deleteLibraryFile(await this.#libraryDir(), kind, name);
-    await this.#libraryChanged();
-    return deleted ? { ok: true } : { ok: false, errors: [`the library has no ${kind === "agents" ? "agent" : "loop"} "${name}"`] };
+    return deleted ? { ok: true } : { ok: false, errors: [`the library has no ${kind === "agents" ? "agents file" : "loop"} "${name}"`] };
   }
 
   /** Adds a coder, a reviewer and a loop for them, where the library doesn't have them. */
   async addStarterSet(): Promise<{ ok: true; added: string[] } | { ok: false; errors: string[] }> {
-    const runner = await this.#defaultRunner();
-    if (!runner) return { ok: false, errors: ["choose a default runner first"] };
+    // Each agent names its runner: the starter set's are for the one there is.
+    const runners = this.#runners();
+    const runner = runners.find((r) => starterRunners.includes(r));
+    if (!runner) return { ok: false, errors: [`there's no starter set for ${runners.join(", ")}`] };
     try {
       const added = await addStarterSet(await this.#libraryDir(), runner);
-      await this.#libraryChanged();
       return { ok: true, added };
     } catch (err) {
       return { ok: false, errors: [messageOf(err)] };
     }
   }
 
+  /** The runners agents can name here. */
+  #runners(): string[] {
+    return this.#options.runners ? Object.keys(this.#options.runners) : supportedRunners();
+  }
+
   async #libraryDir(): Promise<string> {
     const { configDir } = this.#options;
     return libraryDir(configDir, await readConfig(configDir));
-  }
-
-  /** Goals that haven't started may be missing something now, or have it again. */
-  async #libraryChanged(): Promise<void> {
-    await this.library();
-    for (const goal of this.#options.store.goals()) if (!goal.goalText) this.#notify(goal.id);
-  }
-
-  /** The runner for agents that don't name one: the user's, or the only one there is, which is then saved as theirs. */
-  async #defaultRunner(): Promise<string | undefined> {
-    const { configDir } = this.#options;
-    const config = await readConfig(configDir);
-    if (config.defaultRunner) return config.defaultRunner;
-    const runners = this.#options.runners ? Object.keys(this.#options.runners) : supportedRunners();
-    if (runners.length !== 1) return undefined;
-    await saveConfig(configDir, { ...config, defaultRunner: runners[0]! });
-    return runners[0];
   }
 
   // ---------- Projects ----------
@@ -245,15 +237,7 @@ export class Board {
     const found = await inspectFolder(folder);
     if (found.kind === "missing") return { ok: false, errors: [`there's no folder ${folder}`] };
     if (found.kind === "repo" && !found.branch) return { ok: false, errors: ["the repo isn't on a branch: check one out, so goals can branch from it"] };
-    const workspace =
-      found.kind === "repo" ? { path: folder, isolation: "worktree", base: found.branch } : { path: folder, isolation: "none" };
-    const yaml = stringify({
-      apiVersion: "goals/v1alpha1",
-      kind: "Project",
-      workspace,
-      guardrails: LIMITS,
-      ...(test?.trim() && { vars: { test: test.trim() } }),
-    });
+    const yaml = newProject({ folder, ...(found.kind === "repo" && { base: found.branch! }), ...(test !== undefined && { test }) });
     const id = crypto.randomUUID();
     this.#options.store.addProject({ id, name: name.trim(), folder, yaml, createdAt: new Date().toISOString() });
     return { ok: true, id };
@@ -291,14 +275,12 @@ export class Board {
 
   /** A project's goals, or every goal. */
   async goals(projectId?: string): Promise<GoalSummary[]> {
-    await this.library();
     return this.#options.store.goals(projectId).map((goal) => this.#summary(goal));
   }
 
   async goal(id: string): Promise<GoalDetail | undefined> {
     const row = this.#options.store.goal(id);
     if (!row) return undefined;
-    if (!row.goalText) await this.library();
     const events = this.#options.store.events(id);
     const stats = summarize(events);
     const used = stats && usedBy(stats);
@@ -323,7 +305,6 @@ export class Board {
       position: store.lastPosition(choices.projectId) + 1,
       createdAt: new Date().toISOString(),
     });
-    await this.library();
     this.#notify(id);
     return { ok: true, id };
   }
@@ -341,7 +322,6 @@ export class Board {
       ...(choices.loop !== undefined && { loop: choices.loop ?? undefined }),
       ...(choices.roles !== undefined && { roles: choices.roles }),
     });
-    await this.library();
     this.#notify(id);
     return { ok: true };
   }
@@ -484,37 +464,37 @@ export class Board {
 
   /** The goal file, from the project, the library and the goal's choices. */
   async #build(row: GoalRow): Promise<{ ok: true; text: string; name: string; goalDir: string } | { ok: false; errors: string[] }> {
-    const { store, configDir } = this.#options;
+    const { store } = this.#options;
     const project = store.project(row.projectId)!;
-    await this.library();
     const problems = this.#problems(row);
     if (problems.length > 0) return { ok: false, errors: problems };
     const name = await this.#freeName(row, project);
-    const config = await readConfig(configDir);
-    const defaultRunner = await this.#defaultRunner();
-    const agents = stringify({ apiVersion: "goals/v1alpha1", kind: "Agents", agents: Object.fromEntries(Object.entries(row.roles).map(([role, agent]) => [role, agent])) });
+    // The library's files the goal picked, by path: the builder looks nothing up.
+    const library = await this.#libraryDir();
+    const roles: Record<string, { file: string; agent: string }> = {};
+    let loop: string;
+    try {
+      loop = libraryLoop(library, row.loop!);
+      for (const [role, agent] of Object.entries(row.roles)) roles[role] = libraryAgent(library, agent);
+    } catch (error) {
+      return { ok: false, errors: [(error as Error).message] };
+    }
     const built = await buildGoal({
       project: { text: project.yaml, dir: project.folder, name: `the project "${project.name}"` },
-      agents: { text: agents, name: "the goal's agents" },
-      loop: { library: row.loop! },
+      agents: { roles },
+      loop: { file: loop },
       name,
       objective: { text: row.objective },
       goalDir: project.folder,
-      library: libraryDir(configDir, config),
-      ...(defaultRunner && { defaultRunner }),
     });
-    if (!built.ok) return { ok: false, errors: built.errors.map((e) => `${e.file ? `${path.basename(e.file)}${e.line ? `:${e.line}` : ""} ` : ""}${problemText(e)}`) };
+    if (!built.ok) return { ok: false, errors: built.errors.map((e) => buildErrorText(e, path.basename)) };
     return { ok: true, text: built.text, name, goalDir: project.folder };
   }
 
   /** A name from its title, for the goal and its branch, that its project and repo don't use yet. */
   async #freeName(row: GoalRow, project: ProjectRow): Promise<string> {
-    const base = row.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "goal";
     const used = this.#options.store.goalNames(project.id);
-    for (let n = 1; ; n++) {
-      const name = n === 1 ? base : `${base}-${n}`;
-      if (!used.has(name) && !(await hasBranch(project.folder, `goals/${name}`))) return name;
-    }
+    return goalName(row.title, async (name) => used.has(name) || (await hasBranch(project.folder, `goals/${name}`)));
   }
 
   async #resolve(text: string, goalDir: string, resume: ReturnType<Store["progress"]>) {
@@ -528,26 +508,13 @@ export class Board {
     }
   }
 
-  /** What a goal that hasn't started is missing, from the library as last read. */
+  /** What a goal that hasn't started is missing, before it's built. What's wrong in the library is the builder's to say. */
   #problems(row: GoalRow): string[] {
     if (row.goalText) return [];
     const problems: string[] = [];
     const project = this.#options.store.project(row.projectId);
     if (project && checkProject(project.yaml).length > 0) problems.push(`the project "${project.name}" has mistakes in its YAML`);
-    if (!row.objective.trim()) problems.push("write an objective");
-    const library = this.#library;
-    if (!row.loop) return [...problems, "choose a loop"];
-    if (!library) return problems;
-    const loop = library.loops.find((l) => l.name === row.loop);
-    if (!loop) return [...problems, `the library has no loop "${row.loop}"`];
-    if (loop.problems.length > 0) return [...problems, `the loop "${row.loop}" has mistakes`];
-    for (const role of loop.roles) {
-      const name = row.roles[role];
-      const agent = name === undefined ? undefined : library.agents.find((a) => a.name === name);
-      if (name === undefined) problems.push(`choose an agent for "${role}"`);
-      else if (!agent) problems.push(`the library has no agent "${name}", for "${role}"`);
-      else if (agent.problems.length > 0) problems.push(`the agent "${name}" has mistakes`);
-    }
+    if (!row.loop) problems.push("choose a loop");
     return problems;
   }
 

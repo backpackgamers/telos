@@ -1,9 +1,9 @@
-// The files a goal is built from: a project, agents, agent files and a loop. The
-// templates in docs/templates show every field.
+// The files a goal is built from: a project, agents and a loop. The templates in
+// docs/templates show every field.
 import { partsV1alpha1 } from "@telos/engine";
 import { z } from "zod";
 
-const { text, vendorName, gitRef, agent, inlineAgent, instructions, step, guardrails } = partsV1alpha1;
+const { text, vendorName, gitRef, agent, instructions, step, guardrails } = partsV1alpha1;
 const apiVersion = z.literal("goals/v1alpha1");
 
 const workspace = z.discriminatedUnion(
@@ -28,7 +28,7 @@ const project = z.strictObject({
   kind: z.literal("Project", "must be Project"),
   workspace,
   // It's the agents': one repo can hold more than one vendor's.
-  runner: z.never("isn't set here: set it in the agents file").optional(),
+  runner: z.never("isn't set here: each agent names its own").optional(),
   instructions: instructions.optional(),
   plugins: z.array(text).optional(),
   guardrails,
@@ -38,13 +38,7 @@ const project = z.strictObject({
   vars: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]*$/, 'must be letters, digits, "-" and "_"'), text).optional(),
 });
 
-/** An agent in its own file, which an agents file names as a role's value. */
-const agentFile = inlineAgent.extend({ apiVersion, kind: z.literal("Agent", "must be Agent") });
-
-/**
- * A role's agent: its name in the library, or its file, as text, e.g.
- * `coder: platform-engineer` or `coder: ./team/coder.yaml`. Or defined here.
- */
+/** A role's agent: defined here, or the name of one of the repo's vendor agents, such as `code-reviewer`. */
 const entry = z.unknown().transform((value, ctx): string | z.output<typeof agent> => {
   if (typeof value === "string") {
     const result = text.safeParse(value);
@@ -58,13 +52,9 @@ const entry = z.unknown().transform((value, ctx): string | z.output<typeof agent
   return z.NEVER;
 });
 
-// An agent with no runner anywhere is found once the goal is put together, since
-// the caller's default can stand in for this file's.
 const agents = z.strictObject({
   apiVersion,
   kind: z.literal("Agents", "must be Agents"),
-  // For every agent here that doesn't name its own.
-  runner: vendorName.optional(),
   plugins: z.array(text).optional(),
   agents: z.record(vendorName, entry),
 });
@@ -78,11 +68,9 @@ const loop = z.strictObject({
 const versions = <T extends z.ZodType>(schema: T) => new Map<unknown, T>([["goals/v1alpha1", schema]]);
 export const PROJECT = versions(project);
 export const AGENTS = versions(agents);
-export const AGENT = versions(agentFile);
 export const LOOP = versions(loop);
 
 // As written in the files, which is what goes in the goal.
 export type ProjectFile = z.input<typeof project>;
-export type AgentsFile = { runner?: string; plugins?: string[]; agents: Record<string, unknown> };
-export type AgentFile = { apiVersion: string; kind: string; runner?: string } & Record<string, unknown>;
+export type AgentsFile = { plugins?: string[]; agents: Record<string, unknown> };
 export type LoopFile = z.input<typeof loop>;

@@ -64,10 +64,11 @@ Git URLs and other machines aren't supported: a path is a folder this machine ca
 
 ### Agents and skills
 
-**Agents are defined in the goal**, with neutral tools, and never looked up in a
-vendor's folders. Every agent a step or review names must be in the goal's `agents`.
-Reusable know-how belongs in skills, which every vendor can read. To share agents
-between goals, build goals from parts: an agents file, and agent files it names.
+**Agents are defined in the goal**, with neutral tools, and the engine never looks them
+up in a vendor's folders. Every agent a step or review names must be in the goal's
+`agents`. Reusable know-how belongs in skills, which every vendor can read. To share
+agents between goals, build goals from parts: an agents file, whose agents can share
+instructions files, and can name the repo's vendor agents, which the builder copies in.
 
 **Skills stay where the vendor expects them:** `.claude/skills` for Claude Code. A
 name like `backend:api-style` comes from a plugin instead.
@@ -77,9 +78,8 @@ name like `backend:api-style` comes from a plugin instead.
   the runner's own folder must have the same files, as with a link from one to the
   other. Otherwise it's an error.
 
-- **The runner says where to look.** An agent's `runner`, or else the goal's, both
-  runs it and picks the vendor folder its skills are looked for in, beside
-  `.agents/skills`. With no runner, the goal can't run.
+- **The runner says where to look.** Every agent names its `runner`, which both runs it
+  and picks the vendor folder its skills are looked for in, beside `.agents/skills`.
 - **From the start commit:** repo skills are read from the commit the work starts at,
   so uncommitted ones aren't found (the error says so). With `isolation: none`, they're
   read from the folder.
@@ -104,7 +104,8 @@ name like `backend:api-style` comes from a plugin instead.
   The goal's are for every agent, and an agent's own
   say who it is. A file in the workspace is read like a skill: from the
   commit the work starts from, so an uncommitted one isn't found (the error says so).
-  One outside it is read from disk. Nothing of a person's own is added: list it.
+  One outside it is read from disk. Nothing of a person's own is added: list it. A
+  path, here or anywhere else in a goal, that starts with `~` is in the home folder.
 - **The repo's instructions are added by themselves:** `AGENTS.md`, then the agent's
   vendor's file (`CLAUDE.md` for Claude Code), from the repo's root, read like skills.
   The vendor's file's imports are followed (`@path` for Claude Code), each file once,

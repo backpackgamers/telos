@@ -18,9 +18,9 @@ it("is empty with no file, and the library is beside it", async () => {
 
 it("keeps what it saves", async () => {
   const library = path.join(dir, "mine");
-  await saveConfig(path.join(dir, "new"), { defaultRunner: "claude-code", library });
+  await saveConfig(path.join(dir, "new"), { library });
   const config = await readConfig(path.join(dir, "new"));
-  expect(config).toEqual({ defaultRunner: "claude-code", library });
+  expect(config).toEqual({ library });
   expect(libraryDir(dir, config)).toBe(library);
 });
 
@@ -31,6 +31,7 @@ it("says what's wrong with a file it can't use", async () => {
   };
   expect(await wrong("colour: red\n")).toContain("has a setting telos doesn't know: colour");
   expect(await wrong("library: lib\n")).toContain("library must be a folder's absolute path");
-  expect(await wrong("defaultRunner: [a]\n")).toContain("defaultRunner must be a runner's name");
+  // Earlier versions saved it; it's no longer used.
+  expect(await wrong("defaultRunner: claude-code\n")).toBe("read");
   expect(await wrong("- a\n")).toContain("must be settings");
 });

@@ -17,13 +17,10 @@ workspace:
   path: .
   isolation: none # worktree: a separate checkout | none: the repo folder as it is
 
-# The vendor to use, unless an agent says otherwise. It also decides where repo
-# skills are found. Only claude-code works for now.
-runner: claude-code
-
 # Every agent the steps use.
 agents:
   student:
+    runner: claude-code # the vendor that runs it. Only claude-code works for now
     model: claude-sonnet-5-5 # must be a model the runner has
     tools:
       - read
@@ -31,6 +28,7 @@ agents:
     # refuses to start if it can't enforce them.
     instructions: You are a math student.
   teacher:
+    runner: claude-code
     model: claude-opus-5-5
     tools:
           - read

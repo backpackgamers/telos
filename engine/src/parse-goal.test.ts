@@ -12,9 +12,9 @@ objective: Fix the login bug.
 workspace:
   path: ../my-app
   isolation: none
-runner: claude-code
 agents:
   coder:
+    runner: claude-code
     model: claude-sonnet-5-5
     tools: [read, edit]
     instructions: You write code.
@@ -103,11 +103,6 @@ describe("a valid goal", () => {
     });
   });
 
-  it("needs a runner at the top only for agents that don't name their own", () => {
-    const own = edit(["runner: claude-code\n", ""], ["  coder:\n", "  coder:\n    runner: claude-code\n"]);
-    expect(goalFrom(own).agents.coder).toMatchObject({ runner: "claude-code" });
-  });
-
   it("needs no gates or workspace path", () => {
     const goal = goalFrom(edit(["    gates:\n      - type: check\n        command: pnpm test\n", ""], ["  path: ../my-app\n", ""]));
     expect(goal.steps[0]?.gates).toEqual([]);
@@ -150,23 +145,24 @@ describe("errors", () => {
     ["the old web tool", edit(["[read, edit]", "[read, web]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
     ["the old web tool with sites", edit(["[read, edit]", "[read, web: [x.com]]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
     ["a tool listed twice", edit(["[read, edit]", "[shell, shell: [ls]]"]), ["13 agents.coder.tools[1]: shell is listed twice"]],
-    ["an agent without tools", edit(["    tools: [read, edit]\n", ""]), ["11 agents.coder.tools: is required"]],
+    ["an agent without tools", edit(["    tools: [read, edit]\n", ""]), ["10 agents.coder.tools: is required"]],
     ["an instruction that isn't text", edit(["instructions: You write code.", "instructions: [from: x.md]"]), ["14 agents.coder.instructions[0]: must be text, or a file's path"]],
-    ["an agent looked up with use", edit(["model: claude-sonnet-5-5", "use: coder"]), ["11 agents.coder: use: is gone: define the agent here, with model, tools and instructions"]],
-    ["an agent of its own with no runner", edit(["runner: claude-code\n", ""]), ["10 agents.coder: needs a runner: set one here, or at the top of the file"]],
+    ["an agent looked up with use", edit(["model: claude-sonnet-5-5", "use: coder"]), ["10 agents.coder: use: is gone: define the agent here, with model, tools and instructions"]],
+    ["an agent with no runner", edit(["    runner: claude-code\n", ""]), ["10 agents.coder.runner: is required"]],
+    ["a runner for the whole goal", edit(["agents:", "runner: claude-code\nagents:"]), ["9 runner: unknown field"]],
     [
       "an agent the goal doesn't define",
-      edit(["agents:\n  coder:\n    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.\n", ""]),
-      ['12 steps[0].agent: "coder" isn\'t in the goal\'s agents: define it there'],
+      edit(["agents:\n  coder:\n    runner: claude-code\n    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.\n", ""]),
+      ['11 steps[0].agent: "coder" isn\'t in the goal\'s agents: define it there'],
     ],
     [
       "one named like an object's built-ins",
       edit(["- type: check\n        command: pnpm test", "- type: review\n        agent: constructor\n        prompt: Review it."]),
       ['21 steps[0].gates[0].agent: "constructor" isn\'t in the goal\'s agents: define it there'],
     ],
-    ["an agent nothing uses", edit(["agent: coder", "agent: codr"]), ["11 agents.coder: isn't used by any step or review", '17 steps[0].agent: "codr" isn\'t in the goal\'s agents: define it there']],
+    ["an agent nothing uses", edit(["agent: coder", "agent: codr"]), ["10 agents.coder: isn't used by any step or review", '17 steps[0].agent: "codr" isn\'t in the goal\'s agents: define it there']],
     ["a name that could leave its folder", edit(["agent: coder", "agent: ../x"]), ['17 steps[0].agent: must be letters, digits, "-" and "_"']],
-    ["an agent's bad name", edit(["  coder:", "  my coder:"]), ['11 agents.my coder: must be letters, digits, "-" and "_"']],
+    ["an agent's bad name", edit(["  coder:", "  my coder:"]), ['10 agents.my coder: must be letters, digits, "-" and "_"']],
     ["a step id used twice", edit(["guardrails:", "  - { id: build, agent: coder, prompt: Again. }\nguardrails:"]), ['22 steps[1].id: "build" is already used by another step']],
     ["a field written twice", edit(["kind: Goal", "kind: Goal\nkind: Goal"]), ["3 : invalid YAML: Map keys must be unique"]],
     ["an unknown YAML tag", edit(["prompt: Fix it.", "prompt: !secret x"]), ["18 : invalid YAML: Unresolved tag: !secret"]],
@@ -177,7 +173,7 @@ describe("errors", () => {
   it("reports every error at once, in the file's order", () => {
     expect(errorsFrom(edit(["name: fix-login", "name: Fix Login"], ["type: check", "type: test"], ["tools: [read, edit]", "tool: [read]"]))).toEqual([
       '4 metadata.name: must be lowercase letters, digits and "-"',
-      "11 agents.coder.tools: is required",
+      "10 agents.coder.tools: is required",
       "13 agents.coder.tool: unknown field",
       "20 steps[0].gates[0].type: must be check, review or approval",
     ]);
