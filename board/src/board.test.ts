@@ -234,6 +234,68 @@ describe("goals", () => {
   });
 });
 
+describe("a passed goal", () => {
+  const app = (...args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: t.at("app"), encoding: "utf8" }).trim();
+  async function passed(): Promise<string> {
+    const { id } = await t.goal();
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    t.board.approve(id, { approved: true });
+    await t.until(id, "passed");
+    return id;
+  }
+
+  it("shows what its branch changed, and merges it into its base", async () => {
+    const id = await passed();
+    const found = await t.board.changes(id);
+    expect(found).toMatchObject({
+      ok: true,
+      changes: { branch: "goals/make-it-work", base: "main", merged: false, files: [{ path: "made.txt", status: "A", added: expect.any(Number), deleted: 0, diff: expect.stringContaining("diff --git a/made.txt b/made.txt") }] },
+    });
+    const commits = found.ok ? found.changes.commits : 0;
+    expect(commits).toBeGreaterThan(0);
+
+    expect(await t.board.merge(id)).toEqual({ ok: true, kind: "fast-forward", commits });
+    expect(readFileSync(t.at("app/made.txt"), "utf8")).toContain("Build it.");
+    // Still what the goal changed, from where it started.
+    expect(await t.board.changes(id)).toMatchObject({ ok: true, changes: { merged: true, commits: 0, files: [{ path: "made.txt" }] } });
+    expect(await t.board.merge(id)).toEqual({ ok: true, kind: "up-to-date", commits: 0 });
+  });
+
+  it("merges only into its base, checked out with nothing uncommitted, and never half", async () => {
+    const id = await passed();
+    app("checkout", "-q", "-b", "other");
+    expect(await t.board.merge(id)).toEqual({ ok: false, errors: ["the project folder is on other: check out main there to merge into it"] });
+    app("checkout", "-q", "main");
+    t.write("app/a.txt", "changed");
+    expect(await t.board.merge(id)).toEqual({ ok: false, errors: ["the project folder has uncommitted changes on main: commit or stash them first"], files: ["a.txt"] });
+    app("checkout", "-q", "--", "a.txt");
+
+    // main changed the same file meanwhile.
+    t.write("app/made.txt", "mine");
+    app("add", "made.txt");
+    app("commit", "-q", "-m", "mine");
+    const head = app("rev-parse", "HEAD");
+    expect(await t.board.merge(id)).toEqual({ ok: false, errors: ["merging goals/make-it-work into main has conflicts, so nothing was merged: resolve them yourself"], files: ["made.txt"] });
+    expect(app("rev-parse", "HEAD")).toBe(head);
+    expect(app("status", "--porcelain")).toBe("");
+  });
+
+  it("is the only kind merged here", async () => {
+    const { id } = await t.goal();
+    expect(await t.board.changes(id)).toEqual({ ok: false, errors: ["it hasn't started, so it has no branch yet"] });
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    expect(await t.board.merge(id)).toEqual({ ok: false, errors: ["it's running: merge it once it has passed"] });
+    t.board.approve(id, { approved: false, feedback: "No." });
+    await t.until(id, "waiting");
+    expect(t.board.stop(id)).toBe(true);
+    await t.until(id, "stopped");
+    expect(await t.board.merge(id)).toEqual({ ok: false, errors: ["only a goal that passed is merged here"] });
+    expect(await t.board.changes("nope")).toEqual({ ok: false, errors: ["there's no such goal"] });
+  });
+});
+
 describe("the library", () => {
   it("is read, changed and given a starter set through the board", async () => {
     expect((await t.board.library()).loops.map((l) => [l.name, l.roles])).toEqual([["build-approve", ["coder"]]]);

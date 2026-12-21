@@ -50,6 +50,14 @@ Each goal's agent runs get a folder in `~/.telos/work/<goal id>`, and worktrees 
 `~/.telos/worktrees`, as with the `telos` command. Settings and the library are the
 command's too: `~/.telos/config.yaml`.
 
+## Merging
+
+A goal's **Changes** tab shows what it changed on its branch, with diffs. Once it has
+passed, **Merge into** merges the branch into its base, in the project's own folder.
+The folder must have the base checked out and no uncommitted changes, so the merge
+can't mix with your work. A conflict is aborted, leaving the folder as it was, and
+names the files. Nothing is ever pushed.
+
 ## Only for this machine
 
 Agents run commands with your permissions, so anything that can reach the board can

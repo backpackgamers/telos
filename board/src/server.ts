@@ -162,6 +162,14 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     }
     case "POST /goals/:/run":
       return done(res, await board.run(param));
+    case "GET /goals/:/changes": {
+      const found = await board.changes(param);
+      return send(res, found.ok ? 200 : 400, found);
+    }
+    case "POST /goals/:/merge": {
+      const merged = await board.merge(param);
+      return send(res, merged.ok ? 200 : 409, merged);
+    }
     case "POST /goals/:/stop":
       return done(res, board.stop(param) ? { ok: true } : { ok: false, errors: ["it isn't running"] }, 409);
     case "POST /goals/:/answer": {

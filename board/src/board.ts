@@ -28,6 +28,7 @@ import {
 } from "@telos/builder";
 import {
   countedTokens,
+  expandHome,
   parseGoal,
   resolveGoal,
   runGoal,
@@ -41,7 +42,9 @@ import {
   type Runner,
   type Step,
 } from "@telos/engine";
-import { hasBranch, inspectFolder } from "./git.ts";
+import { branchChanges, hasBranch, inspectFolder, mergeBranch, type BranchChanges } from "./git.ts";
+
+export type { BranchChanges, FileChange } from "./git.ts";
 import type { GoalRow, Outcome, Place, ProjectRow, RoleChoice, Store } from "./store.ts";
 
 export type { RoleChoice } from "./store.ts";
@@ -167,6 +170,7 @@ export class Board {
   readonly #options: BoardOptions;
   readonly #active = new Map<string, Active>();
   readonly #listeners = new Map<string, Set<(update: Update) => void>>();
+  #merging: Promise<unknown> = Promise.resolve();
 
   constructor(options: BoardOptions) {
     for (const key of ["workDir", "worktreesDir", "configDir"] as const) {
@@ -416,6 +420,44 @@ export class Board {
         this.#notify(id);
       });
     return { ok: true };
+  }
+
+  /** What a started goal's branch changed since it left its base, and whether the base has it. */
+  async changes(id: string): Promise<{ ok: true; changes: BranchChanges } | { ok: false; errors: string[] }> {
+    const branch = this.#branchOf(id);
+    if (!branch.ok) return branch;
+    const start = this.#options.store.events(id).find((e) => e.type === "workspace_ready")?.startCommit;
+    const found = await branchChanges(branch.folder, branch.branch, branch.base, start);
+    return found.ok ? found : { ok: false, errors: [found.error] };
+  }
+
+  /**
+   * Merges a passed goal's branch into its base, in the project folder, which must have
+   * the base checked out and nothing uncommitted. Nothing is pushed.
+   */
+  async merge(id: string): Promise<{ ok: true; kind: "fast-forward" | "merge-commit" | "up-to-date"; commits: number } | { ok: false; errors: string[]; files?: string[] }> {
+    const branch = this.#branchOf(id);
+    if (!branch.ok) return branch;
+    if (this.#active.has(id)) return { ok: false, errors: ["it's running: merge it once it has passed"] };
+    if (this.#options.store.goal(id)!.outcome?.status !== "passed") return { ok: false, errors: ["only a goal that passed is merged here"] };
+    // One git change at a time, so two merges can't meet in one folder.
+    const merged = this.#merging.then(() => mergeBranch(branch.folder, branch.branch, branch.base));
+    this.#merging = merged.catch(() => {});
+    const result = await merged;
+    return result.ok ? result : { ok: false, errors: [result.error], ...(result.files && { files: result.files }) };
+  }
+
+  /** The repo folder, branch and base of a started goal that has a worktree. */
+  #branchOf(id: string): { ok: true; folder: string; branch: string; base: string } | { ok: false; errors: string[] } {
+    const row = this.#options.store.goal(id);
+    if (!row) return { ok: false, errors: ["there's no such goal"] };
+    if (row.goalText === undefined || row.goalDir === undefined) return { ok: false, errors: ["it hasn't started, so it has no branch yet"] };
+    const parsed = parseGoal(row.goalText);
+    if (!parsed.ok) return { ok: false, errors: ["its goal file can't be read"] };
+    const { workspace } = parsed.goal;
+    if (workspace.isolation !== "worktree" || !workspace.branch || !workspace.base) return { ok: false, errors: ["it works in the folder as it is, so it has no branch"] };
+    if (!workspace.path) return { ok: false, errors: ["its goal file doesn't say where the repo is"] };
+    return { ok: true, folder: path.resolve(row.goalDir, expandHome(workspace.path)), branch: workspace.branch, base: workspace.base };
   }
 
   /** Stops a running goal. Its progress is kept, to resume. */

@@ -90,6 +90,12 @@ it("runs a goal from the page, and streams it", async () => {
   expect(await (await post(`/api/goals/${id}/approve`, { approved: true })).json()).toEqual({ ok: true });
   await passed;
   expect(await json(fetch(`${base}/api/goals/${id}`))).toMatchObject({ status: "passed", column: "complete", outcome: { status: "passed" }, stats: { status: "passed" } });
+  // What its branch changed, and merging it into main.
+  expect(await json(fetch(`${base}/api/goals/${id}/changes`))).toMatchObject({ ok: true, changes: { branch: "goals/make-it-work", merged: false, files: [{ path: "made.txt" }] } });
+  expect(await json(post(`/api/goals/${id}/merge`))).toMatchObject({ ok: true, kind: "fast-forward" });
+  expect((await post(`/api/goals/${id}/merge`)).status).toBe(200);
+  expect((await fetch(`${base}/api/goals/nope/changes`)).status).toBe(400);
+  expect((await post("/api/goals/nope/merge")).status).toBe(409);
 });
 
 it("streams every goal's status", async () => {

@@ -516,12 +516,17 @@ agent run's prompt and instructions.
 
 Built, as of 2026-12-21: projects, the library (agents and loops as YAML, and the
 starter set), goals built from them and the repo's vendor agents when they start, the
-columns, and the goal window with its limits, rounds grid, live log, questions and approvals. The page
-is React, in `board/web/`.
+columns, and the goal window with its limits, rounds grid, live log, questions and approvals,
+and its Changes tab: what the goal changed, with diffs, and merging a passed goal's branch
+into its base. The page is React, in `board/web/`.
 
 **Finishing a goal**, next:
-1. **Merge** a passed goal's branch into its base, with the branch's changes and diffs.
-   Delete the branch. A follow-up goal on the same branch.
+1. ~~**Merge** a passed goal's branch into its base, with the branch's changes and
+   diffs.~~ Built. The board merges in the project folder, which must have the base
+   checked out and nothing uncommitted; a conflict is aborted, so nothing is left half
+   done; nothing is pushed. The diff starts where the goal started (the engine's
+   `workspace_ready` event says), so a merged goal still shows its work. Still to do:
+   delete the branch and its worktree, and a follow-up goal on the same branch.
 2. **Raise a limit and resume:** `maxTokens`, `maxRounds` or `maxMinutes`, for that
    goal only.
 3. **Accept the work as it is,** which moves it to Complete.

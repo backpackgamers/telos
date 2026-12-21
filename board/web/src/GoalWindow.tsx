@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { useEffect, useMemo, useState } from "react";
-import { choiceText, send, useGoal, useRepoAgents, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
+import { choiceText, send, useFetched, useGoal, useRepoAgents, type BranchChanges, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
 import { ago, COLUMNS, Errors, formatTokens, Loader, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
@@ -286,7 +286,7 @@ export function AgentTags({ fields, from }: { fields: object; from?: string }) {
 // ---------- After it starts ----------
 
 function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: ProjectSummary; onClose: () => void }) {
-  const [tab, setTab] = useState<"loop" | "goal" | "file">("loop");
+  const [tab, setTab] = useState<"loop" | "changes" | "goal" | "file">("loop");
   const [errors, setErrors] = useState<string[]>();
   const live = goal.status === "running" || goal.status === "waiting";
   const view = useMemo(() => timeline(goal.plan?.steps ?? [], goal.events, live), [goal.plan, goal.events, live]);
@@ -337,6 +337,7 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
         <Tabs
           tabs={[
             ["loop", "Loop"],
+            ...(goal.plan?.branch ? [["changes", "Changes"] as ["changes", string]] : []),
             ["goal", "Goal"],
             ["file", "Goal file"],
           ]}
@@ -355,6 +356,7 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
             {view.goal.length > 0 && <GoalLog goal={goal} events={view.goal} />}
           </>
         )}
+        {tab === "changes" && <Changes goal={goal} />}
         {tab === "goal" && (
           <section className="panel">
             <header>
@@ -399,6 +401,93 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
         )}
       </div>
     </>
+  );
+}
+
+/** What the goal's branch changed since it left its base, and merging it there once it has passed. */
+function Changes({ goal }: { goal: GoalDetail }) {
+  const found = useFetched<Result<{ changes: BranchChanges }>>(`/api/goals/${goal.id}/changes`);
+  const [open, setOpen] = useState<string>();
+  const [merging, setMerging] = useState<{ busy?: boolean; done?: string; error?: string; files?: string[] }>({});
+  const { reload } = found;
+  // A running goal commits each round.
+  useEffect(() => void reload(), [goal.status, goal.events.length, reload]);
+  if (!found.data) return found.error ? <Errors errors={[found.error]} /> : <Loader />;
+  if (!found.data.ok) return <Errors errors={found.data.errors} />;
+  const { changes } = found.data;
+  const merge = async () => {
+    if (!confirm(`Merge ${changes.branch} into ${changes.base}, in the project folder?`)) return;
+    setMerging({ busy: true });
+    const merged = await send<{ kind: string; commits: number }>("POST", `/api/goals/${goal.id}/merge`);
+    if (merged.ok) setMerging({ done: merged.kind === "up-to-date" ? `${changes.base} already has it.` : `Merged into ${changes.base}${merged.kind === "fast-forward" ? ", fast-forward" : ", with a merge commit"}. Nothing was pushed.` });
+    // A conflict, or what's in the way, names its files.
+    else setMerging({ error: merged.errors.join("; "), ...("files" in merged && Array.isArray(merged.files) && { files: merged.files as string[] }) });
+    await reload();
+  };
+
+  return (
+    <section className="panel">
+      <header className="spread">
+        <h3>
+          {changes.merged ? `Merged into ${changes.base}` : `${changes.commits} commit${changes.commits === 1 ? "" : "s"} on ${changes.branch} that ${changes.base} doesn't have`}
+        </h3>
+        {goal.status === "passed" && !changes.merged && (
+          <button className="btn small primary confirm" onClick={merge} disabled={merging.busy}>
+            Merge into {changes.base}
+          </button>
+        )}
+      </header>
+      <div className="body stack">
+        {merging.done && <div className="notice info small">{merging.done}</div>}
+        {merging.error && (
+          <div className="notice stack tight small">
+            <strong>{merging.error}</strong>
+            {merging.files && <span className="mono">{merging.files.join(", ")}</span>}
+          </div>
+        )}
+        {goal.status !== "passed" && !changes.merged && <p className="hint">It can be merged once it has passed.</p>}
+        <p className="hint">
+          What the goal changed on <span className="mono">{changes.branch}</span>. Merging happens in the project folder, which must have {changes.base} checked out with nothing uncommitted. Nothing is pushed.
+        </p>
+        {changes.files.length === 0 ? (
+          <p className="muted">No files changed.</p>
+        ) : (
+          <div className="files">
+            {changes.files.map((file) => (
+              <div key={file.path}>
+                <div className={`file-row${open === file.path ? " open" : ""}`} role="button" tabIndex={0} onClick={() => setOpen(open === file.path ? undefined : file.path)} onKeyDown={(e) => e.key === "Enter" && setOpen(open === file.path ? undefined : file.path)}>
+                  <span className="muted">{file.status}</span>
+                  <span className="grow">{file.path}</span>
+                  {file.added === undefined ? <span className="muted">binary</span> : (
+                    <>
+                      <span className="add">+{file.added}</span>
+                      <span className="del">−{file.deleted}</span>
+                    </>
+                  )}
+                </div>
+                {open === file.path && <Diff text={file.diff} truncated={file.truncated} />}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** A file's unified diff, its added and removed lines marked. */
+function Diff({ text, truncated }: { text: string; truncated: boolean | undefined }) {
+  const lines = text.replace(/\n$/, "").split("\n");
+  const kind = (line: string) => (/^(diff --git|index |--- |\+\+\+ |@@|new file|deleted file|similarity|Binary)/.test(line) ? "h" : line.startsWith("+") ? "a" : line.startsWith("-") ? "d" : undefined);
+  return (
+    <div className="diff">
+      {lines.map((line, i) => (
+        <div key={i} className={kind(line)}>
+          {line || " "}
+        </div>
+      ))}
+      {truncated && <div className="h">… The rest is left out: it's long. See it with git.</div>}
+    </div>
   );
 }
 

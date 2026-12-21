@@ -266,7 +266,8 @@ class GoalRun {
       this.#worktree = await Worktree.open(workspace, this.#options.worktreesDir ?? "", this.#goal.resume !== undefined);
     }
     this.#path = this.#worktree?.path ?? workspace.path;
-    this.#emit({ type: "workspace_ready", path: this.#path, ...(this.#worktree && { branch: this.#worktree.branch }) });
+    const started = this.#state.workspace.startCommit;
+    this.#emit({ type: "workspace_ready", path: this.#path, ...(this.#worktree && { branch: this.#worktree.branch, ...(started && { startCommit: started }) }) });
     await this.#save();
 
     const { current } = this.#state;
