@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readClaudeAgent } from "./claude-agents.ts";
 import { expandHome } from "./files.ts";
-import { findRepoAgent } from "./repo-agents.ts";
+import { findRepoAgent, listRepoAgents } from "./repo-agents.ts";
 
 /** A Claude Code agent file, with these fields. */
 const claude = (fields: string, body = "You review changes.") => `---\nname: reviewer\ndescription: Reviews.\n${fields}\n---\n${body}\n`;
@@ -93,6 +93,28 @@ describe("a vendor's agent in the repo", () => {
     });
     expect(await findRepoAgent(root, "reviewer", "nope")).toEqual({ ok: false, errors: [`"nope" isn't a branch, tag or commit in ${root}`] });
     expect(await findRepoAgent(root, "../x", "main")).toEqual({ ok: false, errors: ['"../x" isn\'t an agent\'s name: letters, digits, "-" and "_"'] });
+  });
+
+  it("are listed as they'd be found, with why one can't be used", async () => {
+    write(".claude/agents/wide.md", claude("model: sonnet"));
+    write(".claude/agents/notes.txt", "not an agent");
+    write(".claude/agents/team/inner.md", claude("model: sonnet\ntools: Read"));
+    write(".claude/agents/new.md", claude("model: sonnet\ntools: Read"));
+    git("add", ".claude/agents/wide.md", ".claude/agents/notes.txt", ".claude/agents/team/inner.md");
+    git("commit", "-q", "-m", "more");
+    expect(await listRepoAgents(root, "main")).toEqual({
+      ok: true,
+      agents: [
+        { name: "reviewer", runner: "claude-code", file: ".claude/agents/reviewer.md", ok: true, agent: { model: "sonnet", tools: ["read"], instructions: "You review changes." } },
+        { name: "wide", runner: "claude-code", file: ".claude/agents/wide.md", ok: false, errors: [".claude/agents/wide.md has no tools, which in Claude Code means every tool: name its tools"] },
+      ],
+    });
+    // With no ref, the folder as it is: uncommitted ones too.
+    const folder = await listRepoAgents(root);
+    expect(folder.ok && folder.agents.map((a) => a.name)).toEqual(["new", "reviewer", "wide"]);
+    expect(await listRepoAgents(root, "nope")).toEqual({ ok: false, errors: [`"nope" isn't a branch, tag or commit in ${root}`] });
+    rmSync(path.join(root, ".claude"), { recursive: true });
+    expect(await listRepoAgents(root)).toEqual({ ok: true, agents: [] });
   });
 });
 

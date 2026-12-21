@@ -63,8 +63,7 @@ The library's place is a setting in `config.yaml`, `library`, defaulting to
 **It holds shared pieces of goals, and nothing else:** agents, in `agents/`, one to a
 file, and loops, in `loops/`. A goal on the board chooses an agent for each role, from
 the library's agents and the repo's vendor agents. Teams aren't kept in the library:
-the board writes one for each goal. Planned: the library still has `skills/`, which
-the board lists.
+the board writes one for each goal.
 
 **No skills.** Skills belong in the repo, where every agent finds them, or in a plugin, a
 folder of skills that a goal lists. An agent that wants skills of its own lists them, and
@@ -256,8 +255,12 @@ doesn't have one. For Claude Code:
    kind goes. The builder takes a team; the CLI takes `--team`; plugins are the
    project's only. The library's `agents/` holds agent files, the starter set is two of
    them and a loop, and the board writes a team for each goal.
-3. **The board and the library page:** a role picks from the library's agents and the
-   repo's vendor agents. The library page edits agents and loops, with no skills.
+3. **Built on 2026-12-21. The board and the library page:** a role picks from the
+   library's agents and the repo's vendor agents, as they are in `base`, which the
+   engine's `listRepoAgents` lists and the builder's `repoAgents` finds for a project. A
+   goal keeps each choice as `{ library: <name> }` or `{ repo: <name> }`. One that can't
+   be used says why. The library page edits agents and loops, with no skills, and the
+   builder no longer reads the library's `skills/`.
 
 ### Decided
 
@@ -456,11 +459,10 @@ Done, except where it says maybe:
 - **builder**
   - Takes parts as text, not only paths, so the board can build from its database. The
     CLI keeps passing paths.
-  - Finds library agents and loops by plain name. Planned: paths only, and the repo's
-    vendor agents by name.
-  - Adds the library to a goal's `plugins` when its skills are used, and writes a library
-    agent's plain skill names as `library:<name>`. Planned to go: the library has no
-    skills.
+  - Takes paths only, and the repo's vendor agents by name. It once found library
+    agents and loops by plain name, and that went in step 1.
+  - Once added the library to a goal's `plugins` for its skills, which went in step 1:
+    the library has no skills.
   - Reads and saves the user's settings (`config.ts`, from the CLI), so the board reads
     the same ones.
 - **cli**
@@ -505,16 +507,16 @@ agent run's prompt and instructions.
    tunnel.
 3. ~~`--agents` optional again~~ No: the library isn't looked up by name.
 4. ~~A library agent's plain skill name~~ Built: it's the library's when the library
-   has that skill, and otherwise the repo's. Planned to go, with the library's skills.
-5. ~~The library's folder name is its skills' prefix~~ Built that way. Planned to go,
-   with the library's skills.
+   has that skill, and otherwise the repo's. Gone, with the library's skills.
+5. ~~The library's folder name is its skills' prefix~~ Built that way. Gone, with the
+   library's skills.
 6. ~~Where the board's code goes~~ In `board/`, beside `cli/`.
 
 ## What's left
 
-Built, as of 2026-12-20: projects, the library (agents and loops as YAML, skills
-listed, the starter set), goals built from them when they start, the columns, and the
-goal window with its limits, rounds grid, live log, questions and approvals. The page
+Built, as of 2026-12-21: projects, the library (agents and loops as YAML, and the
+starter set), goals built from them and the repo's vendor agents when they start, the
+columns, and the goal window with its limits, rounds grid, live log, questions and approvals. The page
 is React, in `board/web/`.
 
 **Finishing a goal**, next:

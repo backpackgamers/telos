@@ -38,7 +38,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   each vendor's agents folder (`.claude/agents/<name>.md`), as it is in the project's
   `base` commit, or in the folder without a worktree. It runs on that vendor, and its
   fields are translated; one telos can't enforce is an error. Each is read once, however
-  many roles it plays.
+  many roles it plays. `repoAgents(project)` lists the ones a project's goals can use,
+  from the same commit, each usable or saying why not.
 - **Plugins** are listed by the project only. A goal's plugins are every agent's, so a
   team or an agent file that lists them is an error.
 - **The library** (`readLibrary`, `saveLibraryFile`, `addStarterSet`) is a folder of

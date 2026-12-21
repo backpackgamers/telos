@@ -1,11 +1,11 @@
-// The library: agents/ (one to a file), loops/ and skills/ in one folder, shared by every
+// The library: agents/ (one to a file) and loops/ in one folder, shared by every
 // project. Reads what's there, checks and saves its files, adds a starter set, and starts
 // new files, teams and projects. The board and the telos command use it, so what a file
 // means is decided here, not in either.
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseFile, type FileResult } from "@telos/engine";
-import { parse as parseYaml, stringify } from "yaml";
+import { stringify } from "yaml";
 import type { z } from "zod";
 import { AGENT, LOOP, PROJECT, type AgentFile, type LoopFile } from "./sources.ts";
 
@@ -35,23 +35,12 @@ export interface LibraryLoop extends LibraryFile<LoopFile> {
   roles: string[];
 }
 
-export interface LibrarySkill {
-  /** Its folder's name. Goals' agents call it `<library>:<name>`, or just `<name>` in a library agent. */
-  name: string;
-  /** Absolute: the folder with SKILL.md. */
-  dir: string;
-  /** From SKILL.md's frontmatter. Agents see it to decide when to read the skill. */
-  description?: string;
-  problems: Problem[];
-}
-
 export interface Library {
   /** Absolute. */
   dir: string;
   /** One to a file, which a goal can choose for a role. */
   agents: LibraryFile<AgentFile>[];
   loops: LibraryLoop[];
-  skills: LibrarySkill[];
 }
 
 const VERSIONS: Record<LibraryKind, ReadonlyMap<unknown, z.ZodType>> = { agents: AGENT, loops: LOOP };
@@ -61,7 +50,7 @@ export async function readLibrary(dir: string): Promise<Library> {
   if (!path.isAbsolute(dir)) throw new Error(`the library must be an absolute path: ${dir}`);
   const agents = await readKind<AgentFile>(dir, "agents");
   const loops = (await readKind<LoopFile>(dir, "loops")).map((loop) => ({ ...loop, roles: loop.data ? rolesOf(loop.data.steps) : [] }));
-  return { dir, agents, loops, skills: await readSkills(dir) };
+  return { dir, agents, loops };
 }
 
 /** A library agent's file, by its name: for a team. */
@@ -273,32 +262,6 @@ async function readKind<T>(dir: string, kind: LibraryKind): Promise<LibraryFile<
       return { name, file, text, ...(problems.length === 0 && result.ok && { data: result.data as T }), problems };
     }),
   );
-}
-
-async function readSkills(dir: string): Promise<LibrarySkill[]> {
-  const skillsDir = path.join(dir, "skills");
-  const names = (await entries(skillsDir)).sort();
-  const skills: LibrarySkill[] = [];
-  for (const name of names) {
-    const skillDir = path.join(skillsDir, name);
-    let text: string;
-    try {
-      text = await readFile(path.join(skillDir, "SKILL.md"), "utf8");
-    } catch {
-      continue; // Not a skill: a skill is a folder with SKILL.md.
-    }
-    const frontmatter = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1];
-    let description: unknown;
-    try {
-      description = frontmatter === undefined ? undefined : (parseYaml(frontmatter) as Record<string, unknown> | null)?.["description"];
-    } catch {
-      description = undefined;
-    }
-    const problems: Problem[] = [];
-    if (typeof description !== "string" || !description.trim()) problems.push({ path: "description", message: "SKILL.md needs a description in its frontmatter: agents see it to decide when to read the skill" });
-    skills.push({ name, dir: skillDir, ...(typeof description === "string" && description.trim() && { description: description.trim() }), problems });
-  }
-  return skills;
 }
 
 /** A folder's entries, or none if it isn't there. */

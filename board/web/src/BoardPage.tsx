@@ -2,7 +2,7 @@
 // can be dragged between Backlog and Ready, and Ready starts them. After that, where a
 // goal is follows from what it does, as the server says.
 import { useState, type DragEvent, type FormEvent } from "react";
-import { send, type Column, type GoalSummary, type Library, type ProjectSummary } from "./api.ts";
+import { choiceText, send, type Column, type GoalSummary, type Library, type ProjectSummary } from "./api.ts";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { go, href } from "./router.ts";
 import { COLUMNS, Errors, Loader, Status } from "./ui.tsx";
@@ -111,7 +111,7 @@ export function BoardPage({
 
 function GoalCard({ goal, selected, onDrop }: { goal: GoalSummary; selected: boolean; onDrop: ((e: DragEvent) => void) | undefined }) {
   const movable = goal.name === undefined && goal.status !== "running";
-  const agents = Object.values(goal.roles).join(", ");
+  const agents = Object.values(goal.roles).map(choiceText).join(", ");
   return (
     <a
       className={`goal-card${selected ? " selected" : ""}`}

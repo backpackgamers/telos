@@ -3,7 +3,7 @@
 // where the goal is saved.
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { expandHome, findRepoAgent, parseFile, parseGoal, type FileResult } from "@telos/engine";
+import { expandHome, findRepoAgent, listRepoAgents, parseFile, parseGoal, type FileResult, type RepoAgentEntry } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
 import { AGENT, LOOP, PROJECT, TEAM, type AgentFile, type LoopFile, type ProjectFile, type TeamFile } from "./sources.ts";
@@ -187,11 +187,8 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       : fields;
 
   const { workspace, instructions, plugins, guardrails } = project.data;
-  // The repo, for its vendor agents: as `base` is now, or the folder as it is. When
-  // it can't be told, moving the path reports it.
-  const written = expandHome(workspace.path);
-  const repoRoot = path.isAbsolute(written) ? path.normalize(written) : project.dir !== undefined ? path.resolve(project.dir, written) : undefined;
-  const repoRef = workspace.isolation === "worktree" ? workspace.base : undefined;
+  // When the repo can't be told, moving the workspace's path reports it.
+  const { root: repoRoot, ref: repoRef } = repoOf(project);
 
   // Each agent the loop uses, as the goal gets it. An agent file or a vendor's agent is
   // copied in, and read once, however many roles it plays.
@@ -280,6 +277,41 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       return { file, path: at, message };
     }),
   };
+}
+
+/**
+ * The repo whose vendor agents a project's goals can use, as building reads them: as
+ * `base` is now, or the folder as it is without a worktree. `root` is missing when the
+ * workspace's path is relative and the project has no folder to start it from.
+ */
+function repoOf(project: { data: ProjectFile; dir?: string }): { root?: string; ref?: string } {
+  const { workspace } = project.data;
+  const written = expandHome(workspace.path);
+  const root = path.isAbsolute(written) ? path.normalize(written) : project.dir !== undefined ? path.resolve(project.dir, written) : undefined;
+  return { ...(root !== undefined && { root }), ...(workspace.isolation === "worktree" && { ref: workspace.base }) };
+}
+
+/** The vendor agents a team can name for this project's goals, each usable or saying why not. */
+export async function repoAgents(project: Part): Promise<{ ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: BuildError[] }> {
+  const [field, given] = "file" in project ? ["", project.file] : [".dir", project.dir];
+  if (given !== undefined && !path.isAbsolute(given)) throw new Error(`project${field} must be an absolute path: ${given}`);
+  const label = "file" in project ? project.file : (project.name ?? "project");
+  let text: string;
+  try {
+    text = "file" in project ? await readFile(project.file, "utf8") : project.text;
+  } catch (err) {
+    const notThere = (err as NodeJS.ErrnoException).code === "ENOENT";
+    return { ok: false, errors: [{ file: label, path: "", message: notThere ? "isn't there" : `couldn't read it: ${err instanceof Error ? err.message : String(err)}` }] };
+  }
+  const parsed = parseFile(text, PROJECT);
+  if (!parsed.ok) return { ok: false, errors: parsed.errors.map((e) => ({ file: label, ...e })) };
+  const dir = "file" in project ? path.dirname(project.file) : project.dir;
+  const { root, ref } = repoOf({ data: parsed.data as ProjectFile, ...(dir !== undefined && { dir }) });
+  if (root === undefined) {
+    return { ok: false, errors: [{ file: label, ...parsed.errorAt(["workspace", "path"], `is relative, but ${label} is text with no dir for it to start from`) }] };
+  }
+  const listed = await listRepoAgents(root, ref);
+  return listed.ok ? listed : { ok: false, errors: listed.errors.map((message) => ({ file: label, path: "workspace", message })) };
 }
 
 function print(goal: object, sources: string[]): string {

@@ -20,6 +20,9 @@ export interface ProjectRow {
 /** Stored only until a goal starts: after that, its column follows from what it does. */
 export type Place = "backlog" | "ready";
 
+/** A role's agent: one of the library's, by its file's name, or one of the project repo's vendor agents. */
+export type RoleChoice = { library: string } | { repo: string };
+
 export interface GoalRow {
   id: string;
   projectId: string;
@@ -28,8 +31,8 @@ export interface GoalRow {
   objective: string;
   /** A library loop's name. */
   loop?: string;
-  /** Which library agent plays each role the loop names. */
-  roles: Record<string, string>;
+  /** Which agent plays each role the loop names. */
+  roles: Record<string, RoleChoice>;
   /** Missing once it has started. */
   place?: Place;
   /** Its order in its column. */
@@ -277,7 +280,7 @@ function toGoal(row: Row): GoalRow {
     projectId: String(row["project_id"]),
     title: String(row["title"]),
     objective: String(row["objective"]),
-    roles: JSON.parse(String(row["roles"])) as Record<string, string>,
+    roles: rolesFrom(JSON.parse(String(row["roles"])) as Record<string, RoleChoice | string>),
     position: Number(row["position"]),
     startErrors: row["start_errors"] == null ? [] : (JSON.parse(String(row["start_errors"])) as string[]),
     createdAt: String(row["created_at"]),
@@ -285,4 +288,9 @@ function toGoal(row: Row): GoalRow {
     // Only the ones it has, since optional fields can't be undefined.
     ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
   };
+}
+
+/** Goals saved before repo agents could be chosen name a library agent as text. */
+function rolesFrom(saved: Record<string, RoleChoice | string>): Record<string, RoleChoice> {
+  return Object.fromEntries(Object.entries(saved).map(([role, choice]) => [role, typeof choice === "string" ? { library: choice } : choice]));
 }

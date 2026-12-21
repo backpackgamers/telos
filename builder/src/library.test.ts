@@ -39,7 +39,7 @@ vars: { test: pnpm test }
 `;
 
 it("is empty when it isn't there", async () => {
-  expect(await readLibrary(at("nowhere"))).toEqual({ dir: at("nowhere"), agents: [], loops: [], skills: [] });
+  expect(await readLibrary(at("nowhere"))).toEqual({ dir: at("nowhere"), agents: [], loops: [] });
 });
 
 it("has a starter set that builds a goal", async () => {
@@ -81,16 +81,6 @@ it("says what's wrong with a file, and still lists it", async () => {
   expect(library.agents[0]!.data).toBeUndefined();
   expect(library.agents[1]).toMatchObject({ problems: [{ line: 5, path: "tools[0]" }] });
   expect(library.loops).toMatchObject([{ name: "not-a-loop", roles: [], problems: [{ path: "kind", message: "must be Loop" }] }]);
-});
-
-it("lists skills, with their descriptions", async () => {
-  write("skills/house-style/SKILL.md", "---\nname: house-style\ndescription: How we write code.\n---\nShort lines.\n");
-  write("skills/no-description/SKILL.md", "Just text.\n");
-  write("skills/not-a-skill/notes.md", "x");
-  expect((await readLibrary(dir)).skills).toEqual([
-    { name: "house-style", dir: at("skills/house-style"), description: "How we write code.", problems: [] },
-    { name: "no-description", dir: at("skills/no-description"), problems: [{ path: "description", message: expect.stringContaining("needs a description") }] },
-  ]);
 });
 
 it("saves and deletes agents and loops, if they're right", async () => {

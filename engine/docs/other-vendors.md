@@ -22,7 +22,7 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
    extension, and `read`, which translates one into a telos agent (neutral tools, a
    model, skills and instructions) or says what in it can't be used. `findRepoAgent`
    (`src/repo-agents.ts`) looks for a name in every vendor's folder; a name in two is an
-   error. A vendor without `agents` simply has no agents to name. Claude Code's reader is
+   error. `listRepoAgents` lists every one, as it would find each, for the board's picker. A vendor without `agents` simply has no agents to name. Claude Code's reader is
    `src/claude-agents.ts`: it refuses an agent with no `tools` (in Claude Code that means
    every tool), a model to `inherit`, any tool it has no name for, and fields such as
    `hooks` and `mcpServers` that telos can't enforce.

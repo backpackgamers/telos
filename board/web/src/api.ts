@@ -2,11 +2,12 @@
 // nothing: what a goal is doing, and what's wrong with a file, come from the server.
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats } from "@telos/engine";
-import type { GoalDetail, GoalSummary, LibraryView, ProjectSummary, Update, Used } from "../../src/board.ts";
+import type { RepoAgentEntry } from "@telos/engine";
+import type { GoalDetail, GoalSummary, LibraryView, ProjectSummary, RoleChoice, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
-export type { GoalEvent, GoalStats, Step } from "@telos/engine";
-export type { AgentFile, Library, LibraryFile, LibraryLoop, LibrarySkill, Problem } from "@telos/builder";
+export type { GoalEvent, GoalStats, RepoAgentEntry, Step } from "@telos/engine";
+export type { AgentFile, Library, LibraryFile, LibraryLoop, Problem } from "@telos/builder";
 
 /** What a change gives back: done, or why not. */
 export type Result<T = {}> = ({ ok: true } & T) | { ok: false; errors: string[] };
@@ -46,6 +47,14 @@ export function useFetched<T>(url: string): { data: T | undefined; error: string
 
 export const useProjects = () => useFetched<ProjectSummary[]>("/api/projects");
 export const useLibrary = () => useFetched<LibraryView>("/api/library");
+/** The vendor agents in a project's repo, which a role can choose. */
+export const useRepoAgents = (projectId: string) => useFetched<RepoAgents>(`/api/projects/${projectId}/agents`);
+export type RepoAgents = { ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: string[] };
+
+/** A role's agent, as the page says it. */
+export function choiceText(choice: RoleChoice): string {
+  return "library" in choice ? choice.library : `the repo's ${choice.repo}`;
+}
 
 /** Server-sent events from `url`, to `onMessage`. EventSource reconnects by itself, and each connection starts with a snapshot. */
 function useStream(url: string | undefined, onMessage: (data: Record<string, unknown>) => void): boolean {

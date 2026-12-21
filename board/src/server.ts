@@ -7,7 +7,7 @@ import path from "node:path";
 import type { LibraryKind } from "@telos/builder";
 import type { Approval } from "@telos/engine";
 import type { Board, Done, GoalDetail, Update } from "./board.ts";
-import type { Place } from "./store.ts";
+import type { Place, RoleChoice } from "./store.ts";
 
 export interface ServerOptions {
   /** The page, as Vite builds it. Absolute. */
@@ -107,6 +107,8 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       const { name, yaml } = await body(req);
       return done(res, board.updateProject(param, { ...(name !== undefined && { name: text(name, "name") }), ...(yaml !== undefined && { yaml: text(yaml, "yaml") }) }));
     }
+    case "GET /projects/:/agents":
+      return send(res, 200, await board.repoAgents(param));
     case "DELETE /projects/:":
       return done(res, board.deleteProject(param));
 
@@ -227,11 +229,17 @@ function text(value: unknown, name: string): string {
   return value;
 }
 
-function roleMap(value: unknown): Record<string, string> {
-  if (typeof value !== "object" || value === null || Array.isArray(value) || !Object.values(value).every((v) => typeof v === "string")) {
-    throw new HttpError(400, "roles must map each role to an agent's name");
+function roleMap(value: unknown): Record<string, RoleChoice> {
+  const choice = (v: unknown) => {
+    if (typeof v !== "object" || v === null) return false;
+    const keys = Object.keys(v);
+    const [key] = keys;
+    return keys.length === 1 && (key === "library" || key === "repo") && typeof (v as Record<string, unknown>)[key] === "string";
+  };
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !Object.values(value).every(choice)) {
+    throw new HttpError(400, 'roles must map each role to { library: "<name>" } or { repo: "<name>" }');
   }
-  return value as Record<string, string>;
+  return value as Record<string, RoleChoice>;
 }
 
 function send(res: ServerResponse, status: number, data: unknown): void {

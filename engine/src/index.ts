@@ -20,6 +20,6 @@ export { runGoal, type Approval, type ApprovalRequest, type GoalResult, type Que
 export type { GoalState } from "./state.ts";
 export { summarize, type AgentStats, type GoalStats, type RoundStats, type StepStats, type Usage } from "./summarize.ts";
 export { partsV1alpha1 } from "./v1alpha1.ts";
-export { findRepoAgent, type RepoAgentResult } from "./repo-agents.ts";
+export { findRepoAgent, listRepoAgents, type RepoAgentEntry, type RepoAgentResult } from "./repo-agents.ts";
 export { supportedRunners, type VendorAgent } from "./vendors.ts";
 export { expandHome } from "./files.ts";

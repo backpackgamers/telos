@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { useEffect, useMemo, useState } from "react";
-import { send, useGoal, type GoalDetail, type AgentFile, type Library, type LibraryFile, type ProjectSummary, type Result } from "./api.ts";
+import { choiceText, send, useGoal, useRepoAgents, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
 import { ago, COLUMNS, Errors, formatTokens, Loader, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
@@ -55,7 +55,8 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
   const [title, setTitle] = useState(goal.title);
   const [objective, setObjective] = useState(goal.objective);
   const [loop, setLoop] = useState(goal.loop ?? "");
-  const [roles, setRoles] = useState(goal.roles);
+  const [roles, setRoles] = useState<Record<string, RoleChoice | undefined>>(goal.roles);
+  const repo = useRepoAgents(goal.projectId);
   const [errors, setErrors] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const chosen = library?.loops.find((l) => l.name === loop);
@@ -146,29 +147,48 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
                 <h3>Who plays each role</h3>
               </header>
               <div className="body stack">
-                <p className="hint">The loop names roles. Pick an agent from the library for each. A copy goes into the goal when it starts, so later library edits don't change a goal that has started.</p>
+                <p className="hint">
+                  The loop names roles. Pick an agent for each: one from the library, or one of the repo's own, such as <span className="mono">.claude/agents/&lt;name&gt;.md</span> as it is in the branch goals start from. A copy goes into the goal when it starts, so later edits don't change a goal that has started.
+                </p>
                 <div className="tool-grid">
                   {chosen.roles.map((role) => {
-                    const agent = library?.agents.find((a) => a.name === roles[role]);
+                    const choice = roles[role];
+                    const fromLibrary = choice && "library" in choice ? library?.agents.find((a) => a.name === choice.library) : undefined;
+                    const fromRepo = choice && "repo" in choice && repo.data?.ok ? repo.data.agents.find((a) => a.name === choice.repo) : undefined;
                     return (
                       <div className="tool-line" key={role}>
                         <b>{role}</b>
                         <div className="stack tight">
-                          <select className="input" value={roles[role] ?? ""} onChange={(e) => setRoles({ ...roles, [role]: e.target.value })}>
+                          <select className="input" value={choice ? choiceValue(choice) : ""} onChange={(e) => setRoles({ ...roles, [role]: choiceOf(e.target.value) })}>
                             <option value="">Choose an agent</option>
-                            {library?.agents.map((a) => (
-                              <option key={a.name} value={a.name}>
-                                {a.name}
-                                {a.problems.length > 0 ? " (has mistakes)" : ""}
-                              </option>
-                            ))}
+                            <optgroup label="The library">
+                              {library?.agents.map((a) => (
+                                <option key={a.name} value={choiceValue({ library: a.name })}>
+                                  {a.name}
+                                  {a.problems.length > 0 ? " (has mistakes)" : ""}
+                                </option>
+                              ))}
+                            </optgroup>
+                            {repo.data?.ok && repo.data.agents.length > 0 && (
+                              <optgroup label="The repo's agents">
+                                {repo.data.agents.map((a) => (
+                                  <option key={a.name} value={choiceValue({ repo: a.name })}>
+                                    {a.name} (the repo's{a.ok ? "" : ", can't be used"})
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {/* One chosen before, that's gone now. */}
+                            {choice && !fromLibrary && !fromRepo && <option value={choiceValue(choice)}>{choiceText(choice)} (not there)</option>}
                           </select>
-                          {agent && <AgentTags agent={agent} />}
+                          {fromLibrary?.data && <AgentTags fields={fromLibrary.data} />}
+                          {fromRepo && (fromRepo.ok ? <AgentTags fields={fromRepo.agent} from={fromRepo.file} /> : <Errors errors={fromRepo.errors} />)}
                         </div>
                       </div>
                     );
                   })}
                 </div>
+                {repo.data && !repo.data.ok && <Errors errors={repo.data.errors} />}
               </div>
             </section>
           )}
@@ -233,11 +253,19 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
 }
 
 /** An agent's model, tools and skills, as its file says. */
-export function AgentTags({ agent }: { agent: LibraryFile<AgentFile> }) {
-  if (!agent.data) return null;
-  const { model, tools, skills } = agent.data as Record<string, unknown>;
+/** A role's choice, as a select's value. */
+const choiceValue = (choice: RoleChoice) => ("library" in choice ? `library:${choice.library}` : `repo:${choice.repo}`);
+const choiceOf = (value: string): RoleChoice | undefined => {
+  const [kind, ...name] = value.split(":");
+  return kind === "library" ? { library: name.join(":") } : kind === "repo" ? { repo: name.join(":") } : undefined;
+};
+
+/** An agent's model, tools and skills. `from` is the repo file it was read from. */
+export function AgentTags({ fields, from }: { fields: object; from?: string }) {
+  const { model, tools, skills } = fields as Record<string, unknown>;
   return (
     <div className="row wrap small">
+      {from && <span className="tag mono">{from}</span>}
       {typeof model === "string" && <span className="tag">{model}</span>}
       {Array.isArray(tools) &&
         tools.map((tool, i) => (
@@ -341,7 +369,7 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
                 <dt>Roles</dt>
                 <dd>
                   {Object.entries(goal.roles)
-                    .map(([role, agent]) => `${role}: ${agent}`)
+                    .map(([role, choice]) => `${role}: ${choiceText(choice)}`)
                     .join(" · ")}
                 </dd>
                 {goal.plan?.agents && (

@@ -10,12 +10,14 @@ import {
   checkProject,
   deleteLibraryFile,
   goalName,
+  isAgentName,
   libraryAgent,
   libraryDir,
   libraryLoop,
   libraryTemplates,
   newProject,
   newTeam,
+  repoAgents,
   readConfig,
   readLibrary,
   saveLibraryFile,
@@ -33,13 +35,16 @@ import {
   supportedRunners,
   type Approval,
   type GoalEvent,
+  type RepoAgentEntry,
   type GoalStats,
   type Guardrails,
   type Runner,
   type Step,
 } from "@telos/engine";
 import { hasBranch, inspectFolder } from "./git.ts";
-import type { GoalRow, Outcome, Place, ProjectRow, Store } from "./store.ts";
+import type { GoalRow, Outcome, Place, ProjectRow, RoleChoice, Store } from "./store.ts";
+
+export type { RoleChoice } from "./store.ts";
 
 export interface BoardOptions {
   store: Store;
@@ -88,7 +93,7 @@ export interface GoalSummary {
   title: string;
   objective: string;
   loop?: string;
-  roles: Record<string, string>;
+  roles: Record<string, RoleChoice>;
   column: Column;
   position: number;
   status: Status;
@@ -244,6 +249,14 @@ export class Board {
     return { ok: true, id };
   }
 
+  /** The project repo's vendor agents, which a role can choose: as building would find them, each usable or saying why not. */
+  async repoAgents(id: string): Promise<{ ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: string[] }> {
+    const project = this.#options.store.project(id);
+    if (!project) return { ok: false, errors: ["there's no such project"] };
+    const listed = await repoAgents({ text: project.yaml, dir: project.folder, name: `the project "${project.name}"` });
+    return listed.ok ? listed : { ok: false, errors: listed.errors.map((e) => buildErrorText(e)) };
+  }
+
   /** Changes its name or YAML. Goals that have started keep the goal file they were built with. */
   updateProject(id: string, changes: { name?: string; yaml?: string }): Done {
     const { store } = this.#options;
@@ -290,7 +303,7 @@ export class Board {
   }
 
   /** A goal in the Backlog: only its choices, until it starts. */
-  async addGoal(choices: { projectId: string; title: string; objective?: string; loop?: string; roles?: Record<string, string> }): Promise<Made> {
+  async addGoal(choices: { projectId: string; title: string; objective?: string; loop?: string; roles?: Record<string, RoleChoice> }): Promise<Made> {
     const { store } = this.#options;
     if (!store.project(choices.projectId)) return { ok: false, errors: ["there's no such project"] };
     if (!choices.title.trim()) return { ok: false, errors: ["give it a title"] };
@@ -311,7 +324,7 @@ export class Board {
   }
 
   /** Changes its choices, until it starts. */
-  async updateGoal(id: string, choices: { title?: string; objective?: string; loop?: string | null; roles?: Record<string, string> }): Promise<Done> {
+  async updateGoal(id: string, choices: { title?: string; objective?: string; loop?: string | null; roles?: Record<string, RoleChoice> }): Promise<Done> {
     const { store } = this.#options;
     const row = store.goal(id);
     if (!row) return { ok: false, errors: ["there's no such goal"] };
@@ -477,7 +490,11 @@ export class Board {
     let loop: string;
     try {
       loop = libraryLoop(library, row.loop!);
-      for (const [role, agent] of Object.entries(row.roles)) roles[role] = libraryAgent(library, agent);
+      for (const [role, choice] of Object.entries(row.roles)) {
+        // A repo agent goes in by its name, so it mustn't read as a path.
+        if ("repo" in choice && !isAgentName(choice.repo)) throw new Error(`"${choice.repo}" isn't a repo agent's name`);
+        roles[role] = "library" in choice ? libraryAgent(library, choice.library) : choice.repo;
+      }
     } catch (error) {
       return { ok: false, errors: [(error as Error).message] };
     }

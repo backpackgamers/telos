@@ -76,7 +76,7 @@ export class TestBoard {
   async goal(title = "Make it work"): Promise<{ projectId: string; id: string }> {
     const project = await this.board.addProject({ name: "app", folder: this.at("app"), test: "true" });
     if (!project.ok) throw new Error(project.errors.join("\n"));
-    const goal = await this.board.addGoal({ projectId: project.id, title, objective: "Make it work.", loop: "build-approve", roles: { coder: "coder" } });
+    const goal = await this.board.addGoal({ projectId: project.id, title, objective: "Make it work.", loop: "build-approve", roles: { coder: { library: "coder" } } });
     if (!goal.ok) throw new Error(goal.errors.join("\n"));
     return { projectId: project.id, id: goal.id };
   }
