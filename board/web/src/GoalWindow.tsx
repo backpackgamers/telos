@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { useEffect, useMemo, useState } from "react";
-import { send, useGoal, type GoalDetail, type Library, type LibraryAgent, type ProjectSummary, type Result } from "./api.ts";
+import { send, useGoal, type GoalDetail, type AgentFile, type Library, type LibraryFile, type ProjectSummary, type Result } from "./api.ts";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
 import { ago, COLUMNS, Errors, formatTokens, Loader, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
@@ -233,9 +233,9 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
 }
 
 /** An agent's model, tools and skills, as its file says. */
-export function AgentTags({ agent }: { agent: LibraryAgent }) {
-  if (typeof agent.data === "string") return <span className="tag">the repo's agent {agent.data}</span>;
-  const { model, tools, skills } = agent.data;
+export function AgentTags({ agent }: { agent: LibraryFile<AgentFile> }) {
+  if (!agent.data) return null;
+  const { model, tools, skills } = agent.data as Record<string, unknown>;
   return (
     <div className="row wrap small">
       {typeof model === "string" && <span className="tag">{model}</span>}

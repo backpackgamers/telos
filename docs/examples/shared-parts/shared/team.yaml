@@ -1,5 +1,5 @@
 apiVersion: goals/v1alpha1
-kind: Agents
+kind: Team
 
 agents:
   coder:
@@ -16,11 +16,5 @@ agents:
       The only shell command you may run is `${test}`, on its own. Run it before you finish.
       Look at files with your other tools.
 
-  reviewer:
-    runner: claude-code
-    model: claude-haiku-5-5
-    tools:
-      - read
-      - shell: ["git diff*"]
-    # Its instructions in a Markdown file, which other agents could share too.
-    instructions: ./reviewer.md
+  # An agent of its own file, which other teams could use too.
+  reviewer: ./reviewer.yaml

@@ -8,7 +8,7 @@ kind: Loop
 
 steps:
   - id: build
-    # A name in the agents file the goal is built with: it must be there.
+    # A role: the team the goal is built with must have an agent for it.
     agent: coder
     prompt: Do what the objective says, with tests.
     gates:

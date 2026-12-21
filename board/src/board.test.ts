@@ -60,7 +60,7 @@ describe("goals", () => {
     const id = added.ok ? added.id : "";
     expect(await t.board.goal(id)).toMatchObject({ column: "backlog", status: "new", problems: ["choose a loop"] });
     // An empty objective is the builder's to say.
-    await t.board.updateGoal(id, { loop: "build-approve", roles: { coder: "team/coder" } });
+    await t.board.updateGoal(id, { loop: "build-approve", roles: { coder: "coder" } });
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ["objective: is empty"] });
     await t.board.moveGoal(id, "backlog");
 
@@ -68,7 +68,7 @@ describe("goals", () => {
     await t.board.updateGoal(id, { objective: "Do it.", loop: "build-approve" });
     expect((await t.board.goal(id))!.problems).toEqual([]);
     // The library can change under it: the builder says so when it moves to Ready.
-    await t.board.updateGoal(id, { roles: { coder: "team/coder" } });
+    await t.board.updateGoal(id, { roles: { coder: "coder" } });
     expect(await t.board.deleteLibraryFile("loops", "build-approve")).toEqual({ ok: true });
     expect((await t.board.goal(id))!.problems).toEqual([]);
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ["build-approve.yaml  isn't there"] });
@@ -78,14 +78,12 @@ describe("goals", () => {
     const { projectId } = await t.goal();
     const added = await t.board.addGoal({ projectId, title: "Second", objective: "x", loop: "build-approve" });
     const id = added.ok ? added.id : "";
-    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['build-approve.yaml:5  steps[0].agent: "coder" has no agent chosen for it'] });
-    expect(await t.board.goal(id)).toMatchObject({ column: "ready", status: "new", startErrors: ['build-approve.yaml:5  steps[0].agent: "coder" has no agent chosen for it'] });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['build-approve.yaml:5  steps[0].agent: "coder" isn\'t in the team (the goal\'s team)'] });
+    expect(await t.board.goal(id)).toMatchObject({ column: "ready", status: "new", startErrors: ['build-approve.yaml:5  steps[0].agent: "coder" isn\'t in the team (the goal\'s team)'] });
+    await t.board.updateGoal(id, { roles: { coder: "../coder" } });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['"../coder" isn\'t a library agent\'s name'] });
     await t.board.updateGoal(id, { roles: { coder: "gone" } });
-    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['"gone" isn\'t a library agent\'s name, <team>/<agent>'] });
-    await t.board.updateGoal(id, { roles: { coder: "team/gone" } });
-    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['team.yaml  agents: has no agent "gone", which was chosen for coder'] });
-    await t.board.updateGoal(id, { roles: { coder: "nobody/coder" } });
-    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['nobody.yaml  isn\'t there, so it has no agent "coder" for coder'] });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: [`the goal's team:4  agents.coder: ${t.at("config/library/agents/gone.yaml")} isn't there`] });
   });
 
   it("start when moved to Ready, built from the project and the library", async () => {
@@ -129,7 +127,7 @@ describe("goals", () => {
     const { projectId, id } = await t.goal("Make it work!");
     await t.board.run(id);
     await t.until(id, "waiting");
-    const second = await t.board.addGoal({ projectId, title: "make it WORK", objective: "x", loop: "build-approve", roles: { coder: "team/coder" } });
+    const second = await t.board.addGoal({ projectId, title: "make it WORK", objective: "x", loop: "build-approve", roles: { coder: "coder" } });
     await t.board.run(second.ok ? second.id : "");
     expect((await t.board.goal(second.ok ? second.id : ""))!.name).toBe("make-it-work-2");
   });
@@ -159,7 +157,7 @@ describe("goals", () => {
     await t.until(id, "stopped");
     expect(await t.board.goal(id)).toMatchObject({ column: "stopped" });
     // A library change doesn't reach a goal that has started.
-    await t.board.deleteLibraryFile("agents", "team");
+    await t.board.deleteLibraryFile("agents", "coder");
 
     await t.board.run(id);
     await t.until(id, "waiting");
@@ -204,12 +202,12 @@ describe("goals", () => {
 describe("the library", () => {
   it("is read, changed and given a starter set through the board", async () => {
     expect((await t.board.library()).loops.map((l) => [l.name, l.roles])).toEqual([["build-approve", ["coder"]]]);
-    expect(await t.board.saveLibraryFile("agents", "renamed", LIBRARY_TEAM, "team")).toEqual({ ok: true });
-    expect((await t.board.library()).agents.map((a) => a.name)).toEqual(["renamed/coder"]);
-    expect(await t.board.saveLibraryFile("agents", "broken", "kind: Agents\n")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
-    expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/starter", "loops/build-and-review"] });
+    expect(await t.board.saveLibraryFile("agents", "renamed", LIBRARY_AGENT, "coder")).toEqual({ ok: true });
+    expect((await t.board.library()).agents.map((a) => a.name)).toEqual(["renamed"]);
+    expect(await t.board.saveLibraryFile("agents", "broken", "kind: Agent\n")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
+    expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/build-and-review"] });
     // Its agents name the runner there is, and nothing is saved as a default.
-    expect(readFileSync(t.at("config/library/agents/starter.yaml"), "utf8")).toContain("\n    runner: claude-code\n");
+    expect(readFileSync(t.at("config/library/agents/coder.yaml"), "utf8")).toContain("\nrunner: claude-code\n");
     expect(existsSync(t.at("config/config.yaml"))).toBe(false);
   });
 });
@@ -224,4 +222,4 @@ it("puts each goal in a column from where it was put and what it does", () => {
   expect(columnOf(undefined, "stopped")).toBe("stopped");
 });
 
-const LIBRARY_TEAM = "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, edit], instructions: You code. }\n";
+const LIBRARY_AGENT = "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\ninstructions: You code.\n";

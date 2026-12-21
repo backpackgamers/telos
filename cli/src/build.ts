@@ -7,7 +7,7 @@ import { buildErrorText, buildGoal } from "@telos/builder";
 export interface BuildArgs {
   name: string;
   project: string;
-  agents: string;
+  team: string;
   loop: string;
   /** A text file with the objective. */
   objective: string;
@@ -21,7 +21,7 @@ export async function build(args: BuildArgs, cwd: string): Promise<{ ok: true; f
 
   const built = await buildGoal({
     project: { file: at(args.project) },
-    agents: { file: at(args.agents) },
+    team: { file: at(args.team) },
     loop: { file: at(args.loop) },
     name: args.name,
     objective: { file: at(args.objective) },

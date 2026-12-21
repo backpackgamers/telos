@@ -1,4 +1,4 @@
-// A project, agents, a loop, a name and an objective → the text of a goal file
+// A project, a team, a loop, a name and an objective → the text of a goal file
 // that needs none of them. Each is a file or its text. Only reads: the caller decides
 // where the goal is saved.
 import { readFile, stat } from "node:fs/promises";
@@ -6,7 +6,7 @@ import path from "node:path";
 import { expandHome, findRepoAgent, parseFile, parseGoal, type FileResult } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
-import { AGENTS, LOOP, PROJECT, type AgentsFile, type LoopFile, type ProjectFile } from "./sources.ts";
+import { AGENT, LOOP, PROJECT, TEAM, type AgentFile, type LoopFile, type ProjectFile, type TeamFile } from "./sources.ts";
 
 /**
  * A file, or its text. Paths written in it start from its folder: `dir` for text, which
@@ -18,11 +18,8 @@ export type Part = { file: string } | { text: string; dir?: string; name?: strin
 /** Every path is absolute. */
 export interface BuildOptions {
   project: Part;
-  /**
-   * Every agent the loop names: an agents file, where each is fields or a vendor agent's
-   * name. Or each role's agent chosen from agents files, such as a library's teams.
-   */
-  agents: Part | { roles: Record<string, { file: string; agent: string }> };
+  /** An agent for each role the loop names: defined in it, an agent file's path, or a vendor agent's name. */
+  team: Part;
   loop: Part;
   /** Also names the branch: goals/<name>. */
   name: string;
@@ -32,7 +29,7 @@ export interface BuildOptions {
   goalDir: string;
 }
 
-/** A role's value that's a plain name, such as `code-reviewer`, is one of the repo's vendor agents. Any other string is a mistake. */
+/** A role's value that's a plain name, such as `code-reviewer`, is one of the repo's vendor agents. */
 export function isAgentName(written: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(written);
 }
@@ -78,14 +75,10 @@ const shortName = (part: { label: string; file?: string }) => (part.file !== und
 
 export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const { name, goalDir } = options;
-  const parts = { project: options.project, loop: options.loop, objective: options.objective, ...("roles" in options.agents ? {} : { agents: options.agents }) };
+  const parts = { project: options.project, team: options.team, loop: options.loop, objective: options.objective };
   for (const [key, part] of Object.entries(parts)) {
     const [field, value] = "file" in part ? ["", part.file] : [".dir", part.dir];
     if (value !== undefined && !path.isAbsolute(value)) throw new Error(`${key}${field} must be an absolute path: ${value}`);
-  }
-  const chosen = "roles" in options.agents ? options.agents.roles : undefined;
-  for (const [role, { file }] of Object.entries(chosen ?? {})) {
-    if (!path.isAbsolute(file)) throw new Error(`agents.roles.${role}.file must be an absolute path: ${file}`);
   }
   if (!path.isAbsolute(goalDir)) throw new Error(`goalDir must be an absolute path: ${goalDir}`);
   const errors: BuildError[] = [];
@@ -117,29 +110,9 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
 
   const objectivePart = await load(parts.objective, undefined);
   const project = await read<ProjectFile>(parts.project, "project", PROJECT);
-  // The agents files, each read once, and where each role's agent is in them.
-  const teams: Source<AgentsFile>[] = [];
-  const roles = new Map<string, { team: Source<AgentsFile>; key: string }>();
-  if (parts.agents) {
-    const team = await read<AgentsFile>(parts.agents, "agents", AGENTS);
-    if (team) {
-      teams.push(team);
-      for (const key of Object.keys(team.data.agents)) roles.set(key, { team, key });
-    }
-  } else {
-    const teamFiles = new Map<string, Source<AgentsFile> | undefined>();
-    for (const [role, { file, agent }] of Object.entries(chosen!)) {
-      const missing = () => ({ file, path: "", message: `isn't there, so it has no agent "${agent}" for ${role}` });
-      if (!teamFiles.has(file)) teamFiles.set(file, await read<AgentsFile>({ file }, file, AGENTS, missing));
-      const team = teamFiles.get(file);
-      if (!team) continue;
-      if (!teams.includes(team)) teams.push(team);
-      if (Object.hasOwn(team.data.agents, agent)) roles.set(role, { team, key: agent });
-      else errors.push({ file, path: "agents", message: `has no agent "${agent}", which was chosen for ${role}` });
-    }
-  }
+  const team = await read<TeamFile>(parts.team, "team", TEAM);
   const loop = await read<LoopFile>(parts.loop, "loop", LOOP);
-  if (errors.length > 0 || !project || (parts.agents && teams.length === 0) || !loop || objectivePart === undefined) return { ok: false, errors };
+  if (errors.length > 0 || !project || !team || !loop || objectivePart === undefined) return { ok: false, errors };
   const objective = objectivePart.text;
   const objectiveAt = objectivePart.label !== undefined ? { file: objectivePart.label } : {};
 
@@ -164,16 +137,16 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const steps = fill(loop, loop.data.steps, ["steps"]);
   // Only the ones the loop uses, and each of those must be there.
   const used = new Set(steps.flatMap((s) => [s.agent, ...(s.gates ?? []).flatMap((g) => (g.type === "review" ? [g.agent] : []))]));
-  const goalAgents = [...roles].filter(([role]) => used.has(role));
+  const roles = team.data.agents;
+  const goalAgents = Object.entries(roles).filter(([role]) => used.has(role));
   const missing = new Set<string>();
   steps.forEach((s, i) => {
     const named: [string, PropertyKey[]][] = [[s.agent, ["steps", i, "agent"]]];
     (s.gates ?? []).forEach((g, j) => g.type === "review" && named.push([g.agent, ["steps", i, "gates", j, "agent"]]));
     for (const [agent, at] of named) {
-      if (roles.has(agent) || missing.has(agent)) continue;
+      if (Object.hasOwn(roles, agent) || missing.has(agent)) continue;
       missing.add(agent);
-      const why = parts.agents ? `isn't in the agents file (${shortName(teams[0]!)}): add it there` : "has no agent chosen for it";
-      errors.push({ file: loop.label, ...loop.errorAt(at, `"${agent}" ${why}`) });
+      errors.push({ file: loop.label, ...loop.errorAt(at, `"${agent}" isn't in the team (${shortName(team)})`) });
     }
   });
 
@@ -220,32 +193,48 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const repoRoot = path.isAbsolute(written) ? path.normalize(written) : project.dir !== undefined ? path.resolve(project.dir, written) : undefined;
   const repoRef = workspace.isolation === "worktree" ? workspace.base : undefined;
 
-  // Each agent the loop uses, as the goal gets it. A vendor's agent is copied in, and
-  // read once, however many roles it plays.
+  // Each agent the loop uses, as the goal gets it. An agent file or a vendor's agent is
+  // copied in, and read once, however many roles it plays.
+  const agentFiles = new Map<string, { fields: object; from: string } | undefined>();
   const vendorAgents = new Map<string, { fields: object; from: string } | undefined>();
   const fromFile = new Map<string, string>(); // role → the file its agent is from
   const goalAgentEntries: [string, unknown][] = [];
-  for (const [role, { team, key }] of goalAgents) {
-    const at = ["agents", key];
-    const written = team.data.agents[key];
+  for (const [role, written] of goalAgents) {
+    const at = ["agents", role];
     fromFile.set(role, team.label);
     if (typeof written !== "string") {
       goalAgentEntries.push([role, await moveAgent(team, fill(team, written, at), at)]);
       continue;
     }
     const wrong = (message: string) => void errors.push({ file: team.label, ...team.errorAt(at, message) });
-    if (!isAgentName(written)) {
-      wrong(`"${written}" isn't an agent's name: define the agent here, or name one of the repo's vendor agents, such as code-reviewer`);
+    let found: { fields: object; from: string } | undefined;
+    if (/\.ya?ml$/i.test(written)) {
+      // An agent file, from the team's folder.
+      const file = locate(team, written, at);
+      if (file === undefined) continue;
+      if (!agentFiles.has(file)) {
+        const source = await read<AgentFile>({ file }, file, AGENT, () => ({ file: team.label, ...team.errorAt(at, `${written} isn't there`) }));
+        let agent: { fields: object; from: string } | undefined;
+        if (source) {
+          const { apiVersion: _, kind: __, ...fields } = source.data;
+          agent = { fields: await moveAgent(source, fill(source, fields, []), []), from: file };
+        }
+        agentFiles.set(file, agent);
+      }
+      found = agentFiles.get(file);
+    } else if (isAgentName(written)) {
+      // A vendor's agent in the repo, found as a skill is.
+      if (repoRoot === undefined) continue;
+      if (!vendorAgents.has(written)) {
+        const result = await findRepoAgent(repoRoot, written, repoRef);
+        if (!result.ok) result.errors.forEach(wrong);
+        vendorAgents.set(written, result.ok ? { fields: { runner: result.runner, ...result.agent }, from: path.join(repoRoot, result.file) } : undefined);
+      }
+      found = vendorAgents.get(written);
+    } else {
+      wrong(`"${written}" isn't an agent: define it here, give an agent file's path (it ends in .yaml), or name one of the repo's vendor agents, such as code-reviewer`);
       continue;
     }
-    // A vendor's agent in the repo, found as a skill is.
-    if (repoRoot === undefined) continue;
-    if (!vendorAgents.has(written)) {
-      const found = await findRepoAgent(repoRoot, written, repoRef);
-      if (!found.ok) found.errors.forEach(wrong);
-      vendorAgents.set(written, found.ok ? { fields: { runner: found.runner, ...found.agent }, from: path.join(repoRoot, found.file) } : undefined);
-    }
-    const found = vendorAgents.get(written);
     if (!found) continue;
     fromFile.set(role, found.from);
     goalAgentEntries.push([role, found.fields]);
@@ -254,7 +243,6 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   const { path: workspacePath, isolation, ...rest } = workspace;
   const allPlugins = [
     ...(plugins ?? []).map((written, i) => move(project, written, ["plugins", i])),
-    ...teams.flatMap((team) => (team.data.plugins ?? []).map((written, i) => move(team, written, ["plugins", i]))),
     // Several files can list the same one. path.relative knows that Windows ignores case.
   ].filter((plugin, i, all) => all.findIndex((p) => path.relative(path.resolve(goalDir, p), path.resolve(goalDir, plugin)) === "") === i);
   const goal = {
@@ -272,9 +260,8 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   };
   if (errors.length > 0) return { ok: false, errors };
 
-  const teamLabels = new Set(teams.map((team) => team.label));
-  const agentSources = [...new Set(fromFile.values())].filter((file) => !teamLabels.has(file)).map((file) => ({ label: file, file }));
-  const builtFrom = [project, ...teams, ...agentSources, loop, ...(objectivePart.label !== undefined ? [{ ...objectivePart, label: objectivePart.label }] : [])];
+  const agentSources = [...new Set(fromFile.values())].filter((file) => file !== team.label).map((file) => ({ label: file, file }));
+  const builtFrom = [project, team, ...agentSources, loop, ...(objectivePart.label !== undefined ? [{ ...objectivePart, label: objectivePart.label }] : [])];
   const sources = builtFrom.flatMap((part) => (part.file !== undefined ? [part.file] : []));
   const text = print(goal, builtFrom.map(shortName));
 
@@ -289,7 +276,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       if (at === "metadata.name") return { path: "name", message };
       if (at === "objective") return { ...objectiveAt, path: at, message };
       const role = /^agents\.([^.[]+)/.exec(at)?.[1];
-      const file = at.startsWith("steps") ? loop.label : role && fromFile.has(role) ? fromFile.get(role)! : at.startsWith("agents") ? teams[0]!.label : project.label;
+      const file = at.startsWith("steps") ? loop.label : role && fromFile.has(role) ? fromFile.get(role)! : at.startsWith("agents") ? team.label : project.label;
       return { file, path: at, message };
     }),
   };

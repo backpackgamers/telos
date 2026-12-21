@@ -6,7 +6,7 @@ import type { GoalDetail, GoalSummary, LibraryView, ProjectSummary, Update, Used
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, Step } from "@telos/engine";
-export type { Library, LibraryAgent, LibraryFile, LibraryLoop, LibrarySkill, Problem } from "@telos/builder";
+export type { AgentFile, Library, LibraryFile, LibraryLoop, LibrarySkill, Problem } from "@telos/builder";
 
 /** What a change gives back: done, or why not. */
 export type Result<T = {}> = ({ ok: true } & T) | { ok: false; errors: string[] };

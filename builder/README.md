@@ -1,6 +1,6 @@
 # Builder
 
-Makes a goal file from a project, agents, a loop, a name and an objective. The engine
+Makes a goal file from a project, a team, a loop, a name and an objective. The engine
 doesn't know about it: what it makes is a complete goal, like one written by hand.
 
 ```ts
@@ -8,7 +8,7 @@ import { buildGoal } from "@telos/builder";
 
 const built = await buildGoal({
   project: { file: projectFile }, // each part is { file } or { text }. Every path is absolute
-  agents: { file: agentsFile }, // or { roles: { coder: { file, agent: "coder" } } }, from several
+  team: { file: teamFile }, // who plays each role
   loop: { file: loopFile },
   name: "login-rate-limit",
   objective: { text: "Limit failed logins to 5 per minute per IP." }, // or { file }, any text file
@@ -19,32 +19,33 @@ built.text; // the goal file. Saving it is up to you
 ```
 
 The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
-[`agents.yaml`](../docs/templates/agents.yaml) and
+[`team.yaml`](../docs/templates/team.yaml), [`agent.yaml`](../docs/templates/agent.yaml) and
 [`loop.yaml`](../docs/templates/loop.yaml).
 
 - **Variables:** `${test}` in a loop or an agent becomes the project's `vars.test`, so one
   loop fits projects with different commands. One the project doesn't have is an error.
   `$${test}` stays as a plain `${test}`. The objective is never changed.
-- **Agents are roles:** a loop says `coder`, and the agents file says who that is. The goal
-  gets only the agents its loop uses. Every one the loop names must be in the file.
-- **Each role's value** is the agent's fields, or a plain name (letters, digits, `-` and
-  `_`; see `isAgentName`). Every agent names its `runner`: there's no default. Its
-  `instructions` can name Markdown files, which agents in several files can share.
-- **Agents chosen from several files:** `agents: { roles }` takes each role's agent
-  from an agents file, by its name there, as the board does from the library's teams.
-  Each file is read once, and their plugins are all the goal's.
+- **A team's `agents` are the loop's:** a loop says `agent: coder`, and the team's
+  `agents.coder` says who that is, as in a goal. The goal gets only the agents its loop
+  uses. Every one the loop names must be in the team.
+- **Each one** is the agent's fields, an agent file's path (ending in `.yaml`,
+  from the team's folder), or a plain name (letters, digits, `-` and `_`; see
+  `isAgentName`). Every agent names its `runner`: there's no default. Its `instructions`
+  can name Markdown files, which several agents can share.
+- **Agent files** are one agent each, `kind: Agent`. Their paths start from their own
+  folder. Each is read once, however many roles it plays, and is among the sources.
 - **The repo's vendor agents:** a plain name is found by the engine's `findRepoAgent`, in
   each vendor's agents folder (`.claude/agents/<name>.md`), as it is in the project's
   `base` commit, or in the folder without a worktree. It runs on that vendor, and its
   fields are translated; one telos can't enforce is an error. Each is read once, however
   many roles it plays.
-- **Plugins** can be listed by the project, the agents file or both. The goal gets them all,
-  so a shared agents file can bring the plugins whose skills its agents use.
+- **Plugins** are listed by the project only. A goal's plugins are every agent's, so a
+  team or an agent file that lists them is an error.
 - **The library** (`readLibrary`, `saveLibraryFile`, `addStarterSet`) is a folder of
-  agents files (teams) and loops that the board keeps. Building looks nothing up in it:
-  the board names its files by path: `libraryAgent` gives the file and agent for a name
-  such as `starter/coder`, and `libraryLoop` a loop's file. `libraryTemplates(runner)` is
-  what a new agents file or loop starts as.
+  agent files and loops that the board keeps. Building looks nothing up in it: the board
+  writes a team with `newTeam`, naming each agent's file from `libraryAgent`, and gives the
+  loop's from `libraryLoop`. `libraryTemplates(runner)` is what a new agent or loop starts
+  as.
 - **New projects:** `newProject({ folder, base?, test? })` is a project's YAML, with a
   worktree per goal from `base` when the folder is a repo, and the usual limits.
 - **Parts as text**, such as from a database, build the same goal as their files.

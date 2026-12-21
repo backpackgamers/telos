@@ -1,0 +1,10 @@
+apiVersion: goals/v1alpha1
+kind: Agent
+
+runner: claude-code
+model: claude-haiku-5-5
+tools:
+  - read
+  - shell: ["git diff*"]
+# Its instructions in a Markdown file, which other agents could share too.
+instructions: ./reviewer.md

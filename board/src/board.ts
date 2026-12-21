@@ -15,6 +15,7 @@ import {
   libraryLoop,
   libraryTemplates,
   newProject,
+  newTeam,
   readConfig,
   readLibrary,
   saveLibraryFile,
@@ -188,7 +189,7 @@ export class Board {
 
   async deleteLibraryFile(kind: LibraryKind, name: string): Promise<Done> {
     const deleted = await deleteLibraryFile(await this.#libraryDir(), kind, name);
-    return deleted ? { ok: true } : { ok: false, errors: [`the library has no ${kind === "agents" ? "agents file" : "loop"} "${name}"`] };
+    return deleted ? { ok: true } : { ok: false, errors: [`the library has no ${kind === "agents" ? "agent" : "loop"} "${name}"`] };
   }
 
   /** Adds a coder, a reviewer and a loop for them, where the library doesn't have them. */
@@ -471,7 +472,8 @@ export class Board {
     const name = await this.#freeName(row, project);
     // The library's files the goal picked, by path: the builder looks nothing up.
     const library = await this.#libraryDir();
-    const roles: Record<string, { file: string; agent: string }> = {};
+    // Each role's agent by its path: the builder reads them, and copies them in.
+    const roles: Record<string, string> = {};
     let loop: string;
     try {
       loop = libraryLoop(library, row.loop!);
@@ -481,7 +483,7 @@ export class Board {
     }
     const built = await buildGoal({
       project: { text: project.yaml, dir: project.folder, name: `the project "${project.name}"` },
-      agents: { roles },
+      team: { text: newTeam(roles), name: "the goal's team" },
       loop: { file: loop },
       name,
       objective: { text: row.objective },

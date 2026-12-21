@@ -1,11 +1,12 @@
 # Goals from shared parts
 
-Two projects that share their agents and their loop:
+Two projects that share their team and their loop:
 
 | File | What it is |
 |---|---|
 | `calculator.yaml`, `greeter.yaml` | The projects. Each has its own repo and test command |
-| `shared/agents.yaml` | Who `coder` and `reviewer` are |
+| `shared/team.yaml` | Who plays `coder` and `reviewer`: the coder is defined there |
+| `shared/reviewer.yaml` | The reviewer, in an agent file of its own |
 | `shared/reviewer.md` | The reviewer's instructions, in their own file |
 | `shared/build-and-review.yaml` | The loop: build, run the tests, review |
 | `multiply.md`, `farewell.md` | The objectives: what each goal asks for |
@@ -16,8 +17,8 @@ From this folder:
 ```sh
 node make-apps.mjs
 
-telos build multiply --project calculator.yaml --loop shared/build-and-review.yaml --agents shared/agents.yaml --objective multiply.md
-telos build farewell --project greeter.yaml --loop shared/build-and-review.yaml --agents shared/agents.yaml --objective farewell.md
+telos build multiply --project calculator.yaml --loop shared/build-and-review.yaml --team shared/team.yaml --objective multiply.md
+telos build farewell --project greeter.yaml --loop shared/build-and-review.yaml --team shared/team.yaml --objective farewell.md
 
 telos run multiply.yaml
 telos run farewell.yaml

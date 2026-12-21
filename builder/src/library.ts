@@ -1,12 +1,13 @@
-// The library: agents/ (agents files, as teams), loops/ and skills/ in one folder, shared by every project. Reads
-// what's there, checks and saves its files, adds a starter set, and starts new files and projects. The board and the
-// telos command use it, so what a file means is decided here, not in either.
+// The library: agents/ (one to a file), loops/ and skills/ in one folder, shared by every
+// project. Reads what's there, checks and saves its files, adds a starter set, and starts
+// new files, teams and projects. The board and the telos command use it, so what a file
+// means is decided here, not in either.
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseFile, type FileResult } from "@telos/engine";
 import { parse as parseYaml, stringify } from "yaml";
 import type { z } from "zod";
-import { AGENTS, LOOP, PROJECT, type AgentsFile, type LoopFile } from "./sources.ts";
+import { AGENT, LOOP, PROJECT, type AgentFile, type LoopFile } from "./sources.ts";
 
 /** What's wrong with a file. `line` is from 1, and missing when it's about the whole file. */
 export interface Problem {
@@ -44,44 +45,29 @@ export interface LibrarySkill {
   problems: Problem[];
 }
 
-/** One agent in one of the library's agents files, which a goal can choose for a role. */
-export interface LibraryAgent {
-  /** `<file's name>/<agent>`, e.g. `starter/coder`. */
-  name: string;
-  /** Its fields, or the name of the repo's vendor agent it stands for. */
-  data: Record<string, unknown> | string;
-  problems: Problem[];
-}
-
 export interface Library {
   /** Absolute. */
   dir: string;
-  /** The agents files in agents/, each a team. */
-  teams: LibraryFile<AgentsFile>[];
-  /** Every agent in them, team by team. A team with problems has none. */
-  agents: LibraryAgent[];
+  /** One to a file, which a goal can choose for a role. */
+  agents: LibraryFile<AgentFile>[];
   loops: LibraryLoop[];
   skills: LibrarySkill[];
 }
 
-const VERSIONS: Record<LibraryKind, ReadonlyMap<unknown, z.ZodType>> = { agents: AGENTS, loops: LOOP };
+const VERSIONS: Record<LibraryKind, ReadonlyMap<unknown, z.ZodType>> = { agents: AGENT, loops: LOOP };
 
 /** Everything in the library, sorted by name. A folder that isn't there is an empty library. */
 export async function readLibrary(dir: string): Promise<Library> {
   if (!path.isAbsolute(dir)) throw new Error(`the library must be an absolute path: ${dir}`);
-  const teams = await readKind<AgentsFile>(dir, "agents");
-  const agents = teams.flatMap((team) =>
-    Object.entries(team.data?.agents ?? {}).map(([agent, data]) => ({ name: `${team.name}/${agent}`, data: data as LibraryAgent["data"], problems: [] })),
-  );
+  const agents = await readKind<AgentFile>(dir, "agents");
   const loops = (await readKind<LoopFile>(dir, "loops")).map((loop) => ({ ...loop, roles: loop.data ? rolesOf(loop.data.steps) : [] }));
-  return { dir, teams, agents, loops, skills: await readSkills(dir) };
+  return { dir, agents, loops, skills: await readSkills(dir) };
 }
 
-/** Where a library agent's name, `<team>/<agent>`, is: for `buildGoal`'s `agents.roles`. */
-export function libraryAgent(dir: string, name: string): { file: string; agent: string } {
-  const [team = "", agent = "", ...more] = name.split("/");
-  if (nameProblem(team) || !agent || more.length > 0) throw new Error(`"${name}" isn't a library agent's name, <team>/<agent>`);
-  return { file: fileOf(dir, "agents", team), agent };
+/** A library agent's file, by its name: for a team. */
+export function libraryAgent(dir: string, name: string): string {
+  if (nameProblem(name)) throw new Error(`"${name}" isn't a library agent's name`);
+  return fileOf(dir, "agents", name);
 }
 
 /** A library loop's file, by its name. */
@@ -133,7 +119,7 @@ function problemsOf(result: FileResult<unknown>): Problem[] {
 }
 
 /**
- * Saves an agents file or a loop as `<kind>/<name>.yaml`, if its name and text are right.
+ * Saves an agent or a loop as `<kind>/<name>.yaml`, if its name and text are right.
  * Replaces one of that name.
  */
 export async function saveLibraryFile(dir: string, kind: LibraryKind, name: string, text: string): Promise<{ ok: true } | { ok: false; problems: Problem[] }> {
@@ -176,36 +162,36 @@ const STARTER_MODELS: Record<string, { coder: string; reviewer: string }> = {
 /** Runners the starter set has models for. */
 export const starterRunners = Object.keys(STARTER_MODELS);
 
-/** A team of a coder and a reviewer, and a loop for them, to change as you like. */
+/** A coder and a reviewer, and a loop for them, to change as you like. */
 export function starterSet(runner: string): { agents: Record<string, string>; loops: Record<string, string> } {
   const models = STARTER_MODELS[runner];
   if (!models) throw new Error(`there's no starter set for the runner "${runner}"; there is for ${starterRunners.join(", ")}`);
   return {
     agents: {
-      starter: `apiVersion: goals/v1alpha1
-kind: Agents
-agents:
-  coder:
-    runner: ${runner}
-    model: ${models.coder}
-    tools:
-      - read
-      - edit
-      - shell: ["\${test}", "git diff*", "git status*"] # \${test} is each project's own test command
-    # Or the path of a Markdown file, which other agents can share.
-    instructions: |
-      You are a careful engineer. You keep changes small, match the code around them, and
-      add tests for what you change. Run \${test} before you finish.
-  reviewer:
-    runner: ${runner}
-    model: ${models.reviewer}
-    tools:
-      - read
-      - shell: ["git diff*", "git log*", "git show*"]
-    instructions: |
-      You review changes for bugs, missing tests and code that doesn't match the code around
-      it. Point to the file and line of each problem, worst first. Pass the work when nothing
-      needs to change.
+      coder: `apiVersion: goals/v1alpha1
+kind: Agent
+runner: ${runner}
+model: ${models.coder}
+tools:
+  - read
+  - edit
+  - shell: ["\${test}", "git diff*", "git status*"] # \${test} is each project's own test command
+# Or the path of a Markdown file, which other agents can share.
+instructions: |
+  You are a careful engineer. You keep changes small, match the code around them, and
+  add tests for what you change. Run \${test} before you finish.
+`,
+      reviewer: `apiVersion: goals/v1alpha1
+kind: Agent
+runner: ${runner}
+model: ${models.reviewer}
+tools:
+  - read
+  - shell: ["git diff*", "git log*", "git show*"]
+instructions: |
+  You review changes for bugs, missing tests and code that doesn't match the code around
+  it. Point to the file and line of each problem, worst first. Pass the work when nothing
+  needs to change.
 `,
     },
     loops: {
@@ -226,17 +212,23 @@ steps:
   };
 }
 
-/** What a new file in the library starts as: an agents file with one agent for `runner`, or a loop. */
+/**
+ * A team's YAML: for each agent the loop names, an agent file's path or the name of one
+ * of the repo's vendor agents. Relative paths start from where the team is.
+ */
+export function newTeam(agents: Record<string, string>): string {
+  return stringify({ apiVersion: "goals/v1alpha1", kind: "Team", agents });
+}
+
+/** What a new file in the library starts as: an agent for `runner`, or a loop. */
 export function libraryTemplates(runner: string): Record<LibraryKind, string> {
   return {
     agents: `apiVersion: goals/v1alpha1
-kind: Agents
-agents:
-  coder:
-    runner: ${runner}
-    model: ${STARTER_MODELS[runner]?.coder ?? "the-model"}
-    tools: [read, edit]
-    instructions: You are ... # or the path of a Markdown file
+kind: Agent
+runner: ${runner}
+model: ${STARTER_MODELS[runner]?.coder ?? "the-model"}
+tools: [read, edit]
+instructions: You are ... # or the path of a Markdown file
 `,
     loops: `apiVersion: goals/v1alpha1
 kind: Loop

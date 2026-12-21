@@ -103,12 +103,17 @@ telos build login --project app.yaml --loop ~/.telos/library/loops/build-and-rev
 
 ## Agents and teams
 
-Decided on 2026-12-21, replacing the agents files built on 2026-12-20.
+Built on 2026-12-21, replacing the agents files built on 2026-12-20.
 
 **A role is a part in a loop,** such as `coder` or `reviewer`. **An agent** plays it:
 one defined in telos YAML, or a vendor's agent in the repo. **A team** says which agent
 plays each role. The word stays "agent", as Claude Code says it: a telos agent and a
 vendor's agent are the same kind of thing, defined in different places.
+
+**In the files, a role is an agent's name.** A loop's step says `agent: coder`, a team
+has `agents: { coder: ... }`, and so does the built goal, which the engine reads. The
+name means the same in all three, so the builder copies steps as they're written.
+"Role" is a word for the docs and the board, not a field.
 
 **An agent file is one agent,** in telos YAML:
 
@@ -132,7 +137,7 @@ worth sharing is in skills anyway. It has no `plugins`: they're the project's.
 ```yaml
 apiVersion: goals/v1alpha1
 kind: Team
-roles:
+agents:
   coder:                             # defined here: an agent's fields
     runner: claude-code
     model: claude-sonnet-5-5
@@ -163,7 +168,7 @@ absolute paths and names, and passes it as text. It parses nothing and copies no
 ```yaml
 apiVersion: goals/v1alpha1
 kind: Team
-roles:
+agents:
   coder: /home/me/.telos/library/agents/coder.yaml
   reviewer: /home/me/.telos/library/agents/strict-reviewer.yaml
   security: code-reviewer
@@ -247,10 +252,10 @@ doesn't have one. For Claude Code:
    `src/claude-agents.ts`, and `findRepoAgent` finds one by name. Agents files took
    fields or a vendor agent's name, and the board picked `<team>/<agent>`: step 2
    replaces both.
-2. **Agents and teams:** the Agent and Team kinds, and the Agents kind goes. The
-   builder takes a team; the CLI takes `--team`; plugins are the project's only. The
-   library's `agents/` holds agent files, the starter set is two of them and a loop, and
-   the board writes a team for each goal.
+2. **Built on 2026-12-21. Agents and teams:** the Agent and Team kinds, and the Agents
+   kind goes. The builder takes a team; the CLI takes `--team`; plugins are the
+   project's only. The library's `agents/` holds agent files, the starter set is two of
+   them and a loop, and the board writes a team for each goal.
 3. **The board and the library page:** a role picks from the library's agents and the
    repo's vendor agents. The library page edits agents and loops, with no skills.
 
@@ -265,7 +270,8 @@ doesn't have one. For Claude Code:
    The builder takes only a team.
 5. **No teams in the library,** for now: the board writes one for each goal.
 6. **Plugins are the project's only,** not an agent's or a team's.
-7. **The word stays "agent",** and a loop's steps keep `agent:` for the role they name.
+7. **The word stays "agent",** in every file: a loop's steps keep `agent:`, and a team
+   lists `agents:`, by the names the loop uses, as a goal does.
 8. **No overriding one role** on the command line.
 
 ## A repo's instructions and skills

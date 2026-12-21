@@ -51,8 +51,9 @@ Options for run, resume and check
 Options for build
   --project <file>      The project it's for: the repo, limits and vars (required)
   --loop <file>         The steps and their gates (required)
-  --agents <file>       The agents the loop names (required). In it, <role>: <name> is
-                        the repo's agent, such as .claude/agents/<name>.md
+  --team <file>         Who plays each role the loop names (required): an agent defined
+                        there, an agent file, or the repo's agent by name, such as
+                        .claude/agents/<name>.md
   --objective <file>    What you want, in a text file such as Markdown (required)
   --force               Replace <name>.yaml if it exists
 
@@ -61,7 +62,7 @@ Ctrl+C stops a run and keeps its work, to resume later. Twice quits at once.
 Exit codes: 0 passed, 1 didn't pass, 2 a mistake in the command or the goal,
 3 waiting for your answer or approval, 130 stopped.`;
 
-const BUILD_OPTIONS = ["project", "agents", "loop", "objective", "force"];
+const BUILD_OPTIONS = ["project", "team", "loop", "objective", "force"];
 const RUN_OPTIONS = ["workspace", "worktrees", "new", "verbose", "archive"];
 
 const PASSED = 0;
@@ -92,7 +93,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
         verbose: { type: "boolean", default: false },
         archive: { type: "boolean", default: false },
         project: { type: "string" },
-        agents: { type: "string" },
+        team: { type: "string" },
         loop: { type: "string" },
         objective: { type: "string" },
         force: { type: "boolean", default: false },
@@ -114,13 +115,13 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   if (misplaced?.kind === "option") return mistake(`--${misplaced.name} isn't for telos ${command}\nSee telos --help`);
 
   if (command === "build") {
-    if (!file || rest.length > 0) return mistake("give one name: telos build <name> --project <file> --agents <file> --loop <file> --objective <file>");
-    const { project, agents, loop, objective, force } = values;
+    if (!file || rest.length > 0) return mistake("give one name: telos build <name> --project <file> --team <file> --loop <file> --objective <file>");
+    const { project, team, loop, objective, force } = values;
     if (project === undefined) return mistake("say which project it's for: --project <file>");
-    if (agents === undefined) return mistake("say which agents to use: --agents <file>");
+    if (team === undefined) return mistake("say who plays each role: --team <file>");
     if (loop === undefined) return mistake("say which loop to use: --loop <file>");
     if (objective === undefined) return mistake("say what you want, in a file: --objective <file>");
-    const built = await build({ name: file, project, agents, objective, loop, force }, terminal.cwd);
+    const built = await build({ name: file, project, team, objective, loop, force }, terminal.cwd);
     if (!built.ok) return mistake(built.message);
     print(`${paint("green", `Built ${built.file}`)}\n  Check it:  telos check ${built.file}\n  Run it:    telos run ${built.file}`);
     return PASSED;

@@ -306,17 +306,18 @@ describe("settings", () => {
 describe("building from shared files", () => {
   beforeEach(() => {
     write("lib/loops/build-it.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
-    write("lib/agents/team.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, edit], instructions: ../engineer.md }\n");
+    write("lib/agents/coder.yaml", "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\ninstructions: ../engineer.md\n");
+    write("team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: ./lib/agents/coder.yaml\n");
     write("lib/engineer.md", "You code.\n");
     write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
     write("goals/login.md", "Limit logins.\n");
   });
 
-  it("takes loops and agents by path, never by name", async () => {
-    const args = ["build", "login", "--project", "../project.yaml", "--agents", "../lib/agents/team.yaml", "--loop", "../lib/loops/build-it.yaml", "--objective", "login.md"];
+  it("takes loops and agent files by path, never by name", async () => {
+    const args = ["build", "login", "--project", "../project.yaml", "--team", "../team.yaml", "--loop", "../lib/loops/build-it.yaml", "--objective", "login.md"];
     const built = await run(args, { cwd: at("goals") });
     expect(built.code, built.output).toBe(0);
-    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("# Built from project.yaml, team.yaml, build-it.yaml, login.md.");
+    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("# Built from project.yaml, team.yaml, coder.yaml, build-it.yaml, login.md.");
     const checked = await run(["check", "login.yaml"], { cwd: at("goals") });
     expect(checked.code, checked.output).toBe(0);
 
@@ -328,15 +329,15 @@ describe("building from shared files", () => {
     write("app/.claude/agents/engineer.md", "---\nname: engineer\ndescription: Codes.\nmodel: haiku\ntools: Read, Edit\n---\nYou code.\n");
     execFileSync("git", ["add", "."], { cwd: at("app") });
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "agent"], { cwd: at("app") });
-    write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: engineer\n");
-    const built = await run(["build", "login", "--project", "../project.yaml", "--agents", "../shared/agents.yaml", "--loop", "../lib/loops/build-it.yaml", "--objective", "login.md"], { cwd: at("goals") });
+    write("shared/team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: engineer\n");
+    const built = await run(["build", "login", "--project", "../project.yaml", "--team", "../shared/team.yaml", "--loop", "../lib/loops/build-it.yaml", "--objective", "login.md"], { cwd: at("goals") });
     expect(built.code, built.output).toBe(0);
     expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("  coder:\n    runner: claude-code\n    model: haiku\n");
   });
 });
 
 it("builds a goal that's ready to run", async () => {
-  write("shared/agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, edit], instructions: You code. }\n");
+  write("shared/team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, edit], instructions: You code. }\n");
   write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it., gates: [{ type: approval }] }\n");
   write(
     "project.yaml",
@@ -347,7 +348,7 @@ guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }
 `,
   );
   const cwd = at("goals");
-  const args = ["build", "login", "--project", "../project.yaml", "--loop", "../shared/loop.yaml", "--agents", "../shared/agents.yaml"];
+  const args = ["build", "login", "--project", "../project.yaml", "--loop", "../shared/loop.yaml", "--team", "../shared/team.yaml"];
   write("goals/login.md", "Limit logins.\n");
   const withObjective = [...args, "--objective", "login.md"];
   expect(await run(withObjective, { cwd })).toEqual({
@@ -372,7 +373,7 @@ guardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }
   const overObjective = await run(["build", "notes", ...args.slice(2), "--objective", "notes.yaml", "--force"], { cwd });
   expect(overObjective).toMatchObject({ code: 2, output: expect.stringContaining("choose another name") });
   expect(readFileSync(at("goals/notes.yaml"), "utf8")).toBe("An objective.");
-  const replacing = await run(["build", "project", "--project", "project.yaml", "--loop", "shared/loop.yaml", "--agents", "shared/agents.yaml", "--objective", "goals/login.md", "--force"]);
+  const replacing = await run(["build", "project", "--project", "project.yaml", "--loop", "shared/loop.yaml", "--team", "shared/team.yaml", "--objective", "goals/login.md", "--force"]);
   expect(replacing).toMatchObject({ code: 2, output: expect.stringContaining("choose another name") });
   expect(readFileSync(at("project.yaml"), "utf8")).toBe(project);
 });
@@ -381,13 +382,13 @@ it("explains mistakes in building", async () => {
   write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Goal\n");
   write("y.md", "An objective.");
   write("loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps: [{ id: build, agent: coder, prompt: Build it. }]\n");
-  write("agents.yaml", "apiVersion: goals/v1alpha1\nkind: Agents\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read], instructions: You code. }\n");
-  const project = ["--project", "project.yaml", "--agents", "agents.yaml", "--loop", "loop.yaml"];
+  write("team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read], instructions: You code. }\n");
+  const project = ["--project", "project.yaml", "--team", "team.yaml", "--loop", "loop.yaml"];
   for (const [args, message] of [
     [["build"], "give one name"],
-    [["build", "x", "--agents", "agents.yaml", "--loop", "loop.yaml", "--objective", "y.md"], "which project"],
-    [["build", "x", "--project", "project.yaml", "--loop", "loop.yaml", "--objective", "y.md"], "which agents"],
-    [["build", "x", "--project", "project.yaml", "--agents", "agents.yaml", "--objective", "y.md"], "which loop"],
+    [["build", "x", "--team", "team.yaml", "--loop", "loop.yaml", "--objective", "y.md"], "which project"],
+    [["build", "x", "--project", "project.yaml", "--loop", "loop.yaml", "--objective", "y.md"], "who plays each role"],
+    [["build", "x", "--project", "project.yaml", "--team", "team.yaml", "--objective", "y.md"], "which loop"],
     [["build", "x", ...project], "say what you want"],
     [["build", "x", ...project, "--objective-file", "y.md"], "Unknown option"],
     [["build", "x", ...project, "--objective", "nope.md"], "nope.md  isn't there"],

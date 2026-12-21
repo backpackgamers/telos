@@ -1,18 +1,16 @@
-# Agents template: agents that projects can share. A loop names them, and every one it
-# names must be here. A built goal gets a copy of the ones its loop uses. goal.yaml
-# explains the fields.
+# Team template: the agents a loop names, by those names, as in a goal's agents. Every one
+# the loop names must be here. A built goal gets a copy of the ones its loop uses.
+# goal.yaml explains an agent's fields.
 # DRAFT: goals/v1alpha1 may still change.
 
 apiVersion: goals/v1alpha1
-kind: Agents
+kind: Team
 
-# Optional: plugins whose skills agents here use, beside the project's own. Absolute, or
-# relative to this file's folder: prefer relative, unless goals will be moved alone.
-plugins:
-  - ../plugins/backend
+# Plugins aren't set here: they're the project's, since every agent of a goal gets them.
 
-# Each role's agent: defined here, or one of the repo's own vendor agents (a plain name).
+# Each agent, in one of three ways.
 agents:
+  # Defined here: an agent's fields.
   coder:
     runner: claude-code # the vendor that runs it. Only claude-code works for now
     model: claude-sonnet-5-5
@@ -24,11 +22,9 @@ agents:
     # list of both. ~ at the start is your home folder.
     instructions: You are a careful engineer.
 
-  reviewer:
-    runner: claude-code
-    model: claude-opus-5-5
-    tools: [read]
-    instructions: You review changes for bugs, and point to the lines that cause them.
+  # An agent file (see agent.yaml): a path ending in .yaml, from this file's folder,
+  # or absolute. ~ at the start is your home folder.
+  reviewer: ./agent.yaml
 
   # A plain name is one of the repo's vendor agents, such as
   # .claude/agents/code-reviewer.md, as it is in the project's base commit. It runs on

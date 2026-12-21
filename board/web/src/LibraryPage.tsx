@@ -1,4 +1,4 @@
-// The library: agents files (teams) and loops, edited as YAML, and skills, listed. It's files, shared
+// The library: agents, one to a file, and loops, edited as YAML, and skills, listed. It's files, shared
 // with `telos build`, so what's here is read again each time the page asks. Whether a
 // file is right is the builder's to say.
 import { useEffect, useState } from "react";
@@ -22,7 +22,7 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
       ? data.skills.map((s) => ({ name: s.name, sub: s.description ?? "", problems: s.problems }))
       : kind === "loops"
         ? data.loops.map((l) => ({ name: l.name, sub: l.roles.length > 0 ? `roles ${l.roles.join(", ")}` : "", problems: l.problems }))
-        : data.teams.map((t) => ({ name: t.name, sub: t.data ? Object.keys(t.data.agents).join(", ") : "", problems: t.problems }));
+        : data.agents.map((a) => ({ name: a.name, sub: a.data ? `${a.data.runner}, ${a.data.model}` : "", problems: a.problems }));
   const shown = items.filter((i) => i.name.toLowerCase().includes(filter.toLowerCase()));
   const adding = name === "+new";
 
@@ -85,7 +85,7 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
           {data && kind !== "skills" && (adding || (name && items.some((i) => i.name === name))) && (
             <FileEditor key={`${kind}/${name}`} kind={kind} file={adding ? undefined : findFile(data, kind, name!)} template={data.templates[kind]} goals={goals} reload={library.reload} />
           )}
-          {data && kind !== "skills" && name && !adding && !items.some((i) => i.name === name) && <p className="muted">The library has no {kind === "agents" ? "agents file" : "loop"} "{name}".</p>}
+          {data && kind !== "skills" && name && !adding && !items.some((i) => i.name === name) && <p className="muted">The library has no {kind === "agents" ? "agent" : "loop"} "{name}".</p>}
         </div>
       </div>
     </main>
@@ -93,7 +93,7 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
 }
 
 function findFile(library: Library, kind: "agents" | "loops", name: string): LibraryFile<unknown> | undefined {
-  return (kind === "agents" ? library.teams : library.loops).find((f) => f.name === name);
+  return (kind === "agents" ? library.agents : library.loops).find((f) => f.name === name);
 }
 
 function FileEditor({ kind, file, template, goals, reload }: { kind: "agents" | "loops"; file: LibraryFile<unknown> | undefined; template: string; goals: GoalSummary[]; reload: () => Promise<void> }) {
@@ -101,9 +101,9 @@ function FileEditor({ kind, file, template, goals, reload }: { kind: "agents" | 
   const [text, setText] = useState(file?.text ?? template);
   const [errors, setErrors] = useState<string[]>();
   const [saved, setSaved] = useState(false);
-  const one = kind === "agents" ? "agents file" : "loop";
+  const one = kind === "agents" ? "agent" : "loop";
   // Goals that haven't started get the library's copy when they do.
-  const users = file ? goals.filter((g) => g.name === undefined && (kind === "loops" ? g.loop === file.name : Object.values(g.roles).some((agent) => agent.startsWith(`${file.name}/`)))) : [];
+  const users = file ? goals.filter((g) => g.name === undefined && (kind === "loops" ? g.loop === file.name : Object.values(g.roles).includes(file.name))) : [];
 
   const save = async () => {
     const done = await send("PUT", `/api/library/${kind}/${encodeURIComponent(name)}`, { text, ...(file && file.name !== name && { oldName: file.name }) });
