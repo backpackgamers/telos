@@ -507,13 +507,16 @@ agent run's prompt and instructions.
 
 ## What's left
 
-Built, as of 2026-12-21: projects, the library (agents and loops as YAML, and the
+Built, as of 2026-12-22: projects, the library (agents and loops as YAML, and the
 starter set), a team for each goal from the library's agents and the repo's vendor
 agents, the columns, and the goal window. The window has the goal's result and log, its
 limits (which can be raised, then resumed), the rounds of every step, the live log,
 questions and approvals, and its Changes tab: what the goal changed, with diffs, and
-merging a passed goal's branch into its base. The page is React, in `board/web/`, and
-all of telos's git is in `@telos/git`.
+merging a passed goal's branch into its base. Its Goal tab shows the goal's details or
+its goal file. Cards and parts say who each agent is, by the `name` the builder puts in
+the goal file, not by a lookup in the board. The look follows groundctrl's: its Lagoon
+palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, and all
+of telos's git is in `@telos/git`.
 
 **Finishing a goal**, next:
 1. **Accept the work as it is,** which moves it to Complete: for a goal out of rounds or
