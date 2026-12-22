@@ -9,12 +9,13 @@ pnpm --filter @telos/board build   # the page, into dist/
 pnpm --filter @telos/board start   # http://localhost:4380, or set TELOS_BOARD_PORT
 ```
 
-To work on the page, run `pnpm --filter @telos/board dev` instead: Vite serves the page
-on http://localhost:4381, reloading as you change it, and starts the board beside it for
-the API, which stops with it. While it runs, the board's own address (4380) sends you
-to 4381, so you never see an old build by mistake. If a board is running already, `dev`
-uses that one, and 4380 keeps showing the built page. Changes to the server's code need
-`dev` started again.
+To work on the board, run `pnpm --filter @telos/board dev` instead. It runs two
+scripts side by side: `dev:page`, Vite serving the page on http://localhost:4381 and
+reloading it as you change it, and `dev:board`, the board with `node --watch`, which
+restarts it when its code, or the engine's or builder's, changes. A restart stops the
+goals that are running, as stopping the board does: Resume goes on with them. The
+board's own address (4380) sends you to 4381, so you never see an old build by mistake.
+Stop a board that's running already first: there's one port for it.
 
 A **project** is a folder: a git repo gets a worktree for each goal, branched from the
 branch it's on, and any other folder is worked in as it is. Its settings are a Project

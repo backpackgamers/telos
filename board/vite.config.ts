@@ -1,9 +1,7 @@
 // The page: React, built by Vite from web/ into dist/, which the board serves. While
-// you work on it, `pnpm dev` serves it with reloading, the brand's files from ../brand,
-// and starts the board too, for /api.
-import { spawn } from "node:child_process";
+// you work on it, `pnpm dev` runs this beside the board (see package.json): Vite serves
+// the page with reloading and the brand's files from ../brand, and sends /api to the board.
 import { readFile } from "node:fs/promises";
-import { connect } from "node:net";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -32,38 +30,9 @@ function brand(): Plugin {
   };
 }
 
-/**
- * Starts the board beside Vite, so `pnpm dev` is one command, and stops it with Vite.
- * If one is running already, on its port, that one is used.
- */
-function runBoard(): Plugin {
-  return {
-    name: "telos-board",
-    async configureServer(server) {
-      const port = Number(process.env["TELOS_BOARD_PORT"] ?? 4380);
-      if (await listening(port)) return server.config.logger.info(`Using the board that's running on ${board}`);
-      // Its own address sends you here, to the page you're working on.
-      const devPage = `http://localhost:${server.config.server.port ?? 4381}`;
-      const child = spawn(process.execPath, [path.resolve(import.meta.dirname, "src/main.ts")], { stdio: "inherit", env: { ...process.env, TELOS_BOARD_DEV_PAGE: devPage } });
-      const stop = () => child.exitCode === null && child.kill();
-      server.httpServer?.on("close", stop);
-      process.on("exit", stop);
-    },
-  };
-}
-
-/** Whether something takes connections on this port. */
-function listening(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = connect(port, "127.0.0.1");
-    socket.once("connect", () => (socket.end(), resolve(true)));
-    socket.once("error", () => resolve(false));
-  });
-}
-
 export default defineConfig({
   root: "web",
-  plugins: [react(), brand(), runBoard()],
+  plugins: [react(), brand()],
   build: { outDir: "../dist", emptyOutDir: true },
   server: {
     host: "127.0.0.1",
