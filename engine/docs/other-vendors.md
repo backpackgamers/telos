@@ -48,8 +48,188 @@ would follow the same rules as Claude Code's.
 
 Every vendor's skill is a folder; Claude Code and Codex document a `SKILL.md` in it.
 Telos also looks in `.agents/skills` (`SHARED_SKILLS_DIR`) for every runner, since
-several vendors share it. Copilot, Cursor and Gemini CLI reportedly read it too, from
-blog posts on 2026-12-19: not confirmed.
+several vendors share it. Copilot reads it (its `copilot help skills`, 1.0.129), and
+Cursor and Gemini CLI reportedly do, from blog posts on 2026-12-19: not confirmed.
+
+## Telos's tools, by vendor
+
+What each runner would give for each tool, from the tries below. A runner gives
+exactly what's asked, never more: where it can't, it refuses. Claude Code's is
+built; Copilot's is the next to build; Codex's is for reference.
+
+| | Claude Code (`claude-runner.ts`) | Copilot CLI | Codex |
+|---|---|---|---|
+| Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | A permission profile with the network off, `windows.sandbox="mxc"` on Windows, `AGENTS.md` and its skills off |
+| Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | In the profile, as `"read"` |
+| `read` | `Read`, `Glob`, `Grep` | `view`, `grep`, `glob` (reading the workspace needs no approval) | Refuse: there's no tool for reading but the shell |
+| `edit` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off: no use without `read` |
+| `shell` | `Bash` | `powershell` or `bash`, and `--allow-tool=shell` | The workspace in the profile, the network off |
+| `shell: [...]` | `Bash(git diff*)` | `powershell` or `bash`, and `--allow-tool=shell(git diff)`; refuse a pattern that doesn't translate, such as one with `*` in the middle | Refuse: rules let commands out of the sandbox, not keep others in |
+| `search` | `WebSearch` | `web_search`; refuse if Copilot has none (it reports an unknown tool) | Only with unrestricted `fetch`: `web_search="live"` |
+| `fetch` | `WebFetch` | `web_fetch`, and perhaps `--allow-all-urls`: not tried | Only with `search`: the same tool |
+| `fetch: [...]` | `WebFetch(domain:hono.dev)` | `web_fetch`, and `--allow-url=hono.dev` | Refuse: the profile's domains don't cover its web tool |
+| `skills` | In the agent's instructions | In the agent's prompt | In its instructions (`developer_instructions`: not tried) |
+
+## Copilot CLI, tried
+
+Real runs of Copilot CLI 1.0.129 on Windows, 2026-12-22, on an account whose plan
+offered only auto mode. A runner could look like this:
+
+```
+copilot -p <prompt> --output-format json --usage-output-file <file> --model <model>
+  --no-custom-instructions --disable-builtin-mcps --no-ask-user --disallow-temp-dir
+  --available-tools=<tools> --allow-tool=<rules> [--allow-url=<site>]
+  [--add-dir <skillsDir>] [--resume=<id>]
+```
+
+What held:
+
+- **Tools.** `--available-tools` is the only tools the model has, like Claude Code's
+  `--tools`. In `-p` a call that no `--allow-tool` rule allows is denied: a shell
+  command off the list, a write by the shell, a URL off `--allow-url`. `write`
+  allows the file tools' writes, not the shell's.
+- **Files.** Only the working folder, `--add-dir` folders and the system temp folder
+  can be read, by the file tools or the shell. `--disallow-temp-dir` takes away the
+  temp folder. The `--add-dir` folder was readable. Copilot also loads its
+  `.github/skills` and `.github/agents` as trusted, so nothing should be put there.
+- **Instructions.** `--no-custom-instructions` kept `AGENTS.md` out. The agent's own
+  can't be given as a file: no flag was found. Perhaps in the prompt.
+- **MCP.** `--disable-builtin-mcps` turned off GitHub's server. The other servers it
+  lists were off already; whether the user's `~/.copilot/mcp-config.json` loads was
+  not tried.
+- **Skills.** It loads its own built-in ones and the repo's, but without the `skill`
+  tool the agent saw none.
+- **Sessions.** `-p --resume=<id>` reopened one, which remembered it, with new tools.
+  Every session is kept in `~/.copilot/session-state/<id>` (and `session-store.db`):
+  no flag keeps one from being saved, so `forget` must delete it.
+- **Output.** `--output-format json` writes one JSON object a line: `session.start`
+  (its `sessionId`), `assistant.message` (its text, and `toolRequests`),
+  `tool.execution_start`, `tool.execution_complete` (`success`, and `result` or
+  `error`; a denial is `success: false` with `error.code: "denied"`), `session.error`,
+  and last `result` with `exitCode`. Its usage there is premium requests only, counted
+  from the session's start when it's reopened.
+- **Tokens.** `--usage-output-file` writes input, output, cache read and cache write
+  tokens when it ends.
+
+From another orchestrator built on Copilot CLI (1.0.119 to 1.0.129, Windows), as
+its own agent described it on 2026-12-22:
+
+- **The prompt must be the `-p` argument:** given on stdin, the model never saw it.
+  Windows limits a command to 32,767 characters, so it refuses prompts over 30,000.
+  The agent's instructions go at the start of the first prompt, which a reopened
+  session keeps; `--plugin-dir` with `--agent` was dropped, since `--resume` loses it.
+- **Shell lists held:** chained commands, redirects, alias tricks and unlisted
+  commands such as `node -v` were denied (1.0.119).
+- **Answers by a last line.** The reviewer ends with one line,
+  `FDE_VERDICT: {"passed":true}` or `{"passed":false,"findings":"…"}`, and text before
+  it is free. It must be the last line, valid JSON, with no other keys; anything else,
+  an empty reply too, is no verdict. That gives `answerSchema` without a flag.
+- **Questions by an MCP server** of its own (`--additional-mcp-config`, a long
+  `timeout`), which telos chose not to need: a last line can carry `question` too.
+- **Skills** through `COPILOT_SKILLS_DIRS`, with the `skill` tool. Copilot's own
+  skill loading then reads them, which telos's `skills` tool doesn't want.
+- **Still loaded:** the person's own skills, agents and `~/.copilot` MCP servers.
+  `--available-tools` keeps their tools from the model.
+- **Usage** in `--usage-output-file` is counted from a session's start when it's
+  reopened, and a reopened session costs a premium request more. A killed run writes
+  none.
+
+What a runner must refuse or work around:
+
+- **The prompt's length.** With no flag for instructions, the agent's instructions,
+  the repo's and its skills go in the prompt too, under 30,000 characters on Windows.
+- **A scoped `shell` runs read-only commands too.** Commands Copilot thinks only
+  read, such as `Get-Content` and `Get-ChildItem`, ran with only `shell(git:*)`
+  allowed, and with `--deny-tool=read`. Only within the readable folders. Claude Code
+  does the same (`real/claude.test.ts`, "says which unlisted commands still run"), so
+  it's no reason to refuse, but a scoped `shell` without `read` reads all the same.
+- **`search`.** There is no `web_search`: "Unknown tool name in the tool allowlist".
+  Perhaps the plan, perhaps the version.
+- **`answerSchema`.** No flag for one. `--decision boolean|choice` answers once,
+  without tools: not a review. A last line, as above, would do.
+- **Tool names depend on the model.** Its shell is `powershell` on Windows (and
+  presumably `bash` elsewhere). With `mai-code-2-flash`, editing is `apply_patch` and
+  searching `rg`; with another model they were `create`, `edit` and `grep`. Give
+  them all.
+- **Models.** `--model` refused every name tried, `mai-code-2-flash` too, which auto
+  chose: the log said none could be picked. Only `auto`, which telos can't name as an
+  agent's model, worked. Another plan may differ.
+- **A model it can't use** fails at once: `session.error` "Model … is not available",
+  exit code 1, and nothing used.
+
+## Codex CLI, tried
+
+Real runs of Codex CLI 0.172.0 on Windows, 2026-12-22, on a paid account.
+`codex debug prompt-input` shows what the model would be given, tools included,
+without calling it: use it to check flags for free. A runner could look like this:
+
+```
+codex exec --json --skip-git-repo-check -m <model> --output-schema <file>
+  --ignore-user-config --ignore-rules -c approval_policy="never"
+  -c project_doc_max_bytes=0 -c skills.include_instructions=false
+  -c windows.sandbox="mxc" -c web_search="disabled"|"live"
+  -c default_permissions="telos" -c 'permissions={telos={filesystem={...},network={enabled=false}}}'
+  --disable multi_agent --disable apps --disable browser_use --disable computer_use
+  --disable image_generation --disable plugins --disable hooks --disable skill_search
+  --disable tool_suggest --disable sleep_tool --disable goals --disable in_app_browser
+  [--disable shell_tool --disable unified_exec] [--ephemeral] -
+```
+
+(`-` reads the prompt from stdin. `codex exec resume <id>` takes the same flags.)
+
+What held:
+
+- **Answers in a JSON schema.** `--output-schema` made the last message match it,
+  reopened sessions too. The runner parses that message.
+- **Files, by a permission profile.** It can be given whole with `-c`, as an inline
+  table. With `":root"="deny"`, `":minimal"="read"` (what programs need to start),
+  `":workspace_roots"={"."="read"}` or `"write"`, and the skills folder as `"read"`:
+  outside files were denied, the workspace and skills folder could be read, and
+  `apply_patch` could write only if the workspace was `"write"`. Without a profile
+  the sandbox lets the agent read the whole disk.
+- **Windows sandbox.** Only `windows.sandbox="mxc"` worked with that profile. The
+  `elevated` mode refuses to start a process without reading `:root`. The user's
+  config sets `elevated`, and `--ignore-user-config` drops it, so the runner sets one.
+- **Network.** `network={enabled=false}` in the profile: the shell couldn't reach
+  example.com. The web tool isn't covered by it; `web_search` is.
+- **Instructions.** `project_doc_max_bytes=0` kept `AGENTS.md` out; without it,
+  Codex loads it. The agent's own can go in the prompt, or perhaps
+  `developer_instructions`: not tried.
+- **Skills.** `skills.include_instructions=false` took the list of skills out.
+- **No shell.** `--disable shell_tool --disable unified_exec` take `exec_command`
+  away.
+- **Web.** `web_search="disabled"` takes the web tool away. `"live"` gives one tool
+  that both searches and opens pages.
+- **Sessions.** `--ephemeral` keeps nothing. Without it, `codex exec resume <id>`
+  reopened one, which remembered it. `codex delete --force <id>` deletes one; without
+  `--force` it wants a terminal.
+- **Output.** `--json` writes one JSON object a line: `thread.started` (its
+  `thread_id`, the session), `item.completed` with `agent_message`,
+  `command_execution` (`command`, `aggregated_output`, `exit_code`, `status`),
+  `file_change` (`changes`, `status`) or `web_search`, and `turn.completed` with
+  `usage`: `input_tokens`, `cached_input_tokens`, `cache_write_input_tokens`,
+  `output_tokens`. A reopened session's usage is that run's, not the session's. No
+  cost.
+
+What a runner must refuse or work around:
+
+- **`read` without `shell`.** Codex has no tool for reading files: the agent reads
+  with the shell. A read-only profile with no network may be close enough: the shell
+  could then change nothing. That's for us to decide.
+- **A scoped `shell`.** Rules (`prefix_rule`) only let listed commands out of the
+  sandbox, or forbid them; nothing makes a list the only commands allowed, and no flag
+  gives a rules file for one run. From the docs, not tried.
+- **`fetch` limited to sites.** `tools.web_search.allowed_domains=["example.com"]`
+  filtered search results, but the agent still opened example.org.
+- **Subagents.** `collaboration.spawn_agent` and its kin are there with every flag
+  and model tried. Not tried: whether a subagent keeps the sandbox, and whether its
+  tokens are in `usage`.
+- **Denials** aren't marked as such: a command the sandbox stopped is a
+  `command_execution` that failed, and a blocked patch a `file_change` that failed.
+  `denied` would stay empty.
+- **Code mode.** The model's tools are `exec`, which runs JavaScript in an isolate
+  that calls `exec_command`, `apply_patch` and others, plus `wait` and
+  `request_user_input`. Events still name the inner tools.
 
 ## Web tools
 
@@ -60,12 +240,11 @@ sites), because two of the three vendors split them that way. From search summar
 | | `search` | `fetch` | Limit to sites |
 |---|---|---|---|
 | Claude Code | `WebSearch` | `WebFetch` | Fetching only (`WebFetch(domain:…)`) |
-| Copilot CLI | `web_search` | `web_fetch` | Fetching (`--allow-url`, which also covers `curl` and `wget`) |
-| Codex | `web_search` | The same tool (`open_page`, `find_in_page`) | `tools.web_search.allowed_domains`, presumably for both |
+| Copilot CLI | `web_search` (none in 1.0.129: see above) | `web_fetch` | Fetching (`--allow-url`, which also covers `curl` and `wget`; `web_fetch` tried) |
+| Codex | `web_search` | The same tool (`open_page`) | None: `tools.web_search.allowed_domains` filters search results only (tried) |
 
-- **Codex** can't give `search` without `fetch`: its runner must refuse that. With
-  `fetch: [sites]`, `allowed_domains` would limit searching to those sites too. That's
-  tighter than asked, never looser.
+- **Codex** can't give `search` without `fetch`, nor `fetch` limited to sites: its
+  runner must refuse both.
 - **Codex's search** is `cached` (an OpenAI index) by default, or `live` (`--search`).
   Decide which `search` means, and whether `cached` can open pages at all.
 - **Copilot** before v1.0.100 reportedly ignored `- web` in an agent file in headless
@@ -128,7 +307,7 @@ with a `question`, or a reviewer's `{ passed, findings, question }`, and a board
 answers through `runGoal`'s `answer` and `approve`. A runner therefore needs:
 
 - **Answers in a JSON schema** (`RunRequest.answerSchema`). Claude Code has
-  `--json-schema`. Codex and Copilot: not confirmed.
+  `--json-schema`, Codex `--output-schema`. Copilot CLI 1.0.129 has none.
 - **No MCP servers.** The Claude runner passes `--strict-mcp-config`, so the user's
   servers, a repo's `.mcp.json` and claude.ai connectors never load. Codex loads
   `mcp_servers` from its config, and Copilot reportedly has GitHub's server built in.
@@ -140,8 +319,10 @@ every runner must limit an agent to the tools it was given on each server, or re
 
 ## Open questions
 
-- **Codex tools:** it uses sandbox modes, not a list of tools. Can it enforce a
-  scoped `shell`, such as `pnpm *` only? Test the real CLI. If not, the runner must
-  refuse those agents.
-- **Codex limits:** GroundCTRL's notes (Codex 0.172.0) say it reports tokens but
-  not cost. That's why guardrails count tokens.
+- **Codex tools:** a scoped `shell`, such as `pnpm *` only, looks impossible (see
+  "Codex CLI, tried"): its runner would refuse those agents.
+- **Codex MCP:** `--ignore-user-config` should drop the user's `mcp_servers`, and a
+  repo's `.codex/config.toml` loads only in a trusted project. Not tried: this
+  user's config has no servers.
+- **Codex limits:** it reports tokens but not cost (tried, 0.172.0). That's why
+  guardrails count tokens.
