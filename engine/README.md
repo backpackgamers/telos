@@ -257,8 +257,11 @@ That works after any ending, and after the program was killed.
 - **It goes on where it was.** Work that was cut off is done again, on top of what was
   there. Gates that passed aren't run again, unless the files or those gates changed.
 - **Changes made by hand** in the worktree are kept, and committed first.
-- **A step that used up its rounds gets them again.** Tokens and minutes keep counting,
-  so raise those limits to go on. A run that was killed isn't counted.
+- **Limits keep counting.** Rounds, tokens and minutes used before still count, so a
+  goal that reached a limit stops again at once: raise it in the goal file to go on.
+  A run that was killed isn't counted. A person who sends work back on a step's last
+  round gives it one more, and it keeps that when resumed, unless `maxRounds` was
+  changed: then `maxRounds` is the total.
 - **Repo agents and skills** are still read from the commit the goal started at, so the
   goal's own commits can't change its reviewers.
 - **`setup` runs again**, and must be fine with that, as `pnpm install` is.

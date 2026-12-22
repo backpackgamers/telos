@@ -163,19 +163,50 @@ it("judges again when files or gates changed since", async () => {
   expect((await run(changed, {}, second.state, approve)).requests.map((r) => r.name)).toEqual(["reviewer"]);
 });
 
-it("gives a step its rounds again after it used them up, with the last findings", async () => {
+it("goes on after a step used up its rounds only once maxRounds is raised, with the last findings", async () => {
   const g = goal([{ gates: [review] }]);
   const first = await run(g, { reviewer: () => fail });
   expect(first.result).toMatchObject({ status: "limit", limit: "rounds" });
 
-  const second = await run(g, { reviewer: (_, n) => (n === 2 ? pass : fail) }, first.state);
+  const again = await run(g, {}, first.state);
+  expect(again.result).toMatchObject({ status: "limit", limit: "rounds", message: 'step "s1" has used its 2 rounds: raise maxRounds to go on' });
+  expect(again.requests).toEqual([]);
+
+  const raised = { ...g, guardrails: { ...g.guardrails, maxRounds: 4 } };
+  const second = await run(raised, { reviewer: (_, n) => (n === 2 ? pass : fail) }, again.state);
   expect(second.result.status).toBe("passed");
   expect(second.events.filter((e) => e.type === "round_started")).toMatchObject([
     { round: 3, maxRounds: 4 },
     { round: 4, maxRounds: 4 },
   ]);
   expect(second.requests[0]?.prompt).toMatch(/> coder 2[^]*Wrong\./);
-});
+}, 20_000);
+
+it("takes a changed maxRounds as the total, dropping rounds a person added on top", async () => {
+  const g = goal([{ gates: [review] }]);
+  const first = await run(g, { reviewer: () => fail });
+  // Saved by an engine that gave a resumed step its rounds again, or sent back by a person.
+  const extra = structuredClone(first.state);
+  extra.current!.extraRounds = 3;
+
+  const raised = { ...g, guardrails: { ...g.guardrails, maxRounds: 4 } };
+  const second = await run(raised, { reviewer: () => fail }, extra);
+  expect(second.result).toMatchObject({ status: "limit", message: expect.stringContaining("didn't pass in 4 rounds") });
+  expect(second.events.filter((e) => e.type === "round_started").map((e) => e.type === "round_started" && e.maxRounds)).toEqual([4, 4]);
+}, 20_000);
+
+it("keeps a round a person added by sending work back, while maxRounds stays the same", async () => {
+  const g = goal([{ gates: [approval] }], { guardrails: { maxRounds: 1, maxTokens: 1000, maxMinutes: 5 } });
+  const stop = new AbortController();
+  let asked = 0;
+  const sendBackThenStop: Options = { signal: stop.signal, approve: () => (++asked === 1 ? Promise.resolve({ approved: false, feedback: "Again." }) : (stop.abort(), new Promise(() => {}))) };
+  const first = await run(g, {}, undefined, sendBackThenStop);
+  // Sent back on its last round, then stopped at the next approval.
+  expect(first.state.current).toMatchObject({ round: 2, extraRounds: 1, extraFor: 1 });
+  const second = await run(g, {}, first.state, approve);
+  expect(second.result.status).toBe("passed");
+  expect(second.events.filter((e) => e.type === "round_started")).toMatchObject([{ round: 2, maxRounds: 2 }]);
+}, 20_000);
 
 it("keeps counting tokens, so a reached limit has to be raised", async () => {
   const g = goal([{}, {}], { guardrails: { maxRounds: 2, maxTokens: 10, maxMinutes: 5 } });

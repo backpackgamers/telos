@@ -298,8 +298,17 @@ class GoalRun {
   async #enter(step: Step): Promise<StepState> {
     const { current } = this.#state;
     if (current?.step === step.id) {
-      // It had used up its rounds. Someone chose to go on, so it gets them again.
-      if (current.round > this.#goal.guardrails.maxRounds + current.extraRounds) current.extraRounds = current.round - 1;
+      const { maxRounds } = this.#goal.guardrails;
+      // maxRounds was changed, so it's the total now.
+      if (current.extraRounds > 0 && current.extraFor !== maxRounds) {
+        current.extraRounds = 0;
+        delete current.extraFor;
+      }
+      // It had used up its rounds: going on takes a higher maxRounds, as with tokens and minutes.
+      const allowed = maxRounds + current.extraRounds;
+      if (current.round > allowed) {
+        throw new End("limit", `step "${step.id}" has used its ${allowed} round${allowed === 1 ? "" : "s"}: raise maxRounds to go on`, "rounds");
+      }
       return current;
     }
     const startCommit = await this.#worktree?.head();
@@ -336,7 +345,10 @@ class GoalRun {
       }
 
       // A person who sends work back wants it changed, limit or not.
-      if (failed.gate === "approval" && round >= maxRounds) current.extraRounds++;
+      if (failed.gate === "approval" && round >= maxRounds) {
+        current.extraRounds++;
+        current.extraFor = this.#goal.guardrails.maxRounds;
+      }
       current.round++;
       current.stage = "work";
       current.feedback = `${HEADINGS[failed.gate]}\n\n${failed.findings}`;
