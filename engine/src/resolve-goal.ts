@@ -3,7 +3,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { commitFiles, expandHome, folderFiles, git, isFile, isFolder, type Files } from "./files.ts";
+import { commitOf, isRepoRoot } from "@telos/git";
+import { commitFiles, expandHome, folderFiles, isFile, isFolder, type Files } from "./files.ts";
 import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
@@ -429,15 +430,12 @@ async function resolveWorkspace(
   const common = { path: root, ...(workspace.setup && { setup: workspace.setup }) };
   if (workspace.isolation === "none") return { workspace: { ...common, isolation: "none" }, files: folderFiles(root) };
 
-  // Prints "true", then the path from the repo's root: nothing when this is the root.
-  const position = await git(root, ["rev-parse", "--is-inside-work-tree", "--show-prefix"]);
-  if (position?.trim() !== "true") return fail(at, `${root} isn't the root of a git repo, which a worktree needs`);
+  if (!(await isRepoRoot(root))) return fail(at, `${root} isn't the root of a git repo, which a worktree needs`);
 
   const { branch, base } = workspace;
-  const commitOf = async (ref: string) => (await git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]))?.trim();
-  const existing = await commitOf(`refs/heads/${branch}`);
+  const existing = await commitOf(root, `refs/heads/${branch}`);
   if (was) {
-    const startCommit = was.startCommit && (await commitOf(was.startCommit));
+    const startCommit = was.startCommit && (await commitOf(root, was.startCommit));
     if (!existing || !startCommit) return fail("workspace.branch", `branch "${branch}" is gone, so the goal can't go on; start it again`);
     return {
       workspace: { ...common, isolation: "worktree", branch, create: false, startCommit },
@@ -447,7 +445,7 @@ async function resolveWorkspace(
   }
   if (base && existing) return fail("workspace.branch", `branch "${branch}" already exists; leave out base to continue it`);
   if (!base && !existing) return fail("workspace.branch", `branch "${branch}" doesn't exist; set base to create it`);
-  const startCommit = base ? await commitOf(base) : existing;
+  const startCommit = base ? await commitOf(root, base) : existing;
   if (!startCommit) return fail("workspace.base", `"${base}" isn't a branch, tag or commit in ${root}`);
 
   return {

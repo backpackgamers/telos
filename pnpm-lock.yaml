@@ -26,6 +26,9 @@ importers:
       '@telos/engine':
         specifier: workspace:*
         version: link:../engine
+      '@telos/git':
+        specifier: workspace:*
+        version: link:../git
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -75,6 +78,9 @@ importers:
 
   engine:
     dependencies:
+      '@telos/git':
+        specifier: workspace:*
+        version: link:../git
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -87,6 +93,8 @@ importers:
       '@telos/engine':
         specifier: workspace:*
         version: link:../engine
+
+  git: {}
 
 packages:
 

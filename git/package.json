@@ -1,0 +1,17 @@
+{
+  "name": "@telos/git",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The git telos does: a goal's worktree and commits, reading a commit's files, and a branch's changes and merge.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run --dir src",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

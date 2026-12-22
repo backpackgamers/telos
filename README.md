@@ -8,6 +8,8 @@ steps whose gates (a check, a review, or your approval) send work back until it 
 - [`docs/examples/`](docs/examples): small goals to run, and
   [two projects that share parts](docs/examples/shared-parts/README.md).
 - [`engine/`](engine/README.md): runs goals. It has no UI, and everything else uses it.
+- [`git/`](git/README.md): all the git telos does: a goal's worktree and commits, files
+  as a commit has them, and a goal's branch's changes and merge.
 - [`builder/`](builder/README.md): builds goal files from parts that goals share.
 - `cli/`: the `telos` command.
 - [`board/`](board/README.md): a localhost board that runs goals and keeps them in a

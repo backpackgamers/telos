@@ -7,7 +7,8 @@ first version is mostly built, in `board/`: [What's left](#whats-left) says what
 The board is a localhost app, like `d:\develop\groundctrl`: projects, goals on columns,
 and a window per goal with its rounds, log, questions and changes. Groundctrl does all
 of that itself, about 3,500 lines of it in running agents. The board leaves that to the
-engine, and keeps only what's a board's: the UI, its database, and a little git.
+engine, and keeps only what's a board's: the UI and its database. Its git, such as
+showing and merging a goal's branch, is in `@telos/git`, with the engine's.
 
 ## Decisions so far
 

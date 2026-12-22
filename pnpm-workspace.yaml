@@ -1,4 +1,5 @@
 packages:
+  - git
   - engine
   - builder
   - cli

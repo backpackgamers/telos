@@ -44,9 +44,9 @@ import {
   type Runner,
   type Step,
 } from "@telos/engine";
-import { branchChanges, hasBranch, inspectFolder, mergeBranch, type BranchChanges } from "./git.ts";
+import { branchChanges, hasBranch, inspectFolder, mergeBranch, type BranchChanges } from "@telos/git";
 
-export type { BranchChanges, FileChange } from "./git.ts";
+export type { BranchChanges, FileChange } from "@telos/git";
 import type { GoalRow, Outcome, Place, ProjectRow, RoleChoice, Store } from "./store.ts";
 
 export type { RoleChoice } from "./store.ts";

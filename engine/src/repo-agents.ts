@@ -1,7 +1,8 @@
 // A vendor's agent in a repo, found by name as a skill is: in each vendor's agents
 // folder, as it is in a commit. The builder copies it into a goal.
 import path from "node:path";
-import { commitFiles, folderFiles, git, isFolder, type Files } from "./files.ts";
+import { commitOf } from "@telos/git";
+import { commitFiles, folderFiles, isFolder, type Files } from "./files.ts";
 import { VENDORS, type VendorAgent, type VendorAgentResult } from "./vendors.ts";
 
 export type RepoAgentResult =
@@ -86,7 +87,7 @@ const AGENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 async function repoFiles(root: string, ref: string | undefined): Promise<{ ok: true; files: Files } | { ok: false; errors: string[] }> {
   if (!(await isFolder(root))) return { ok: false, errors: [`${root} isn't a folder`] };
   if (ref === undefined) return { ok: true, files: folderFiles(root) };
-  const commit = (await git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]))?.trim();
+  const commit = await commitOf(root, ref);
   if (!commit) return { ok: false, errors: [`"${ref}" isn't a branch, tag or commit in ${root}`] };
   return { ok: true, files: commitFiles(root, commit) };
 }

@@ -34,8 +34,8 @@ stopped it).
   with `buildGoal`. What a goal does is the engine's: the board runs it with `runGoal`,
   waits for a person when the engine asks, and works out a status and a column from
   whether it's running, waiting, or how it ended. Tests drive it with a fake runner.
-- **`src/git.ts`:** whether a folder is a repo and the branch it's on, and whether a
-  branch name is free.
+- **Git is `@telos/git`'s:** whether a folder is a repo, whether a branch name is free,
+  what a goal's branch changed, and merging it.
 - **`src/store.ts`, `Store`:** the database, `~/.telos/board.db`, through `node:sqlite`.
   Projects; goals, with their choices and then the goal file they run, which is never
   changed; their events, in order, as JSON; and the last progress to resume from.

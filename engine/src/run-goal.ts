@@ -11,7 +11,7 @@ import { runCommand } from "./process.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { countedTokens, skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 import { extraRounds, type GoalState, type Session, type StepState } from "./state.ts";
-import { Worktree } from "./worktree.ts";
+import { Worktree } from "@telos/git";
 
 export interface RunGoalOptions {
   /** Where worktrees go: absolute, and outside the repo. Needed for `isolation: worktree`. */
