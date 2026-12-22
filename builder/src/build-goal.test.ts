@@ -271,6 +271,14 @@ instructions: ./${name}.md
   });
   const team = (coder: string, reviewer: string) => TEAM.replace(/  coder:\n[^]*?You review\.\n/, `  coder: ${coder}\n  reviewer: ${reviewer}\n`);
 
+  it("are named for their file, unless they name themselves", async () => {
+    write("library/agents/quality.yaml", AGENT("quality").replace("kind: Agent\n", "kind: Agent\nname: Quality bar\n"));
+    write("shared/team.yaml", team("../library/agents/backend.yaml", "../library/agents/quality.yaml"));
+    const result = await build();
+    const goal = result.ok && parseGoal(result.text);
+    expect(goal && goal.ok && [goal.goal.agents.coder?.name, goal.goal.agents.reviewer?.name]).toEqual(["backend", "Quality bar"]);
+  });
+
   it("are read from the team's folder, with their paths from their own", async () => {
     write("shared/team.yaml", team("../library/agents/backend.yaml", JSON.stringify(at("library/agents/quality.yaml"))));
     const result = await build();
@@ -281,7 +289,7 @@ instructions: ./${name}.md
     });
     const goal = result.ok && parseGoal(result.text);
     expect(goal && goal.ok && goal.goal.agents).toEqual({
-      coder: { runner: "claude-code", model: "pnpm-model", tools: expect.objectContaining({ read: true }), skills: [], instructions: ["../../library/agents/backend.md"] },
+      coder: { name: "backend", runner: "claude-code", model: "pnpm-model", tools: expect.objectContaining({ read: true }), skills: [], instructions: ["../../library/agents/backend.md"] },
       reviewer: expect.objectContaining({ instructions: ["../../library/agents/quality.md"] }),
     });
   });
@@ -323,6 +331,7 @@ describe("the repo's vendor agents", () => {
     expect(result.ok && result.sources).toContain(at("app/.claude/agents/code-reviewer.md"));
     const goal = result.ok && parseGoal(result.text);
     expect(goal && goal.ok && goal.goal.agents["reviewer"]).toEqual({
+      name: "code-reviewer",
       runner: "claude-code",
       model: "opus",
       tools: { read: true, edit: false, shell: ["git diff*"], search: false, fetch: false, skills: false },

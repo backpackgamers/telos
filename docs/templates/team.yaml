@@ -12,6 +12,8 @@ kind: Team
 agents:
   # Defined here: an agent's fields.
   coder:
+    # Optional: who it is, shown beside its role. Without it, there's no name.
+    # name: software-engineer
     runner: claude-code # the vendor that runs it. Only claude-code works for now
     model: claude-sonnet-5-5
     tools:
@@ -23,10 +25,12 @@ agents:
     instructions: You are a careful engineer.
 
   # An agent file (see agent.yaml): a path ending in .yaml, from this file's folder,
-  # or absolute. ~ at the start is your home folder.
+  # or absolute. ~ at the start is your home folder. It's named for its file
+  # (agent here), unless it gives a name.
   reviewer: ./agent.yaml
 
   # A plain name is one of the repo's vendor agents, such as
   # .claude/agents/code-reviewer.md, as it is in the project's base commit. It runs on
   # that vendor. Its tools are translated, and one telos can't enforce is refused.
+  # Its name is the one written here; a name in its frontmatter isn't read.
   security: code-reviewer

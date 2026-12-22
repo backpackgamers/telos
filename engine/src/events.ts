@@ -46,13 +46,14 @@ export type EventBody =
   /** `path` is where the work happens: the worktree, if there is one. */
   | { type: "workspace_ready"; path: string; branch?: string }
   | ({ type: "round_started"; maxRounds: number } & Place)
-  | ({ type: "agent_started"; model: string; prompt: string } & AgentRun)
+  /** `name` is who the agent is, when the goal says: `agent` is its key, which steps use. */
+  | ({ type: "agent_started"; name?: string; model: string; prompt: string } & AgentRun)
   /** What the agent says and does: its terminal. */
   | ({ type: "agent"; event: RunEvent } & AgentRun)
   /** It has a question, which comes next. The numbers are all of the agent run's so far. */
   | ({ type: "agent_paused"; ms: number } & AgentRun & Pick<RunResult, "tokens" | "costUsd" | "turns" | "denied">)
   /** `prompt` is its next message. If its session is gone, it finishes with `sessionLost`, and a new agent run starts. */
-  | ({ type: "agent_resumed"; prompt: string } & AgentRun)
+  | ({ type: "agent_resumed"; name?: string; prompt: string } & AgentRun)
   /**
    * The numbers are the whole agent run's. `ms` is how long it worked, without waiting
    * for an answer. `reply` is empty for a review: that gives a
@@ -65,8 +66,8 @@ export type EventBody =
   /** `exitCode` is null if it was stopped, or couldn't start. */
   | ({ type: "command_finished"; exitCode: number | null } & Partial<Place>)
   /** Asked again if the run is resumed before there's an answer. The same goes for approvals. */
-  | ({ type: "question_asked"; agent: string; question: string } & Place)
-  | ({ type: "question_answered"; agent: string; answer: string } & Place)
+  | ({ type: "question_asked"; agent: string; name?: string; question: string } & Place)
+  | ({ type: "question_answered"; agent: string; name?: string; answer: string } & Place)
   | ({ type: "approval_asked"; summary: string; changes: string[] } & Place)
   | ({ type: "approval_given"; approved: boolean; feedback: string } & Place)
   /**

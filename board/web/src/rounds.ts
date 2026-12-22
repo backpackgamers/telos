@@ -44,13 +44,18 @@ export interface Timeline {
   goal: GoalEvent[];
 }
 
-/** `live`: it's running, so a part that hasn't ended is still going. */
-export function timeline(steps: Step[], events: readonly GoalEvent[], live: boolean): Timeline {
+/**
+ * `live`: it's running, so a part that hasn't ended is still going. `agents` are the goal
+ * file's: a part that hasn't run shows its agent's name from there, and one that has, from
+ * its events.
+ */
+export function timeline(steps: Step[], events: readonly GoalEvent[], live: boolean, agents: Plan["agents"] = {}): Timeline {
+  const named = (role: string) => agents[role]?.name ?? role;
   const views = steps.map(
     (step): StepView => ({
       id: step.id,
       kinds: ["work", ...step.gates.map((g) => g.type)],
-      whos: [step.agent, ...step.gates.map((g) => (g.type === "check" ? g.command : g.type === "review" ? g.agent : "You"))],
+      whos: [named(step.agent), ...step.gates.map((g) => (g.type === "check" ? g.command : g.type === "review" ? named(g.agent) : "You"))],
       rounds: [],
       passed: false,
     }),
@@ -103,7 +108,7 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
 
     switch (event.type) {
       case "agent_started":
-        Object.assign(part, { who: event.agent, prompt: event.prompt, busy: true }, kind === "work" ? { status: "Working", tone: "working" } : { status: "Reviewing", tone: "reviewing" });
+        Object.assign(part, { who: event.name ?? event.agent, prompt: event.prompt, busy: true }, kind === "work" ? { status: "Working", tone: "working" } : { status: "Reviewing", tone: "reviewing" });
         break;
       case "agent_resumed":
         Object.assign(part, { busy: true }, kind === "work" ? { status: "Working", tone: "working" } : { status: "Reviewing", tone: "reviewing" });
@@ -199,10 +204,10 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
         add(event, "muted", `Round ${event.round} of ${event.maxRounds} of ${event.step}`);
         break;
       case "agent_started":
-        add(event, "muted", `${event.agent} started, with ${event.model}`);
+        add(event, "muted", `${event.name ?? event.agent} started, with ${event.model}`);
         break;
       case "agent_resumed":
-        add(event, "muted", `${event.agent} goes on`);
+        add(event, "muted", `${event.name ?? event.agent} goes on`);
         break;
       case "agent":
         if (event.event.type === "text") add(event, "text", event.event.text);
@@ -227,7 +232,7 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
         add(event, event.exitCode === 0 ? "muted" : "error", `Exit ${event.exitCode ?? "(none)"}`);
         break;
       case "question_asked":
-        add(event, "waiting", `${event.agent} asks: ${event.question}`);
+        add(event, "waiting", `${event.name ?? event.agent} asks: ${event.question}`);
         break;
       case "question_answered":
         add(event, "text", `You: ${event.answer}`);

@@ -107,7 +107,8 @@ export function BoardPage({
 
 function GoalCard({ goal, selected, onDrop }: { goal: GoalSummary; selected: boolean; onDrop: ((e: DragEvent) => void) | undefined }) {
   const movable = goal.name === undefined && goal.status !== "running";
-  const agents = [...new Set(Object.values(goal.roles).map(choiceText))];
+  // Once it has started, as its goal file names them; before, as they were picked.
+  const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map(choiceText))];
   return (
     <a
       className={`goal-card${selected ? " selected" : ""}`}
@@ -163,7 +164,7 @@ function CardState({ goal }: { goal: GoalSummary }) {
   if (status === "waiting")
     return (
       <div>
-        <Status tone="waiting">{waiting?.kind === "question" ? `${waiting.agent} asks a question` : "Waiting for your approval"}</Status>
+        <Status tone="waiting">{waiting?.kind === "question" ? `${waiting.name ?? waiting.agent} asks a question` : "Waiting for your approval"}</Status>
       </div>
     );
   if (status === "interrupted")

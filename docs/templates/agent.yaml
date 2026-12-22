@@ -5,6 +5,9 @@
 apiVersion: goals/v1alpha1
 kind: Agent
 
+# Its name is the file's, such as code-reviewer for code-reviewer.yaml: give one to
+# show another.
+# name: code-reviewer
 runner: claude-code # the vendor that runs it. Only claude-code works for now
 model: claude-opus-5-5
 tools: [read, shell: ["git diff*"]]

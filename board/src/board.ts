@@ -75,7 +75,8 @@ export const COLUMNS: readonly Column[] = ["backlog", "ready", "progress", "inpu
 
 /** What a running goal is waiting for a person to do. */
 export type Waiting =
-  | { kind: "question"; step: string; round: number; agent: string; question: string }
+  /** `name` is who the agent is, when its goal file says: `agent` is its key. */
+  | { kind: "question"; step: string; round: number; agent: string; name?: string; question: string }
   | { kind: "approval"; step: string; round: number; summary: string; changes: string[] };
 
 export interface ProjectSummary {
@@ -120,6 +121,8 @@ export interface GoalSummary {
   extraRounds?: { step: string; rounds: number };
   /** Its loop's steps, by id, once it has started, if there's more than one: so a card can say which it's in. */
   steps?: string[];
+  /** Who its agents are, as its goal file names them, once it has started. */
+  agents?: string[];
 }
 
 /** What a running goal is doing, for its card. */
@@ -152,8 +155,8 @@ export interface GoalDetail extends GoalSummary {
 export interface Plan {
   steps: Step[];
   guardrails: Guardrails;
-  /** By the name steps use. */
-  agents: Record<string, { runner: string; model: string }>;
+  /** By the name steps use, their role. `name` is who the agent is, when the goal file says. */
+  agents: Record<string, { name?: string; runner: string; model: string }>;
   branch?: string;
   base?: string;
 }
@@ -421,7 +424,7 @@ export class Board {
         }
       },
       save: (state) => store.saveProgress(id, state),
-      answer: ({ step, round, agent, question, signal }) => this.#ask<string>(id, active, { kind: "question", step, round, agent, question }, signal),
+      answer: ({ step, round, agent, name, question, signal }) => this.#ask<string>(id, active, { kind: "question", step, round, agent, ...(name && { name }), question }, signal),
       approve: ({ step, round, summary, changes, signal }) => this.#ask<Approval>(id, active, { kind: "approval", step, round, summary, changes }, signal),
     })
       .then(
@@ -659,7 +662,13 @@ export class Board {
       ...(row.outcome && !active && { outcome: row.outcome }),
       ...(!active && this.#extraRounds(row)),
       ...this.#steps(row),
+      ...this.#agents(row),
     };
+  }
+
+  #agents(row: GoalRow): { agents: string[] } | undefined {
+    const agents = row.goalText === undefined ? undefined : planOf(row.goalText)?.agents;
+    return agents && { agents: [...new Set(Object.entries(agents).map(([role, agent]) => agent.name ?? role))] };
   }
 
   #steps(row: GoalRow): { steps: string[] } | undefined {
@@ -723,7 +732,7 @@ function nowAfter(now: Now | undefined, event: GoalEvent): Now | undefined {
     case "agent_started":
     case "agent_resumed":
       if (!now) return now;
-      return event.role === "review" ? { ...now, doing: `${event.agent} reviewing`, tone: "reviewing" } : { ...now, doing: `${event.agent} working`, tone: "working" };
+      return event.role === "review" ? { ...now, doing: `${event.name ?? event.agent} reviewing`, tone: "reviewing" } : { ...now, doing: `${event.name ?? event.agent} working`, tone: "working" };
     case "command_started":
       return now && event.for === "check" ? { ...now, doing: `checking: ${event.command}`, tone: "validating" } : now;
     default:
@@ -749,7 +758,7 @@ function readPlan(goalText: string): Plan | undefined {
   return {
     steps,
     guardrails,
-    agents: Object.fromEntries(Object.entries(agents).map(([name, agent]) => [name, { runner: agent.runner, model: agent.model }])),
+    agents: Object.fromEntries(Object.entries(agents).map(([role, agent]) => [role, { ...(agent.name && { name: agent.name }), runner: agent.runner, model: agent.model }])),
     ...(workspace.isolation === "worktree" && { branch: workspace.branch, ...(workspace.base && { base: workspace.base }) }),
   };
 }

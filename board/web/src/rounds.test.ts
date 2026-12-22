@@ -55,6 +55,16 @@ it("lays out each step's rounds, a part per column", () => {
   expect(latestPart(view)).toEqual({ step: "build", round: 2, index: 2 });
 });
 
+it("names each agent as the goal file does: from its events once it runs, from the file before", () => {
+  const agents = { coder: { name: "software-engineer", runner: "r", model: "m" }, reviewer: { name: "code-reviewer", runner: "r", model: "m" } };
+  const named = EVENTS.map((e) => (e.type === "agent_started" ? { ...e, name: agents[e.agent as "coder" | "reviewer"].name } : e));
+  const view = timeline(STEPS, named, true, agents);
+  expect(view.steps[0]!.rounds[1]!.parts.map((p) => p?.who)).toEqual(["software-engineer", "pnpm test", "code-reviewer"]);
+  expect(view.steps[1]!.whos).toEqual(["software-engineer"]);
+  // A goal file from before names, and its events: the key.
+  expect(timeline(STEPS, EVENTS, true).steps[0]!.rounds[0]!.parts[0]!.who).toBe("coder");
+});
+
 it("says how a part that was cut off ended", () => {
   const ended = [...EVENTS, at({ type: "goal_finished", status: "limit", limit: "tokens", tokens, agentRuns: 3, minutes: 1 })];
   const part = timeline(STEPS, ended, false).steps[0]!.rounds[1]!.parts[2]!;

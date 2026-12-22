@@ -110,7 +110,7 @@ describe("goals", () => {
     await t.board.updateGoal(id, { roles: { coder: { repo: "helper" } } });
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: true });
     await t.until(id, "waiting");
-    expect((await t.board.goal(id))!.plan?.agents).toEqual({ coder: { runner: "claude-code", model: "sonnet" } });
+    expect((await t.board.goal(id))!.plan?.agents).toEqual({ coder: { name: "helper", runner: "claude-code", model: "sonnet" } });
   });
 
   it("read roles saved as a library agent's name, from before repo agents", async () => {
@@ -134,7 +134,7 @@ describe("goals", () => {
     expect(goal.plan).toEqual({
       steps: [{ id: "build", agent: "coder", prompt: "Build it.", gates: [{ type: "approval" }] }],
       guardrails: { maxRounds: 3, maxTokens: 400000, maxMinutes: 60 },
-      agents: { coder: { runner: "claude-code", model: "haiku" } },
+      agents: { coder: { name: "coder", runner: "claude-code", model: "haiku" } },
       branch: "goals/make-it-work",
       base: "main",
     });
@@ -177,7 +177,7 @@ describe("goals", () => {
     const { id } = await t.goal();
     await t.board.run(id);
     await t.until(id, "waiting");
-    expect((await t.board.goal(id))!.waiting).toEqual({ kind: "question", step: "build", round: 1, agent: "coder", question: "Dash or underscore?" });
+    expect((await t.board.goal(id))!.waiting).toEqual({ kind: "question", step: "build", round: 1, agent: "coder", name: "coder", question: "Dash or underscore?" });
     expect(t.board.approve(id, { approved: true })).toBe(false);
     expect(t.board.answer(id, "underscore")).toBe(true);
     await t.until(id, "waiting");

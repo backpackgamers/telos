@@ -287,7 +287,7 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
   const [asFile, setAsFile] = useState(false);
   const [errors, setErrors] = useState<string[]>();
   const live = goal.status === "running" || goal.status === "waiting";
-  const view = useMemo(() => timeline(goal.plan?.steps ?? [], goal.events, live), [goal.plan, goal.events, live]);
+  const view = useMemo(() => timeline(goal.plan?.steps ?? [], goal.events, live, goal.plan?.agents), [goal.plan, goal.events, live]);
   const act = async (action: string) => {
     const done = await send("POST", `/api/goals/${goal.id}/${action}`);
     setErrors(done.ok ? undefined : done.errors);
@@ -528,7 +528,7 @@ function Waiting({ goal }: { goal: GoalDetail }) {
     return (
       <section className="notice stack" aria-label="A question for you">
         <div className="spread">
-          <strong>{waiting.agent} asks</strong>
+          <strong>{waiting.name ?? waiting.agent} asks</strong>
           <span className="muted small">
             {waiting.step} · round {waiting.round}
           </span>

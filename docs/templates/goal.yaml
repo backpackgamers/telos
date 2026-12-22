@@ -44,7 +44,10 @@ plugins:
 # Every agent the steps use. Agents aren't looked up in a vendor's folders: to share
 # one between goals, build them from parts (README.md).
 agents:
-  coder:
+  coder: # its role: what steps call it
+    # Optional: who it is, shown beside its role; steps don't use it. Building puts the
+    # agent file's or the vendor agent's name here.
+    # name: software-engineer
     # The vendor that runs it. It also says where the repo's skills and instructions
     # are: claude-code looks in .claude/skills, beside .agents/skills, and gives
     # CLAUDE.md beside AGENTS.md. Only claude-code works for now.

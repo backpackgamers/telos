@@ -60,8 +60,10 @@ export interface ApprovalRequest {
 export interface QuestionRequest {
   step: string;
   round: number;
-  /** Who asks: the agent doing the work, or a reviewer. */
+  /** Who asks: the agent doing the work, or a reviewer, by its key. */
   agent: string;
+  /** Who that agent is, when the goal says. */
+  name?: string;
   question: string;
   /** The folder with the work so far. */
   path: string;
@@ -363,13 +365,15 @@ class GoalRun {
     const { question, step, round } = current;
     if (!question) return;
     const { answer } = this.#options;
-    this.#emit({ type: "question_asked", step, round, agent: question.agent, question: question.text });
+    const name = this.#goal.agents[question.agent]?.name;
+    const named = name && { name };
+    this.#emit({ type: "question_asked", step, round, agent: question.agent, ...named, question: question.text });
     if (!answer) throw new End("needs_input", `"${question.agent}" asks:\n${question.text}`);
     const given = await this.#person((signal) =>
-      answer({ step, round, agent: question.agent, question: question.text, path: this.#path, signal }),
+      answer({ step, round, agent: question.agent, ...named, question: question.text, path: this.#path, signal }),
     );
     const text = given.trim() || "(No answer. Use your own judgment.)";
-    this.#emit({ type: "question_answered", step, round, agent: question.agent, answer: text });
+    this.#emit({ type: "question_answered", step, round, agent: question.agent, ...named, answer: text });
     const commit = await this.#worktree?.commit(`${this.#goal.name}: ${step}, round ${round}, changed while waiting for an answer`);
     if (commit) this.#emit({ type: "commit", step, round, commit });
     current.answers.push({ agent: question.agent, question: question.text, answer: text });
@@ -603,7 +607,8 @@ class GoalRun {
     if (!runner) throw new Error(`there's no runner "${agent.runner}"`);
     const run = { step, round, agentRun: earlier?.agentRun ?? this.#state.seq + 1, agent: name, role };
     const { prompt } = request;
-    this.#emit(earlier ? { type: "agent_resumed", ...run, prompt } : { type: "agent_started", ...run, model: agent.model, prompt });
+    const named = agent.name && { name: agent.name };
+    this.#emit(earlier ? { type: "agent_resumed", ...run, ...named, prompt } : { type: "agent_started", ...run, ...named, model: agent.model, prompt });
     const startedAt = performance.now();
     // Going on in the same session, it keeps its folder: a vendor may keep the instructions
     // the session started with, as Claude Code does, and their paths to its skills.

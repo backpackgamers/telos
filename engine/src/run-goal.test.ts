@@ -102,6 +102,13 @@ describe("one worktree for the whole goal", () => {
     expect(git("status", "--porcelain")).toBe(""); // the repo's own folder is untouched
   });
 
+  it("says who an agent is, when the goal names it", async () => {
+    const g = goal([{}]);
+    g.agents.coder = { ...g.agents.coder!, name: "software-engineer" };
+    const { events } = await run(g, {});
+    expect(events.find((e) => e.type === "agent_started")).toMatchObject({ agent: "coder", name: "software-engineer" });
+  });
+
   it("is gone on in by a later goal on the same branch", async () => {
     await run(goal([{}]), { coder: (r) => write(r, "1.txt", "x") });
     const next = goal([{}], { workspace: { path: app(), isolation: "worktree", branch: "goals/g", create: false, startCommit: git("rev-parse", "goals/g") } });

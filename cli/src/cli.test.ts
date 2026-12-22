@@ -332,7 +332,7 @@ describe("building from shared files", () => {
     write("shared/team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: engineer\n");
     const built = await run(["build", "login", "--project", "../project.yaml", "--team", "../shared/team.yaml", "--loop", "../lib/loops/build-it.yaml", "--objective", "login.md"], { cwd: at("goals") });
     expect(built.code, built.output).toBe(0);
-    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("  coder:\n    runner: claude-code\n    model: haiku\n");
+    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("  coder:\n    name: engineer\n    runner: claude-code\n    model: haiku\n");
   });
 });
 

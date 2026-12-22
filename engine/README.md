@@ -70,6 +70,13 @@ up in a vendor's folders. Every agent a step or review names must be in the goal
 agents between goals, build goals from parts: a team, which can define agents, point to
 agent files, and name the repo's vendor agents, all of which the builder copies in.
 
+**An agent's key is its role**, which steps and reviews name. It can also have a
+`name`, who it is, such as `software-engineer`, which nothing in a goal uses. The engine
+passes it on, when there is one, as `name` in `agent_started`, `agent_resumed`,
+`question_asked` and `question_answered`, beside `agent`, the role, which is always
+there. What shows a goal can then say who did the work. The builder fills it in (see
+[builder/README.md](../builder/README.md)).
+
 **Skills stay where the vendor expects them:** `.claude/skills` for Claude Code. A
 name like `backend:api-style` comes from a plugin instead.
 

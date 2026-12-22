@@ -214,7 +214,9 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
         let agent: { fields: object; from: string } | undefined;
         if (source) {
           const { apiVersion: _, kind: __, ...fields } = source.data;
-          agent = { fields: await moveAgent(source, fill(source, fields, []), []), from: file };
+          // Named for its file, unless it names itself: its key in the goal is its role.
+          const named = { name: path.basename(file).replace(/\.ya?ml$/i, ""), ...fields };
+          agent = { fields: await moveAgent(source, fill(source, named, []), []), from: file };
         }
         agentFiles.set(file, agent);
       }
@@ -225,7 +227,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       if (!vendorAgents.has(written)) {
         const result = await findRepoAgent(repoRoot, written, repoRef);
         if (!result.ok) result.errors.forEach(wrong);
-        vendorAgents.set(written, result.ok ? { fields: { runner: result.runner, ...result.agent }, from: path.join(repoRoot, result.file) } : undefined);
+        vendorAgents.set(written, result.ok ? { fields: { name: written, runner: result.runner, ...result.agent }, from: path.join(repoRoot, result.file) } : undefined);
       }
       found = vendorAgents.get(written);
     } else {

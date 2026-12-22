@@ -109,6 +109,12 @@ describe("a valid goal", () => {
     expect(goal.workspace).toEqual({ isolation: "none", repoInstructions: true });
   });
 
+  it("keeps an agent's name, which steps don't use", () => {
+    const goal = goalFrom(edit(["  coder:\n", "  coder:\n    name: software-engineer\n"]));
+    expect(goal.agents.coder?.name).toBe("software-engineer");
+    expect(goalFrom(BASE).agents.coder?.name).toBeUndefined();
+  });
+
   it("reads Windows line endings and a byte order mark", () => {
     expect(goalFrom("﻿" + BASE.replaceAll("\n", "\r\n"))).toEqual(goalFrom(BASE));
   });

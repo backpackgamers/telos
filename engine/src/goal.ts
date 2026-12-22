@@ -29,6 +29,8 @@ export type Workspace = {
 
 /** Defined in the goal: agents aren't looked up in a vendor's folders, so they stay neutral. */
 export interface Agent {
+  /** Who it is, such as the agent file it came from. Steps name it by its key, its role. */
+  name?: string;
   runner: string;
   model: string;
   tools: Tools;

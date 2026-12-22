@@ -87,6 +87,8 @@ const instructions = z.union([text, z.array(z.unknown())], { error: "must be tex
 });
 
 const inlineAgent = z.strictObject({
+  /** Who it is, such as the agent file it came from. Steps name it by its key, its role. */
+  name: text.optional(),
   runner: vendorName,
   model: text,
   tools,

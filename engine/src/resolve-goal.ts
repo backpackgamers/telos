@@ -41,6 +41,8 @@ export type ResolvedWorkspace = { path: string; setup?: string } & (
 );
 
 export interface ResolvedAgent {
+  /** Who it is, if the goal says. */
+  name?: string;
   runner: string;
   model: string;
   /** Its own: who it is and how it works. */
@@ -329,7 +331,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
     const own = await readInstructions(`${at}.instructions`, agent.instructions);
     // What the goal gives anyway isn't given twice.
     const repoInstructions = (await repoInstructionsFor(vendor, at)).filter((text) => !instructions.includes(text));
-    agents[name] = { runner, model, instructions: own.join("\n\n"), repoInstructions, tools, skills, offeredSkills };
+    agents[name] = { ...(agent.name && { name: agent.name }), runner, model, instructions: own.join("\n\n"), repoInstructions, tools, skills, offeredSkills };
     try {
       vendor.checkTools(tools);
       // It opens skills by reading them, and the files a skill has beside its SKILL.md.

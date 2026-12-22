@@ -40,6 +40,16 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   fields are translated; one telos can't enforce is an error. Each is read once, however
   many roles it plays. `repoAgents(project)` lists the ones a project's goals can use,
   from the same commit, each usable or saying why not.
+- **Each agent in the goal can say who it is,** as `name`, under its role. The engine
+  passes it on in its events, so what shows a goal can say who did the work, not only
+  which role. Where it comes from depends on how the team gives the agent:
+  - **Its fields, in the team:** only a `name` written there. Without one there's none.
+  - **An agent file:** the file's own `name`, or else its file's name (`code-reviewer`
+    for `code-reviewer.yaml`).
+  - **A vendor agent:** the plain name the team wrote, which is its file's name
+    (`code-reviewer` for `.claude/agents/code-reviewer.md`). A `name` in its
+    frontmatter isn't read: in Claude Code it helps a session choose an agent, and a
+    team has already chosen.
 - **Plugins** are listed by the project only. A goal's plugins are every agent's, so a
   team or an agent file that lists them is an error.
 - **The library** (`readLibrary`, `saveLibraryFile`, `addStarterSet`) is a folder of
