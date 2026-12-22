@@ -162,6 +162,17 @@ pre.block {
   margin: 0; padding: 12px; border-radius: 8px; overflow: auto;
   background: var(--background); border: 1px solid var(--border); white-space: pre-wrap;
 }
+/* Two or three ways to show one thing: the one shown is filled. */
+.toggle {
+  justify-self: start; display: inline-flex; gap: 2px; padding: 2px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--background);
+}
+.toggle button {
+  border: 0; border-radius: 6px; padding: 4px 10px; background: none; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text-secondary);
+}
+.toggle button:hover { color: var(--text-primary); }
+.toggle button.on { background: var(--raised); color: var(--text-primary); }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
 .kv dt { color: var(--text-secondary); }
 .kv dd { margin: 0; }
@@ -247,8 +258,9 @@ pre.block {
 /* The board behind an open goal: blurred and dimmed, so the goal panel is what you read. */
 .over-board > .board-wrap { opacity: .55; filter: blur(3px); pointer-events: none; }
 .goal-window {
-  /* One width, room for four parts of a round side by side, until the window is narrower. */
-  position: absolute; top: 0; right: 0; bottom: 0; width: min(1120px, 100%);
+  /* The window's full height, over the top bar, as groundctrl's. One width, room for four
+     parts of a round side by side, until the window is narrower. */
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 15; width: min(1120px, 100%);
   background: var(--surface); border-left: 1px solid var(--border);
   box-shadow: -16px 0 40px rgb(0 0 0 / .25);
   display: flex; flex-direction: column; min-height: 0;
@@ -301,6 +313,8 @@ button.part:hover { border-color: color-mix(in srgb, var(--text-secondary) 60%, 
 .log .denied { color: var(--status-error-text); }
 /* A long log, what an agent was told, or findings scroll in place, so the page doesn't grow without end. */
 .panel .body > .log, .panel .body > pre.block, .panel .body > .findings { max-height: 420px; overflow-y: auto; }
+/* A file you chose to read is shown whole. */
+.panel .body > pre.block.whole { max-height: none; }
 .findings { white-space: pre-wrap; margin: 0; }
 .show-more { overflow: hidden; }
 .show-more.cut { mask-image: linear-gradient(to bottom, #000 60%, transparent); }

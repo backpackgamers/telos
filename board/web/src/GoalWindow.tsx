@@ -96,9 +96,6 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
       <div className="scroll">
         <div className="stack loose">
           <section className="panel">
-            <header>
-              <h3>Goal</h3>
-            </header>
             <div className="body stack">
               <label className="field">
                 <span>Title</span>
@@ -286,7 +283,8 @@ export function AgentTags({ fields, from }: { fields: object; from?: string }) {
 // ---------- After it starts ----------
 
 function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: ProjectSummary; onClose: () => void }) {
-  const [tab, setTab] = useState<"loop" | "changes" | "goal" | "file">("loop");
+  const [tab, setTab] = useState<"loop" | "changes" | "goal">("loop");
+  const [asFile, setAsFile] = useState(false);
   const [errors, setErrors] = useState<string[]>();
   const live = goal.status === "running" || goal.status === "waiting";
   const view = useMemo(() => timeline(goal.plan?.steps ?? [], goal.events, live), [goal.plan, goal.events, live]);
@@ -323,7 +321,6 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
             ["loop", "Loop"],
             ...(goal.plan?.branch ? [["changes", "Changes"] as ["changes", string]] : []),
             ["goal", "Goal"],
-            ["file", "Goal file"],
           ]}
           value={tab}
           onChange={setTab}
@@ -359,66 +356,70 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
         {tab === "changes" && <Changes goal={goal} />}
         {tab === "goal" && (
           <section className="panel">
-            <header>
-              <h3>Goal</h3>
-            </header>
             <div className="body stack">
-              <dl className="kv">
-                <dt>Objective</dt>
-                <dd style={{ whiteSpace: "pre-wrap" }}>{goal.objective}</dd>
-                <dt>Project</dt>
-                <dd>{project.name}</dd>
-                {goal.loop && (
-                  <>
-                    <dt>Loop</dt>
-                    <dd>{goal.loop}</dd>
-                  </>
-                )}
-                {goal.plan?.branch && (
-                  <>
-                    <dt>Branch</dt>
-                    <dd>
-                      <span className="mono">{goal.plan.branch}</span>
-                      {goal.plan.base && <span className="muted"> from {goal.plan.base}</span>}
-                    </dd>
-                  </>
-                )}
-                {started && (
-                  <>
-                    <dt>Started</dt>
-                    <dd>{new Date(started).toLocaleString()}</dd>
-                  </>
-                )}
-                <dt>Roles</dt>
-                <dd>
-                  {Object.entries(goal.roles)
-                    .map(([role, choice]) => `${role}: ${choiceText(choice)}`)
-                    .join(" · ")}
-                </dd>
-                {goal.plan?.agents && (
-                  <>
-                    <dt>Models</dt>
-                    <dd>
-                      {Object.entries(goal.plan.agents)
-                        .map(([role, a]) => `${role}: ${a.model} (${a.runner})`)
-                        .join(" · ")}
-                    </dd>
-                  </>
-                )}
-                <dt>Added</dt>
-                <dd>{new Date(goal.createdAt).toLocaleString()}</dd>
-              </dl>
-              <p className="hint">A goal that has started can't change: it runs the goal file it was built with.</p>
+              {/* Its details, or the goal file they came from. */}
+              <div className="toggle" role="group" aria-label="Show">
+                <button className={asFile ? "" : "on"} aria-pressed={!asFile} onClick={() => setAsFile(false)}>
+                  Details
+                </button>
+                <button className={asFile ? "on" : ""} aria-pressed={asFile} onClick={() => setAsFile(true)}>
+                  Goal file
+                </button>
+              </div>
+              {asFile ? (
+                <>
+                  <p className="hint">The file the engine runs, kept with the goal. Only its limits change, with Change under Limits.</p>
+                  <pre className="block whole">{goal.goalText}</pre>
+                </>
+              ) : (
+                <dl className="kv">
+                  <dt>Objective</dt>
+                  <dd style={{ whiteSpace: "pre-wrap" }}>{goal.objective}</dd>
+                  <dt>Project</dt>
+                  <dd>{project.name}</dd>
+                  {goal.loop && (
+                    <>
+                      <dt>Loop</dt>
+                      <dd>{goal.loop}</dd>
+                    </>
+                  )}
+                  {goal.plan?.branch && (
+                    <>
+                      <dt>Branch</dt>
+                      <dd>
+                        <span className="mono">{goal.plan.branch}</span>
+                        {goal.plan.base && <span className="muted"> from {goal.plan.base}</span>}
+                      </dd>
+                    </>
+                  )}
+                  {started && (
+                    <>
+                      <dt>Started</dt>
+                      <dd>{new Date(started).toLocaleString()}</dd>
+                    </>
+                  )}
+                  <dt>Roles</dt>
+                  <dd>
+                    {Object.entries(goal.roles)
+                      .map(([role, choice]) => `${role}: ${choiceText(choice)}`)
+                      .join(" · ")}
+                  </dd>
+                  {goal.plan?.agents && (
+                    <>
+                      <dt>Models</dt>
+                      <dd>
+                        {Object.entries(goal.plan.agents)
+                          .map(([role, a]) => `${role}: ${a.model} (${a.runner})`)
+                          .join(" · ")}
+                      </dd>
+                    </>
+                  )}
+                  <dt>Added</dt>
+                  <dd>{new Date(goal.createdAt).toLocaleString()}</dd>
+                </dl>
+              )}
             </div>
           </section>
-        )}
-        {tab === "file" && (
-          <>
-            <div className="notice info">
-              <strong>The file the engine runs,</strong> kept as it was when the goal started.
-            </div>
-            <pre className="block">{goal.goalText}</pre>
-          </>
         )}
       </div>
     </>
