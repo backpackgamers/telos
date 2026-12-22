@@ -50,6 +50,14 @@ Each goal's agent runs get a folder in `~/.telos/work/<goal id>`, and worktrees 
 `~/.telos/worktrees`, as with the `telos` command. Settings and the library are the
 command's too: `~/.telos/config.yaml`.
 
+## Going on past a limit
+
+What a goal has used keeps counting when it's resumed, so a goal that stopped at a
+limit stops again at once. Raise it first: **Change** on the Limits panel, which is
+there while the goal isn't running, writes the new numbers into the goal's kept file.
+Then **Resume**. A new `maxRounds` is the step's total, including rounds a person added
+by sending work back.
+
 ## Merging
 
 A goal's **Changes** tab shows what it changed on its branch, with diffs. Once it has

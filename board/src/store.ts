@@ -207,6 +207,11 @@ export class Store {
     this.#db.prepare("UPDATE goals SET start_errors = ? WHERE id = ?").run(errors.length > 0 ? JSON.stringify(errors) : null, id);
   }
 
+  /** Its kept goal file, changed: only its limits are, so it can go on past one. */
+  setGoalText(id: string, goalText: string): void {
+    this.#db.prepare("UPDATE goals SET goal_text = ? WHERE id = ?").run(goalText, id);
+  }
+
   /** It has started: its goal file is kept, and its column follows from what it does. */
   setBuilt(id: string, built: Pick<Required<GoalRow>, "name" | "goalDir" | "goalText">): void {
     this.#db

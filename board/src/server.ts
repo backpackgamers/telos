@@ -151,6 +151,17 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
         }),
       );
     }
+    case "PATCH /goals/:/limits": {
+      const given = await body(req);
+      const limits: Record<string, number> = {};
+      for (const name of ["maxRounds", "maxTokens", "maxMinutes"]) {
+        const value = given[name];
+        if (value === undefined) continue;
+        if (typeof value !== "number") throw new HttpError(400, `${name} must be a number`);
+        limits[name] = value;
+      }
+      return done(res, board.setLimits(param, limits));
+    }
     case "DELETE /goals/:":
       return done(res, board.deleteGoal(param));
     case "GET /goals/:/updates":

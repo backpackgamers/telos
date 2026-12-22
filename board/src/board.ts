@@ -21,9 +21,11 @@ import {
   readConfig,
   readLibrary,
   saveLibraryFile,
+  setLimits,
   starterRunners,
   type Library,
   type LibraryKind,
+  type Limits,
   type Problem,
 } from "@telos/builder";
 import {
@@ -111,6 +113,11 @@ export interface GoalSummary {
   now?: Now;
   waiting?: Waiting;
   outcome?: Outcome;
+  /**
+   * While it isn't running: rounds a person added to its step's maxRounds by sending work
+   * back on the last one, which it still has when it's resumed.
+   */
+  extraRounds?: { step: string; rounds: number };
 }
 
 /** What a running goal is doing, for its card. */
@@ -460,6 +467,23 @@ export class Board {
     return { ok: true, folder: path.resolve(row.goalDir, expandHome(workspace.path)), branch: workspace.branch, base: workspace.base };
   }
 
+  /**
+   * Changes a started goal's limits, in its kept goal file, so it can go on past one when
+   * it's resumed. Not while it runs: the engine read them when it started.
+   */
+  setLimits(id: string, limits: Partial<Limits>): Done {
+    const { store } = this.#options;
+    const row = store.goal(id);
+    if (!row) return { ok: false, errors: ["there's no such goal"] };
+    if (row.goalText === undefined) return { ok: false, errors: ["it hasn't started: its limits are the project's until it does"] };
+    if (this.#active.has(id)) return { ok: false, errors: ["stop it first: it's running with the limits it started with"] };
+    const changed = setLimits(row.goalText, limits);
+    if (!changed.ok) return changed;
+    store.setGoalText(id, changed.text);
+    this.#notify(id);
+    return { ok: true };
+  }
+
   /** Stops a running goal. Its progress is kept, to resume. */
   stop(id: string): boolean {
     const active = this.#active.get(id);
@@ -623,7 +647,16 @@ export class Board {
       ...(active?.now && !active.waiting && { now: active.now }),
       ...(active?.waiting && { waiting: waiting as Waiting }),
       ...(row.outcome && !active && { outcome: row.outcome }),
+      ...(!active && this.#extraRounds(row)),
     };
+  }
+
+  /** What the engine will add to maxRounds when the goal is resumed: as it does, only while maxRounds is unchanged. */
+  #extraRounds(row: GoalRow): { extraRounds: { step: string; rounds: number } } | undefined {
+    const current = row.goalText === undefined ? undefined : this.#options.store.progress(row.id)?.current;
+    if (!current || current.extraRounds === 0) return undefined;
+    if (current.extraFor !== planOf(row.goalText!)?.guardrails.maxRounds) return undefined;
+    return { extraRounds: { step: current.step, rounds: current.extraRounds } };
   }
 
   #notify(id: string): void {

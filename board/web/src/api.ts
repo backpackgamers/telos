@@ -56,16 +56,31 @@ export function choiceText(choice: RoleChoice): string {
   return "library" in choice ? choice.library : `the repo's ${choice.repo}`;
 }
 
-/** Server-sent events from `url`, to `onMessage`. EventSource reconnects by itself, and each connection starts with a snapshot. */
+/**
+ * Server-sent events from `url`, to `onMessage`. Each connection starts with a snapshot.
+ * EventSource reconnects by itself when a connection drops, but gives up for good on an
+ * error response, as Vite's proxy sends while the board is down: then it's opened again.
+ */
 function useStream(url: string | undefined, onMessage: (data: Record<string, unknown>) => void): boolean {
   const [connected, setConnected] = useState(false);
   useEffect(() => {
     if (!url) return;
-    const source = new EventSource(url);
-    source.onopen = () => setConnected(true);
-    source.onerror = () => setConnected(false);
-    source.onmessage = (message: MessageEvent<string>) => onMessage(JSON.parse(message.data) as Record<string, unknown>);
-    return () => source.close();
+    let source: EventSource;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const open = () => {
+      source = new EventSource(url);
+      source.onopen = () => setConnected(true);
+      source.onerror = () => {
+        setConnected(false);
+        if (source.readyState === EventSource.CLOSED) timer = setTimeout(open, 3000);
+      };
+      source.onmessage = (message: MessageEvent<string>) => onMessage(JSON.parse(message.data) as Record<string, unknown>);
+    };
+    open();
+    return () => {
+      clearTimeout(timer);
+      source.close();
+    };
     // onMessage only sets state, so a new one needn't reconnect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
@@ -92,30 +107,31 @@ export function useGoals(): { goals: GoalSummary[] | undefined; connected: boole
 export function useGoal(id: string): GoalDetail | null | undefined {
   const [goal, setGoal] = useState<GoalDetail | null>();
   useEffect(() => setGoal(undefined), [id]);
-  useStream(`/api/goals/${encodeURIComponent(id)}/updates`, (data) => {
-    switch (data["type"]) {
-      case "snapshot":
-        return setGoal((data["goal"] as GoalDetail | undefined) ?? null);
-      case "removed":
-        return setGoal(null);
-      case "goal":
-        // Its summary changed: keep the events, the plan and the goal file.
-        return setGoal((goal) => goal && { ...goal, ...withoutMissing(goal, data["goal"] as GoalSummary) });
-      case "event":
-        return setGoal((goal) => goal && { ...goal, events: [...goal.events, (data as Extract<Update, { type: "event" }>).event] });
-      case "stats":
-        return setGoal((goal) => goal && { ...goal, stats: data["stats"] as GoalStats, used: data["used"] as Used });
-    }
-  });
+  useStream(`/api/goals/${encodeURIComponent(id)}/updates`, (data) => setGoal((goal) => goalUpdated(goal, data)));
   return goal;
 }
 
-/**
- * A summary doesn't have optional fields that are gone, such as `waiting` once it's
- * answered: those are cleared, so they don't linger from before.
- */
-function withoutMissing(goal: GoalDetail, summary: GoalSummary): GoalDetail {
-  const cleared = { ...goal };
-  for (const key of ["waiting", "now", "outcome", "loop", "name"] as const) delete cleared[key];
-  return { ...cleared, ...summary };
+/** The goal after one of its updates. */
+export function goalUpdated(goal: GoalDetail | null | undefined, data: Record<string, unknown>): GoalDetail | null | undefined {
+  switch (data["type"]) {
+    case "snapshot":
+      return (data["goal"] as GoalDetail | undefined) ?? null;
+    case "removed":
+      return null;
+    case "goal": {
+      if (!goal) return goal;
+      // Its summary changed: keep the events, the plan and the goal file. A summary
+      // doesn't have optional fields that are gone, such as `waiting` once it's answered
+      // or given up: those are cleared, so they don't linger from before.
+      const cleared = { ...goal };
+      for (const key of ["waiting", "now", "outcome", "loop", "name", "extraRounds"] as const) delete cleared[key];
+      return { ...cleared, ...(data["goal"] as GoalSummary) };
+    }
+    case "event":
+      return goal && { ...goal, events: [...goal.events, (data as Extract<Update, { type: "event" }>).event] };
+    case "stats":
+      return goal && { ...goal, stats: data["stats"] as GoalStats, used: data["used"] as Used };
+    default:
+      return goal;
+  }
 }

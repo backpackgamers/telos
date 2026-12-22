@@ -234,6 +234,51 @@ describe("goals", () => {
   });
 });
 
+describe("a goal's limits", () => {
+  it("can be raised once it has stopped, so resuming goes on past one", async () => {
+    let runs = 0;
+    act = (request) => ({ ...writeAndFinish(request), tokens: { input: ++runs === 1 ? 100 : 500_000, output: 0, cacheRead: 0, cacheWrite: 0, complete: true } });
+    const { id } = await t.goal();
+    expect(t.board.setLimits(id, { maxTokens: 1 })).toEqual({ ok: false, errors: ["it hasn't started: its limits are the project's until it does"] });
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    expect(t.board.setLimits(id, { maxTokens: 1 })).toEqual({ ok: false, errors: ["stop it first: it's running with the limits it started with"] });
+    // The second run goes past 400,000 tokens, so the third doesn't start.
+    t.board.approve(id, { approved: false, feedback: "Again." });
+    await t.until(id, "waiting");
+    t.board.approve(id, { approved: false, feedback: "Again." });
+    await t.until(id, "limit");
+    expect((await t.board.goal(id))?.outcome).toMatchObject({ status: "limit", limit: "tokens" });
+
+    // Resuming as it is stops again at once.
+    expect(await t.board.run(id)).toEqual({ ok: true });
+    await t.until(id, "limit");
+
+    expect(t.board.setLimits(id, { maxTokens: 0 })).toEqual({ ok: false, errors: ["maxTokens must be at least 1"] });
+    expect(t.board.setLimits(id, { maxTokens: 2_000_000 })).toEqual({ ok: true });
+    expect((await t.board.goal(id))?.plan?.guardrails).toEqual({ maxRounds: 3, maxTokens: 2_000_000, maxMinutes: 60 });
+    expect(await t.board.run(id)).toEqual({ ok: true });
+    await t.until(id, "waiting");
+    t.board.approve(id, { approved: true });
+    await t.until(id, "passed");
+  });
+
+  it("show a round added by sending work back, until maxRounds is changed", async () => {
+    const { id } = await t.goal();
+    await t.board.moveGoal(id, "ready");
+    for (let round = 1; round <= 3; round++) {
+      await t.until(id, "waiting");
+      t.board.approve(id, { approved: false, feedback: "Again." });
+    }
+    await t.until(id, "waiting");
+    expect(t.board.stop(id)).toBe(true);
+    await t.until(id, "stopped");
+    expect((await t.board.goal(id))?.extraRounds).toEqual({ step: "build", rounds: 1 });
+    expect(t.board.setLimits(id, { maxRounds: 5 })).toEqual({ ok: true });
+    expect((await t.board.goal(id))?.extraRounds).toBeUndefined();
+  }, 20_000);
+});
+
 describe("a passed goal", () => {
   const app = (...args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: t.at("app"), encoding: "utf8" }).trim();
   async function passed(): Promise<string> {

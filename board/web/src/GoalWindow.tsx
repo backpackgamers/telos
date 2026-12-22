@@ -629,7 +629,7 @@ function Outcome({ goal }: { goal: GoalDetail }) {
         <section className="notice error stack tight">
           <strong>Stopped at its {outcome.limit ?? ""} limit</strong>
           {details}
-          <p className="hint">Resuming goes on from where it stopped, with the same limits.</p>
+          <p className="hint">What it used still counts, so raise the limit under Limits first, with Change. Then Resume goes on from where it stopped.</p>
         </section>
       );
     default:
@@ -646,9 +646,30 @@ function Outcome({ goal }: { goal: GoalDetail }) {
 /** Tokens, minutes and rounds against the goal's limits, as the engine counts them. */
 function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   const limits = goal.plan?.guardrails;
+  const [editing, setEditing] = useState<Record<"maxTokens" | "maxMinutes" | "maxRounds", string>>();
+  const [errors, setErrors] = useState<string[]>();
   if (!limits || !goal.used) return null;
+  // Not while it runs, which started with these, nor once it has passed, which won't run again.
+  const changeable = goal.status !== "running" && goal.status !== "waiting" && goal.status !== "passed";
+  const save = async () => {
+    if (!editing) return;
+    const done = await send("PATCH", `/api/goals/${goal.id}/limits`, Object.fromEntries(Object.entries(editing).map(([name, value]) => [name, Number(value)])));
+    setErrors(done.ok ? undefined : done.errors);
+    if (done.ok) setEditing(undefined);
+  };
   const { tokens, minutes } = goal.used;
   const current = [...view].reverse().find((s) => s.rounds.length > 0);
+  // The rounds the engine allows the step: what it said when its last round started, while
+  // it runs; otherwise the goal file's maxRounds, which may have been changed, and any a
+  // person added by sending work back.
+  const lastStart = current && goal.events.findLast((e) => e.type === "round_started" && e.step === current.id);
+  const allowed = !current
+    ? limits.maxRounds
+    : goal.status === "running" || goal.status === "waiting"
+      ? lastStart?.type === "round_started"
+        ? lastStart.maxRounds
+        : limits.maxRounds
+      : limits.maxRounds + (goal.extraRounds?.step === current.id ? goal.extraRounds.rounds : 0);
   const meter = (used: number, max: number) => {
     const v = Math.min(100, (used / max) * 100);
     return (
@@ -661,9 +682,56 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
     <section className="panel">
       <header className="spread">
         <h3>Limits</h3>
-        <span className="hint">As the engine counts them</span>
+        {changeable && !editing ? (
+          <button className="btn small" onClick={() => setEditing({ maxTokens: String(limits.maxTokens), maxMinutes: String(limits.maxMinutes), maxRounds: String(limits.maxRounds) })}>
+            Change
+          </button>
+        ) : (
+          <span className="hint">As the engine counts them</span>
+        )}
       </header>
-      <div className="body">
+      <div className="body stack">
+        {editing && (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <div className="row wrap">
+              {(
+                [
+                  ["maxTokens", "Tokens"],
+                  ["maxMinutes", "Minutes"],
+                  ["maxRounds", "Rounds a step"],
+                ] as const
+              ).map(([name, label]) => (
+                <label className="field" key={name}>
+                  <span>{label}</span>
+                  <input className="input" type="number" min={1} step={1} value={editing[name]} onChange={(e) => setEditing({ ...editing, [name]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+            <Errors errors={errors} />
+            <p className="hint">What it has used still counts. The goal's file keeps the new limits, and Resume goes on with them.</p>
+            <div className="row">
+              <button className="btn small primary" type="submit">
+                Save
+              </button>
+              <button
+                className="btn small"
+                type="button"
+                onClick={() => {
+                  setEditing(undefined);
+                  setErrors(undefined);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
         <div className="stats">
           <div className="stat limit">
             <span className="label">Tokens</span>
@@ -686,16 +754,17 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
               <span className="label">Rounds of {current.id}</span>
               <b>
                 {current.rounds.length}
-                <small>/ {limits.maxRounds}</small>
+                <small>/ {allowed}</small>
               </b>
               <div className="pips">
-                {Array.from({ length: limits.maxRounds }, (_, i) => {
+                {Array.from({ length: Math.max(allowed, current.rounds.length) }, (_, i) => {
                   const round = current.rounds[i];
                   const parts = round?.parts.filter((p): p is Part => !!p) ?? [];
                   const tone = !round ? "" : parts.some((p) => p.busy) ? "working" : parts.some((p) => p.tone === "error") ? "error" : parts.every((p) => p.tone === "success") ? "success" : "";
                   return <i key={i} className={tone} title={`Round ${i + 1}`} />;
                 })}
               </div>
+              {allowed > limits.maxRounds && <span className="note">maxRounds {limits.maxRounds}, and {allowed - limits.maxRounds} from sending work back</span>}
             </div>
           )}
           <div className="sep" />
