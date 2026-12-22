@@ -4,13 +4,19 @@ import type { Column } from "./api.ts";
 import type { Tone } from "./rounds.ts";
 
 /** The board's columns, in order, with their names and colors. */
+/** What a goal that reached a limit ran out of. "Stopped" is only for a goal you stopped. */
+export function outOf(limit: string | undefined): string {
+  return limit === "rounds" ? "Out of rounds" : limit === "tokens" ? "Out of tokens" : limit === "minutes" ? "Out of time" : "Reached a limit";
+}
+
 export const COLUMNS: [Column, string, Tone][] = [
   ["backlog", "Backlog", "idle"],
   ["ready", "Ready", "idle"],
   ["progress", "In Progress", "working"],
-  ["input", "Needs Input", "waiting"],
+  ["input", "Needs You", "waiting"],
   ["complete", "Complete", "success"],
-  ["stopped", "Stopped", "error"],
+  // Only goals you stopped: nothing went wrong, so it isn't red.
+  ["stopped", "Stopped", "idle"],
 ];
 
 const ICONS = {

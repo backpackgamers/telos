@@ -5,7 +5,7 @@ import { useState, type DragEvent, type FormEvent } from "react";
 import { choiceText, send, type Column, type GoalSummary, type Library, type ProjectSummary } from "./api.ts";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { go, href } from "./router.ts";
-import { COLUMNS, Errors, Loader, Status } from "./ui.tsx";
+import { COLUMNS, Errors, Loader, outOf, Status } from "./ui.tsx";
 
 export function BoardPage({
   project,
@@ -169,12 +169,12 @@ function CardState({ goal }: { goal: GoalSummary }) {
   if (status === "interrupted")
     return (
       <div>
-        <Status tone="waiting">Stopped by a restart</Status>
+        <Status tone="waiting">Interrupted by a restart</Status>
       </div>
     );
   if (status === "passed") return <div className="meta">Passed{goal.name ? ` · goals/${goal.name}` : ""}</div>;
   if (status === "stopped") return <div className="meta">You stopped it{outcome?.step ? ` in ${outcome.step}` : ""}</div>;
-  const text = status === "limit" ? `Stopped at its ${outcome?.limit ?? ""} limit` : status === "failed" ? "Failed" : "Needs input";
+  const text = status === "limit" ? outOf(outcome?.limit) : status === "failed" ? "Failed" : "Needs input";
   return (
     <div>
       <Status tone="error">{text}</Status>

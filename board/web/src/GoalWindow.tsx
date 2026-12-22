@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { choiceText, send, useFetched, useGoal, useRepoAgents, type BranchChanges, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
-import { ago, COLUMNS, Errors, formatTokens, Loader, Status, Tabs, timeOf } from "./ui.tsx";
+import { ago, COLUMNS, Errors, formatTokens, Loader, outOf, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
 
 export function GoalWindow({ id, project, library, onClose }: { id: string; project: ProjectSummary; library: Library | undefined; onClose: () => void }) {
@@ -601,7 +601,7 @@ function Outcome({ goal }: { goal: GoalDetail }) {
   if (status === "interrupted")
     return (
       <section className="notice stack tight">
-        <strong>Stopped by a restart</strong>
+        <strong>Interrupted by a restart</strong>
         <p>The board stopped while it ran. Resume goes on from its saved progress.</p>
       </section>
     );
@@ -654,7 +654,7 @@ function Outcome({ goal }: { goal: GoalDetail }) {
     case "limit":
       return (
         <section className="notice error stack tight">
-          <strong>Stopped at its {outcome.limit ?? ""} limit</strong>
+          <strong>{outOf(outcome.limit)}</strong>
           {details}
           <p className="hint">What it used still counts, so raise the limit under Limits first, with Change. Then Resume goes on from where it stopped.</p>
         </section>

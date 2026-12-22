@@ -407,7 +407,7 @@ file no longer lists everything an agent gets.
    - `signal` is what **Stop** aborts.
 4. **The end.** The board copies the prompt files from the working folder into the
    database, deletes the folder, and stores the result.
-5. **After a restart.** A goal that was running is Needs Input, with **Resume**. Resuming
+5. **After a restart.** A goal that was running is Needs You, "Interrupted by a restart", with **Resume**. Resuming
    gives `resolveGoal` the saved goal file and its last progress. If its working folder
    is gone, the engine's safety net goes on in a new session.
 
@@ -420,9 +420,9 @@ the engine's result:
 |---|---|
 | Backlog, Ready | You put it there. Moving a card to Ready starts it |
 | In Progress | It's running, and nothing waits for a person |
-| Needs Input | A question or an approval is waiting, or it ended `needs_input`, `limit` or `failed` |
+| Needs You | A question or an approval is waiting, or it ended `needs_input`, `limit` ("Out of rounds", "Out of tokens", "Out of time") or `failed`, or a restart interrupted it |
 | Complete | It ended `passed`, or you accepted the work as it is |
-| Stopped | It ended `stopped`, or you ended its loop |
+| Stopped | You stopped it, or ended its loop. Only this is called stopped: a goal at a limit ran out, and one cut off by a restart was interrupted |
 
 ## The database
 
