@@ -70,6 +70,21 @@ up in a vendor's folders. Every agent a step or review names must be in the goal
 agents between goals, build goals from parts: a team, which can define agents, point to
 agent files, and name the repo's vendor agents, all of which the builder copies in.
 
+**What a goal points to is read when it runs, not copied in.** Its agents are in the
+goal file, but instruction files, skills and plugins are references, read from where
+they are:
+
+- **In the repo,** from the commit the goal started at, every time: stopping and
+  resuming doesn't change them, and nor do the goal's own commits. That goes for the
+  repo's `AGENTS.md` and `CLAUDE.md` too. With `isolation: none`, from the folder as it
+  is.
+- **Outside the repo,** such as a library's instruction file or a plugin, from disk
+  each time the goal starts or resumes. One changed while a goal is stopped is what it
+  gets when it goes on.
+- **A file an agent opens itself,** because its instructions say to, isn't telos's: the
+  agent reads it with `read`, as it is in the worktree right then, from the worktree's
+  root. Nothing in instructions is followed, not even a vendor agent's `@path`.
+
 **An agent's key is its role**, which steps and reviews name. It can also have a
 `name`, who it is, such as `software-engineer`, which nothing in a goal uses. The engine
 passes it on, when there is one, as `name` in `agent_started`, `agent_resumed`,
@@ -269,8 +284,9 @@ That works after any ending, and after the program was killed.
   A run that was killed isn't counted. A person who sends work back on a step's last
   round gives it one more, and it keeps that when resumed, unless `maxRounds` was
   changed: then `maxRounds` is the total.
-- **Repo agents and skills** are still read from the commit the goal started at, so the
-  goal's own commits can't change its reviewers.
+- **Repo instructions, instruction files and skills** are still read from the commit
+  the goal started at, so the goal's own commits can't change what its agents are told.
+  Ones outside the repo are read again (see "Agents and skills").
 - **`setup` runs again**, and must be fine with that, as `pnpm install` is.
 
 With `isolation: none` there's no telling what changed, so gates are always run again.

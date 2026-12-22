@@ -18,6 +18,14 @@ if (!built.ok) return built.errors; // [{ file, line: 9, path: "steps[0].prompt"
 built.text; // the goal file. Saving it is up to you
 ```
 
+**What's copied in and what isn't:** the project, team, loop and agent files are
+telos's own, and the goal gets what they say. Every agent is copied in, so a vendor
+agent is too, translated from its vendor's format: its instructions are written in its
+file, so they come in as text. What those files point to stays a reference, with its
+path from the goal's folder: instruction files, skills and plugins. The engine reads
+them when the goal runs, a repo's from the commit it started at (see
+[the engine's README](../engine/README.md#agents-and-skills)).
+
 The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 [`team.yaml`](../docs/templates/team.yaml), [`agent.yaml`](../docs/templates/agent.yaml) and
 [`loop.yaml`](../docs/templates/loop.yaml).
