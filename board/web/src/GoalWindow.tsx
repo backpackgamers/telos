@@ -318,22 +318,6 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
             </>
           }
         />
-        <div className="row small muted wrap">
-          {goal.loop && <span>↻ {goal.loop}</span>}
-          {goal.plan?.branch && (
-            <>
-              <span>·</span>
-              <span className="mono">{goal.plan.branch}</span>
-              {goal.plan.base && <span>from {goal.plan.base}</span>}
-            </>
-          )}
-          {started && (
-            <>
-              <span>·</span>
-              <span>started {ago(started)}</span>
-            </>
-          )}
-        </div>
         <Tabs
           tabs={[
             ["loop", "Loop"],
@@ -350,6 +334,23 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
         {tab === "loop" && (
           <>
             <Waiting goal={goal} />
+            {/* For reading once: in the tab, so it scrolls away, after anything waiting for you. */}
+            <div className="row small muted wrap">
+              {goal.loop && <span>↻ {goal.loop}</span>}
+              {goal.plan?.branch && (
+                <>
+                  <span>·</span>
+                  <span className="mono">{goal.plan.branch}</span>
+                  {goal.plan.base && <span>from {goal.plan.base}</span>}
+                </>
+              )}
+              {started && (
+                <>
+                  <span>·</span>
+                  <span>started {ago(started)}</span>
+                </>
+              )}
+            </div>
             <GoalPanel goal={goal} events={view.goal} />
             <Limits goal={goal} view={view.steps} />
             <Rounds view={view} live={live} />
@@ -367,6 +368,27 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
                 <dd style={{ whiteSpace: "pre-wrap" }}>{goal.objective}</dd>
                 <dt>Project</dt>
                 <dd>{project.name}</dd>
+                {goal.loop && (
+                  <>
+                    <dt>Loop</dt>
+                    <dd>{goal.loop}</dd>
+                  </>
+                )}
+                {goal.plan?.branch && (
+                  <>
+                    <dt>Branch</dt>
+                    <dd>
+                      <span className="mono">{goal.plan.branch}</span>
+                      {goal.plan.base && <span className="muted"> from {goal.plan.base}</span>}
+                    </dd>
+                  </>
+                )}
+                {started && (
+                  <>
+                    <dt>Started</dt>
+                    <dd>{new Date(started).toLocaleString()}</dd>
+                  </>
+                )}
                 <dt>Roles</dt>
                 <dd>
                   {Object.entries(goal.roles)
