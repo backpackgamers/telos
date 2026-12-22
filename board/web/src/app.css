@@ -98,12 +98,19 @@ textarea.input.code { font-family: ui-monospace, Consolas, monospace; font-size:
 .check-row { display: flex; align-items: flex-start; gap: 8px; }
 .check-row input { margin-top: 3px; accent-color: var(--primary); }
 
+/* Three layers, each lighter than the one under it: the page, a surface on it (a column,
+   a panel), and what's raised on that (a card, a part of a round). Filled, not outlined. */
+:root {
+  --raised: var(--surface-hover);
+  --raised-border: color-mix(in srgb, var(--text-secondary) 22%, var(--surface-hover));
+}
+
 /* ---------- Status ---------- */
 .status {
   --c: var(--status-idle-text); --dot: var(--status-idle);
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600;
-  color: var(--c); background: color-mix(in srgb, var(--dot) 14%, transparent);
+  padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600;
+  color: var(--c); background: color-mix(in srgb, var(--dot) 30%, transparent);
   white-space: nowrap;
 }
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
@@ -123,12 +130,19 @@ textarea.input.code { font-family: ui-monospace, Consolas, monospace; font-size:
   font-size: 12px; color: var(--text-secondary); background: var(--background); white-space: nowrap;
 }
 .tag.tool { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+/* A card's loop and agents, and who does each part of a round: what's run in grey, an agent
+   in the working color. */
+.tag.code, .tag.agent { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; border: 0; border-radius: 4px; padding: 2px 7px; }
+/* As groundctrl's: the loop a little lighter than the card (slate-700 at 60% on dark), in
+   slate-300; the agent in sky-300 on sky-950, the palette's selected color. */
+.tag.code { background: color-mix(in srgb, var(--text-secondary) 15%, var(--raised)); color: color-mix(in srgb, var(--text-primary) 50%, var(--text-secondary)); }
+.tag.agent { background: var(--primary-selected); color: var(--status-working-text); }
 
 /* ---------- Surfaces ---------- */
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px;
 }
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.panel { background: var(--surface); border-radius: 10px; }
 .panel > header { padding: 12px 16px; border-bottom: 1px solid var(--border); }
 /* A step the goal hasn't reached: there, but quiet. */
 .panel.not-started { opacity: .6; }
@@ -153,15 +167,17 @@ pre.block {
 .kv dd { margin: 0; }
 /* Stats: a label above a number. Limits get a meter, rounds get one pip per round, and plain
    counts (turns, cost) sit after a divider, quieter. */
-.stats { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
-.stat { display: grid; gap: 3px; align-content: start; }
-.stat.limit { flex: 1 1 140px; max-width: 220px; }
+/* Each stat in its own box, darker than the panel, as groundctrl's. */
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.stat {
+  display: grid; gap: 3px; align-content: start;
+  padding: 12px 14px; border-radius: 8px; background: var(--background); border: 1px solid var(--border);
+}
 .stat > .label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
 .stat > b { font-size: 20px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stat > b small { font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-left: 3px; }
 .stat > .note { font-size: 12px; color: var(--text-secondary); }
 .stat.quiet > b { font-size: 16px; color: var(--text-secondary); }
-.stats > .sep { align-self: stretch; width: 1px; background: var(--border); }
 /* A limit's meter: sky while there's room, amber past 80%, rose at the limit. */
 .meter { height: 5px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 4px; }
 .meter > i { display: block; height: 100%; width: var(--v); border-radius: inherit; background: var(--status-working); }
@@ -173,14 +189,6 @@ pre.block {
 .pips > i.working { background: var(--status-working); }
 .pips > i.success { background: var(--status-success); }
 .pips > i.error { background: var(--status-error); }
-/* Time on a finished goal, split by who it was waiting on. */
-.stat.time { flex: 2 1 260px; max-width: 420px; }
-.time-bar { display: flex; gap: 2px; height: 5px; margin-top: 4px; }
-.time-bar > i { display: block; border-radius: 99px; }
-.time-bar > .working, .key.working { background: var(--status-working); }
-.time-bar > .waiting, .key.waiting { background: var(--status-waiting); }
-.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
-.key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
 
 /* ---------- Tabs ---------- */
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); }
@@ -201,11 +209,13 @@ pre.block {
 }
 .column {
   display: flex; flex-direction: column; min-height: 0;
-  background: color-mix(in srgb, var(--surface) 55%, var(--background));
-  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); border-radius: 10px;
 }
-.column > header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 600; }
-.column > header .n { color: var(--text-secondary); font-weight: 500; }
+.column > header {
+  display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px;
+  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+}
+.column > header .n { margin-left: auto; color: var(--text-secondary); font-weight: 500; }
 .column > header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--status-idle); }
 .column[data-tone="working"] > header .dot { background: var(--status-working); }
 .column[data-tone="waiting"] > header .dot { background: var(--status-waiting); }
@@ -214,12 +224,13 @@ pre.block {
 .column .cards { display: grid; gap: 8px; padding: 0 8px 8px; overflow-y: auto; align-content: start; }
 .goal-card {
   display: grid; gap: 8px; padding: 10px 12px; cursor: pointer;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  background: var(--raised); border: 1px solid var(--raised-border); border-radius: 8px;
   color: inherit; text-decoration: none;
 }
 .goal-card:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
 .goal-card.selected { outline: 2px solid var(--primary); outline-offset: -1px; }
 .goal-card .title { font-weight: 600; }
+.goal-card .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .goal-card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--text-secondary); }
 .goal-card .now { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
 .goal-card .err { font-size: 12px; color: var(--status-error-text); }
@@ -255,7 +266,8 @@ pre.block {
 
 /* Rounds grid: a row per round, a column per part of the step. */
 .rounds { display: grid; gap: 8px; }
-.round { display: grid; grid-template-columns: 32px repeat(var(--parts, 3), minmax(160px, 1fr)); gap: 8px; align-items: stretch; }
+/* Parts keep one width, as cards do, rather than stretching across the window. */
+.round { display: grid; grid-template-columns: 32px repeat(var(--parts, 3), minmax(160px, 280px)); gap: 8px; align-items: stretch; }
 .round-n {
   width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border);
   display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--text-secondary); align-self: center;
@@ -263,13 +275,17 @@ pre.block {
 .round.future .round-n { border-style: dashed; }
 .part {
   display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--background); cursor: pointer; text-align: left; font: inherit; color: inherit;
+  border: 1px solid var(--raised-border); background: var(--raised); cursor: pointer; text-align: left; font: inherit; color: inherit;
 }
-.part .who { font-weight: 600; font-size: 13px; }
-.part .nums { font-size: 11.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.part { gap: 8px; padding: 10px 12px; }
+.part-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* A part's status is a filled label beside who does it, as groundctrl's. */
+.part .status::before { display: none; }
+.part .nums { justify-self: end; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* As groundctrl's: the border lightens (slate-500 on dark) over a part you can open. */
+button.part:hover { border-color: color-mix(in srgb, var(--text-secondary) 60%, var(--raised)); }
 .part.future { border-style: dashed; background: none; opacity: .6; }
 .part.shown { outline: 2px solid var(--primary); outline-offset: -1px; }
-.round-head { display: grid; grid-template-columns: 32px repeat(var(--parts, 3), minmax(160px, 1fr)); gap: 8px; font-size: 12px; color: var(--text-secondary); }
 .step-title { display: flex; align-items: center; gap: 8px; }
 
 /* Log */
@@ -331,6 +347,7 @@ table.table tr:hover td { background: var(--surface-hover); }
 /* Statuses keep their own width in grids, and wrap inside narrow cards. */
 .part .status, .stack > .status, .goal-card .status { justify-self: start; }
 .goal-card .status { white-space: normal; align-items: baseline; }
+.goal-card .status:not(.plain) { display: flex; justify-self: stretch; padding: 4px 8px; }
 .goal-card .status::before { flex: none; transform: translateY(-1px); }
 .goal-card .now { align-items: flex-start; }
 .goal-card .now .telos-continuum-loader { margin-top: 7px; } /* level with the first line */
@@ -385,7 +402,6 @@ input.input, select.input { max-width: 100%; }
 
   /* The board: one column at a time, swiped sideways. */
   .board-bar { padding: 10px 12px 0; flex-wrap: wrap; }
-  .board-bar .grow, .board-bar > .muted:last-child { display: none; }
   .board {
     grid-template-columns: repeat(6, 86vw); padding: 10px 12px 12px; gap: 10px;
     scroll-snap-type: x mandatory; scroll-padding: 12px;
@@ -398,7 +414,6 @@ input.input, select.input { max-width: 100%; }
   .goal-window .tabs { overflow: hidden; }
 
   /* Rounds: a round's parts stack, each saying who it is. */
-  .round-head { display: none; }
   .round { grid-template-columns: 28px 1fr; }
   .round > .part, .round > div.part { grid-column: 2; }
   .round > .round-n { grid-row: span 3; align-self: start; }
@@ -415,9 +430,7 @@ input.input, select.input { max-width: 100%; }
   .panel > .body { padding: 12px; }
   .panel > header { padding: 10px 12px; }
   .row.wrap > label.field { width: 100% !important; }
-  .stats { gap: 16px 20px; }
-  .stat.limit { flex-basis: calc(50% - 10px); max-width: none; }
-  .stats > .sep { display: none; }
+  .stats { grid-template-columns: 1fr 1fr; gap: 8px; }
 
 }
 .over-board { overflow: hidden; }

@@ -30,9 +30,9 @@ export interface Round {
 
 export interface StepView {
   id: string;
-  /** Headings, such as "Work · coder". */
-  columns: string[];
-  /** Who each column is before it runs. */
+  /** What each part of a round is: the work, then each gate. */
+  kinds: Part["kind"][];
+  /** Who does each part, before it runs. */
   whos: string[];
   rounds: Round[];
   passed: boolean;
@@ -49,7 +49,7 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
   const views = steps.map(
     (step): StepView => ({
       id: step.id,
-      columns: [`Work · ${step.agent}`, ...step.gates.map((g) => (g.type === "check" ? "Check" : g.type === "review" ? `Review · ${g.agent}` : "Approval · you"))],
+      kinds: ["work", ...step.gates.map((g) => g.type)],
       whos: [step.agent, ...step.gates.map((g) => (g.type === "check" ? g.command : g.type === "review" ? g.agent : "You"))],
       rounds: [],
       passed: false,
@@ -66,7 +66,7 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
     if (!view) return undefined;
     let found = view.rounds.find((r) => r.round === round);
     if (!found) {
-      found = { round, parts: view.columns.map(() => undefined) };
+      found = { round, parts: view.kinds.map(() => undefined) };
       view.rounds.push(found);
       view.rounds.sort((a, b) => a.round - b.round);
     }

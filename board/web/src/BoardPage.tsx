@@ -47,18 +47,14 @@ export function BoardPage({
 
   const board = (
     <main className="board-wrap">
-      <div className="board-bar">
-        <h1>Board</h1>
-        <span className="muted small">
-          {project.name} · {project.folder}
-        </span>
-        <span className="grow" />
-        {project.problems.length > 0 && (
+      {/* The project's name and folder are in the picker above: this is only for what's wrong. */}
+      {project.problems.length > 0 && (
+        <div className="board-bar">
           <a className="status error" href={href("p", project.id, "settings")}>
             The project's YAML has mistakes
           </a>
-        )}
-      </div>
+        </div>
+      )}
       {errors && (
         <div className="notice error toast" role="alert">
           <div className="spread">
@@ -111,7 +107,7 @@ export function BoardPage({
 
 function GoalCard({ goal, selected, onDrop }: { goal: GoalSummary; selected: boolean; onDrop: ((e: DragEvent) => void) | undefined }) {
   const movable = goal.name === undefined && goal.status !== "running";
-  const agents = Object.values(goal.roles).map(choiceText).join(", ");
+  const agents = [...new Set(Object.values(goal.roles).map(choiceText))];
   return (
     <a
       className={`goal-card${selected ? " selected" : ""}`}
@@ -122,9 +118,13 @@ function GoalCard({ goal, selected, onDrop }: { goal: GoalSummary; selected: boo
       onDrop={onDrop}
     >
       <div className="title">{goal.title}</div>
-      <div className="meta">
-        {goal.loop ? <span>↻ {goal.loop}</span> : <span>No loop yet</span>}
-        {agents && <span> · {agents}</span>}
+      <div className="tags">
+        {goal.loop ? <span className="tag code">↻ {goal.loop}</span> : <span className="muted small">No loop yet</span>}
+        {agents.map((agent) => (
+          <span key={agent} className="tag agent">
+            {agent}
+          </span>
+        ))}
       </div>
       <StepOf goal={goal} />
       <CardState goal={goal} />

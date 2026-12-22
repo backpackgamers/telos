@@ -40,7 +40,7 @@ it("lays out each step's rounds, a part per column", () => {
   const view = timeline(STEPS, EVENTS, true);
   expect(view.goal.map((e) => e.type)).toEqual(["goal_started", "workspace_ready"]);
   const [build, docs] = view.steps;
-  expect(build!.columns).toEqual(["Work · coder", "Check", "Review · reviewer"]);
+  expect(build!.kinds).toEqual(["work", "check", "review"]);
   expect(docs!.rounds).toEqual([]);
   const [one, two] = build!.rounds;
   expect(one!.parts.map((p) => p && [p.kind, p.who, p.status, p.tone, p.busy])).toEqual([

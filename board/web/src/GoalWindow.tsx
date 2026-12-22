@@ -794,7 +794,6 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
               {allowed > limits.maxRounds && <span className="note">maxRounds {limits.maxRounds}, and {allowed - limits.maxRounds} from sending work back</span>}
             </div>
           )}
-          <div className="sep" />
           {goal.stats?.turns !== undefined && (
             <div className="stat quiet">
               <span className="label">Turns</span>
@@ -812,6 +811,12 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
       </div>
     </section>
   );
+}
+
+/** Who does a part, as a tag: an agent in the working color, a check's command or you in grey. */
+function Who({ kind, who }: { kind: Part["kind"]; who: string }) {
+  if (kind === "approval") return <span className="tag code">you</span>;
+  return <span className={`tag ${kind === "check" ? "code" : "agent"}`}>{who}</span>;
 }
 
 /** Each step's rounds, and the log of the part you pick. */
@@ -832,13 +837,7 @@ function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boole
               {s.passed ? <Status tone="success">Passed</Status> : s.rounds.length === 0 && <Status tone="idle">Not started</Status>}
             </header>
             <div className="body">
-              <div className="rounds" style={{ "--parts": s.columns.length } as React.CSSProperties}>
-                <div className="round-head">
-                  <span />
-                  {s.columns.map((c) => (
-                    <span key={c}>{c}</span>
-                  ))}
-                </div>
+              <div className="rounds" style={{ "--parts": s.kinds.length } as React.CSSProperties}>
                 {s.rounds.length === 0 && <p className="muted small">It starts once the step before it passes.</p>}
                 {s.rounds.map((round) => (
                   <div className="round" key={round.round}>
@@ -850,22 +849,26 @@ function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boole
                           className={`part${shown?.step === s.id && shown.round === round.round && shown.index === index ? " shown" : ""}`}
                           onClick={() => setPicked({ step: s.id, round: round.round, index })}
                         >
-                          <span className="who">{p.kind === "check" ? <code>{p.who}</code> : p.who}</span>
-                          {p.busy ? (
-                            <span className="row">
-                              <Loader tone={p.tone} />
-                              <Status tone={p.tone} plain>
-                                {p.status}
-                              </Status>
-                            </span>
-                          ) : (
-                            <Status tone={p.tone}>{p.status || "—"}</Status>
-                          )}
+                          <span className="part-head">
+                            <Who kind={p.kind} who={p.who} />
+                            {p.busy ? (
+                              <span className="row">
+                                <Loader tone={p.tone} />
+                                <Status tone={p.tone} plain>
+                                  {p.status}
+                                </Status>
+                              </span>
+                            ) : (
+                              <Status tone={p.tone}>{p.status || "—"}</Status>
+                            )}
+                          </span>
                           {p.nums.length > 0 && <span className="nums">{p.nums.join(" · ")}</span>}
                         </button>
                       ) : (
                         <div key={index} className="part future">
-                          <span className="who">{index > 0 && s.whos[index] && s.columns[index] === "Check" ? <code>{s.whos[index]}</code> : s.whos[index]}</span>
+                          <span className="part-head">
+                            <Who kind={s.kinds[index]!} who={s.whos[index] ?? ""} />
+                          </span>
                           <span className="nums">{live && round === s.rounds.at(-1) ? "Not yet" : "Not reached"}</span>
                         </div>
                       ),
