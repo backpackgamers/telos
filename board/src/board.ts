@@ -118,6 +118,8 @@ export interface GoalSummary {
    * back on the last one, which it still has when it's resumed.
    */
   extraRounds?: { step: string; rounds: number };
+  /** Its loop's steps, by id, once it has started, if there's more than one: so a card can say which it's in. */
+  steps?: string[];
 }
 
 /** What a running goal is doing, for its card. */
@@ -655,7 +657,13 @@ export class Board {
       ...(active?.waiting && { waiting: waiting as Waiting }),
       ...(row.outcome && !active && { outcome: row.outcome }),
       ...(!active && this.#extraRounds(row)),
+      ...this.#steps(row),
     };
+  }
+
+  #steps(row: GoalRow): { steps: string[] } | undefined {
+    const steps = row.goalText === undefined ? undefined : planOf(row.goalText)?.steps;
+    return steps && steps.length > 1 ? { steps: steps.map((s) => s.id) } : undefined;
   }
 
   /** What the engine will add to maxRounds when the goal is resumed: as it does, only while maxRounds is unchanged. */
@@ -722,7 +730,18 @@ function nowAfter(now: Now | undefined, event: GoalEvent): Now | undefined {
   }
 }
 
+/** The last few goal files read, since summaries are made often. */
+const plans = new Map<string, Plan | undefined>();
+
 function planOf(goalText: string): Plan | undefined {
+  if (plans.has(goalText)) return plans.get(goalText);
+  const plan = readPlan(goalText);
+  if (plans.size >= 100) plans.delete(plans.keys().next().value!);
+  plans.set(goalText, plan);
+  return plan;
+}
+
+function readPlan(goalText: string): Plan | undefined {
   const parsed = parseGoal(goalText);
   if (!parsed.ok) return undefined;
   const { steps, guardrails, agents, workspace } = parsed.goal;

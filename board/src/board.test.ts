@@ -234,6 +234,25 @@ describe("goals", () => {
   });
 });
 
+describe("a goal with several steps", () => {
+  it("says on its summary which steps its loop has, so its card can say which it's in", async () => {
+    t.write("config/library/loops/two.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - id: plan\n    agent: coder\n    prompt: Plan it.\n  - id: build\n    agent: coder\n    prompt: Build it.\n    gates:\n      - type: approval\n");
+    const { id } = await t.goal();
+    expect(await t.board.updateGoal(id, { loop: "two" })).toEqual({ ok: true });
+    expect((await t.board.goal(id))?.steps).toBeUndefined(); // not until it's built
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    expect(await t.board.goal(id)).toMatchObject({ steps: ["plan", "build"], waiting: { step: "build" } });
+  });
+
+  it("has no steps on its summary when there's only one", async () => {
+    const { id } = await t.goal();
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    expect((await t.board.goal(id))?.steps).toBeUndefined();
+  });
+});
+
 describe("a goal's limits", () => {
   it("can be raised once it has stopped, so resuming goes on past one", async () => {
     let runs = 0;

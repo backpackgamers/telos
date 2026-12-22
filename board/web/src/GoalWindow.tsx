@@ -1,6 +1,6 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { choiceText, send, useFetched, useGoal, useRepoAgents, type BranchChanges, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
 import { ago, COLUMNS, Errors, formatTokens, Loader, Status, Tabs, timeOf } from "./ui.tsx";
@@ -802,13 +802,12 @@ function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boole
 
   return (
     <>
-      {view.steps
-        .filter((s, i) => s.rounds.length > 0 || i === 0)
-        .map((s) => (
-          <section className="panel" key={s.id}>
+      {view.steps.map((s, i) => (
+        <Fragment key={s.id}>
+          <section className={`panel${s.rounds.length === 0 ? " not-started" : ""}`}>
             <header className="spread">
-              <h3>Rounds of {s.id}</h3>
-              {s.passed && <Status tone="success">Passed</Status>}
+              <h3>{view.steps.length > 1 ? `Step ${i + 1} of ${view.steps.length}: ${s.id}` : `Rounds of ${s.id}`}</h3>
+              {s.passed ? <Status tone="success">Passed</Status> : s.rounds.length === 0 && <Status tone="idle">Not started</Status>}
             </header>
             <div className="body">
               <div className="rounds" style={{ "--parts": s.columns.length } as React.CSSProperties}>
@@ -818,7 +817,7 @@ function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boole
                     <span key={c}>{c}</span>
                   ))}
                 </div>
-                {s.rounds.length === 0 && <p className="muted small">Not started yet.</p>}
+                {s.rounds.length === 0 && <p className="muted small">It starts once the step before it passes.</p>}
                 {s.rounds.map((round) => (
                   <div className="round" key={round.round}>
                     <span className="round-n">{round.round}</span>
@@ -854,8 +853,10 @@ function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boole
               </div>
             </div>
           </section>
-        ))}
-      {part && step && shown && <PartDetail part={part} title={`Round ${shown.round} · ${part.kind}`} />}
+          {/* Under its own step, so it's clear which step's round it is. */}
+          {part && step?.id === s.id && shown && <PartDetail part={part} title={`${view.steps.length > 1 ? `${s.id} · round` : "Round"} ${shown.round} · ${part.kind}`} />}
+        </Fragment>
+      ))}
     </>
   );
 }
@@ -876,7 +877,8 @@ function PartDetail({ part, title }: { part: Part; title: string }) {
         <Tabs tabs={tabs} value={shown} onChange={setTab} />
       </header>
       <div className="body">
-        {shown === "log" && <Log events={part.events} busy={part.busy} />}
+        {/* Waiting for you isn't working: the log's last line already says what it waits for. */}
+        {shown === "log" && <Log events={part.events} busy={part.busy && part.tone !== "waiting"} />}
         {shown === "told" && <pre className="block">{part.prompt}</pre>}
         {shown === "findings" && <p className="findings">{part.findings}</p>}
       </div>

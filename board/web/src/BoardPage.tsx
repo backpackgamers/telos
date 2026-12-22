@@ -126,8 +126,21 @@ function GoalCard({ goal, selected, onDrop }: { goal: GoalSummary; selected: boo
         {goal.loop ? <span>↻ {goal.loop}</span> : <span>No loop yet</span>}
         {agents && <span> · {agents}</span>}
       </div>
+      <StepOf goal={goal} />
       <CardState goal={goal} />
     </a>
+  );
+}
+
+/** Which of its loop's steps it's in, when there's more than one, until it has passed. */
+function StepOf({ goal }: { goal: GoalSummary }) {
+  const step = goal.status === "passed" ? undefined : (goal.now?.step ?? goal.waiting?.step ?? goal.outcome?.step);
+  const index = step && goal.steps ? goal.steps.indexOf(step) : -1;
+  if (!goal.steps || index < 0) return null;
+  return (
+    <div className="meta">
+      Step {index + 1} of {goal.steps.length}: {step}
+    </div>
   );
 }
 
@@ -143,7 +156,7 @@ function CardState({ goal }: { goal: GoalSummary }) {
       <div className="now">
         <Loader tone={now?.tone ?? "working"} />
         <Status tone={now?.tone ?? "working"} plain>
-          {now ? `Round ${now.round} of ${now.maxRounds} · ${now.step} · ${now.doing}` : "Starting"}
+          {now ? `Round ${now.round} of ${now.maxRounds}${goal.steps ? "" : ` · ${now.step}`} · ${now.doing}` : "Starting"}
         </Status>
       </div>
     );
