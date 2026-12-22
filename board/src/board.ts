@@ -157,7 +157,12 @@ export interface Plan {
 }
 
 /** For pages: each event as it happens, and a goal whenever it changes. */
-export type Update = { type: "event"; goalId: string; event: GoalEvent } | { type: "goal"; goal: GoalSummary } | { type: "removed"; goalId: string };
+export type Update =
+  | { type: "event"; goalId: string; event: GoalEvent }
+  | { type: "goal"; goal: GoalSummary }
+  /** Its kept goal file changed, as its limits do. */
+  | { type: "file"; goalId: string; goalText: string; plan?: Plan }
+  | { type: "removed"; goalId: string };
 
 export type Done = { ok: true } | { ok: false; errors: string[] };
 export type Made = { ok: true; id: string } | { ok: false; errors: string[] };
@@ -480,6 +485,8 @@ export class Board {
     const changed = setLimits(row.goalText, limits);
     if (!changed.ok) return changed;
     store.setGoalText(id, changed.text);
+    const plan = planOf(changed.text);
+    this.#emit(id, { type: "file", goalId: id, goalText: changed.text, ...(plan && { plan }) });
     this.#notify(id);
     return { ok: true };
   }

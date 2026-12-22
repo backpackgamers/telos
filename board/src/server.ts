@@ -356,7 +356,7 @@ function streamAll(board: Board, req: IncomingMessage, res: ServerResponse): voi
   stream(
     req,
     res,
-    (listener) => board.listen("*", (update) => update.type !== "event" && listener(update)),
+    (listener) => board.listen("*", (update) => update.type !== "event" && update.type !== "file" && listener(update)),
     async () => ({ goals: await board.goals() }),
   );
 }

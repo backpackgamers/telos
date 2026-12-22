@@ -255,7 +255,12 @@ describe("a goal's limits", () => {
     await t.until(id, "limit");
 
     expect(t.board.setLimits(id, { maxTokens: 0 })).toEqual({ ok: false, errors: ["maxTokens must be at least 1"] });
+    const updates: Update[] = [];
+    const stop = t.board.listen(id, (update) => void updates.push(update));
     expect(t.board.setLimits(id, { maxTokens: 2_000_000 })).toEqual({ ok: true });
+    stop();
+    // An open goal window gets the new file, and the limits in it.
+    expect(updates[0]).toMatchObject({ type: "file", goalId: id, goalText: expect.stringContaining("maxTokens: 2000000"), plan: { guardrails: { maxTokens: 2_000_000 } } });
     expect((await t.board.goal(id))?.plan?.guardrails).toEqual({ maxRounds: 3, maxTokens: 2_000_000, maxMinutes: 60 });
     expect(await t.board.run(id)).toEqual({ ok: true });
     await t.until(id, "waiting");

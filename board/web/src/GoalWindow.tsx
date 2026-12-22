@@ -1,6 +1,6 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { choiceText, send, useFetched, useGoal, useRepoAgents, type BranchChanges, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
 import { ago, COLUMNS, Errors, formatTokens, Loader, Status, Tabs, timeOf } from "./ui.tsx";
@@ -350,10 +350,9 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
         {tab === "loop" && (
           <>
             <Waiting goal={goal} />
-            <Outcome goal={goal} />
+            <GoalPanel goal={goal} events={view.goal} />
             <Limits goal={goal} view={view.steps} />
             <Rounds view={view} live={live} />
-            {view.goal.length > 0 && <GoalLog goal={goal} events={view.goal} />}
           </>
         )}
         {tab === "changes" && <Changes goal={goal} />}
@@ -587,12 +586,18 @@ function Outcome({ goal }: { goal: GoalDetail }) {
   if (!outcome || goal.status === "running" || goal.status === "waiting") return null;
   const details = (
     <>
-      {outcome.message && <p style={{ whiteSpace: "pre-wrap" }}>{outcome.message}</p>}
-      {outcome.summary && (
-        <div className="stack tight">
-          <h4>What the last agent said</h4>
-          <p style={{ whiteSpace: "pre-wrap" }}>{outcome.summary}</p>
-        </div>
+      {(outcome.message || outcome.summary) && (
+        <ShowMore>
+          <div className="stack tight">
+            {outcome.message && <p style={{ whiteSpace: "pre-wrap" }}>{outcome.message}</p>}
+            {outcome.summary && (
+              <div className="stack tight">
+                <h4>What the last agent said</h4>
+                <p style={{ whiteSpace: "pre-wrap" }}>{outcome.summary}</p>
+              </div>
+            )}
+          </div>
+        </ShowMore>
       )}
       {outcome.path && (
         <p className="hint">
@@ -613,7 +618,7 @@ function Outcome({ goal }: { goal: GoalDetail }) {
         <section className="notice success stack tight">
           <strong>Passed</strong>
           {details}
-          <p className="hint">Merging from the board comes later: for now, merge the branch yourself.</p>
+          {goal.plan?.branch && <p className="hint">See what it changed, and merge it, in Changes.</p>}
         </section>
       );
     case "stopped":
@@ -873,30 +878,84 @@ function PartDetail({ part, title }: { part: Part; title: string }) {
       <div className="body">
         {shown === "log" && <Log events={part.events} busy={part.busy} />}
         {shown === "told" && <pre className="block">{part.prompt}</pre>}
-        {shown === "findings" && <p style={{ whiteSpace: "pre-wrap" }}>{part.findings}</p>}
+        {shown === "findings" && <p className="findings">{part.findings}</p>}
       </div>
     </div>
   );
 }
 
-function GoalLog({ goal, events }: { goal: GoalDetail; events: GoalDetail["events"] }) {
-  const live = goal.status === "running";
+/** Its children, cut to a few lines with a fade, and a button to show the rest, when they're longer. */
+function ShowMore({ children, height = 168 }: { children: React.ReactNode; height?: number }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    // A little slack, so it isn't cut for a line or two.
+    const measure = () => setLong(el.scrollHeight > height + 40);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [height]);
+  const cut = long && !open;
   return (
-    <div className="panel">
+    <div className="stack tight">
+      <div className={cut ? "show-more cut" : "show-more"} style={cut ? { maxHeight: height } : undefined}>
+        <div ref={inner}>{children}</div>
+      </div>
+      {long && (
+        <button className="btn ghost small show-more-button" onClick={() => setOpen(!open)}>
+          {open ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * How the goal went: its result, once it has one, and its own log, of what happens
+ * outside the rounds, such as starting, setup and how it ended.
+ */
+function GoalPanel({ goal, events }: { goal: GoalDetail; events: GoalDetail["events"] }) {
+  const live = goal.status === "running" || goal.status === "waiting";
+  const ended = goal.status === "interrupted" || (goal.outcome !== undefined && !live);
+  // The result when there is one, until you pick the log.
+  const [tab, setTab] = useState<"result" | "log">("result");
+  if (!ended && events.length === 0) return null;
+  const shown = ended ? tab : "log";
+  const tabs: ["result" | "log", string][] = ended ? [["result", "Result"], ["log", "Log"]] : [["log", "Log"]];
+  return (
+    <section className="panel">
       <header>
-        <h3>The goal's own log</h3>
+        <Tabs tabs={tabs} value={shown} onChange={setTab} />
       </header>
       <div className="body">
-        <Log events={events} busy={live && events.at(-1)?.type === "command_started"} />
+        {shown === "result" ? <Outcome goal={goal} /> : <Log events={events} busy={goal.status === "running" && events.at(-1)?.type === "command_started"} />}
       </div>
-    </div>
+    </section>
   );
 }
 
 function Log({ events, busy }: { events: GoalDetail["events"]; busy: boolean }) {
   const lines = logLines(events);
+  // It scrolls once it's long: new lines are followed while you're at the end, and not
+  // while you've scrolled up to read.
+  const box = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  useLayoutEffect(() => {
+    if (atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [lines.length, busy]);
   return (
-    <div className="log">
+    <div
+      className="log"
+      ref={box}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      }}
+    >
       {lines.length === 0 && !busy && (
         <div>
           <span />

@@ -129,6 +129,12 @@ export function goalUpdated(goal: GoalDetail | null | undefined, data: Record<st
     }
     case "event":
       return goal && { ...goal, events: [...goal.events, (data as Extract<Update, { type: "event" }>).event] };
+    case "file": {
+      if (!goal) return goal;
+      const { goalText, plan } = data as Extract<Update, { type: "file" }>;
+      const { plan: _, ...rest } = goal;
+      return { ...rest, goalText, ...(plan && { plan }) };
+    }
     case "stats":
       return goal && { ...goal, stats: data["stats"] as GoalStats, used: data["used"] as Used };
     default:
