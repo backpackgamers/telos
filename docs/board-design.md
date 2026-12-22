@@ -516,24 +516,18 @@ agent run's prompt and instructions.
 ## What's left
 
 Built, as of 2026-12-21: projects, the library (agents and loops as YAML, and the
-starter set), goals built from them and the repo's vendor agents when they start, the
-columns, and the goal window with its limits, rounds grid, live log, questions and approvals,
-and its Changes tab: what the goal changed, with diffs, and merging a passed goal's branch
-into its base. The page is React, in `board/web/`.
+starter set), a team for each goal from the library's agents and the repo's vendor
+agents, the columns, and the goal window. The window has the goal's result and log, its
+limits (which can be raised, then resumed), the rounds of every step, the live log,
+questions and approvals, and its Changes tab: what the goal changed, with diffs, and
+merging a passed goal's branch into its base. The page is React, in `board/web/`, and
+all of telos's git is in `@telos/git`.
 
 **Finishing a goal**, next:
-1. ~~**Merge** a passed goal's branch into its base, with the branch's changes and
-   diffs.~~ Built. The board merges in the project folder, which must have the base
-   checked out and nothing uncommitted; a conflict is aborted, so nothing is left half
-   done; nothing is pushed. The diff starts where the goal started (the
-   engine's saved progress says), so a merged goal still shows its work. Still to do:
-   delete the branch and its worktree, and a follow-up goal on the same branch.
-2. ~~**Raise a limit and resume:** `maxTokens`, `maxRounds` or `maxMinutes`, for that
-   goal only.~~ Built, with no new action: a stopped goal's Limits panel has Change,
-   which rewrites the numbers in its kept goal file (the builder's `setLimits`), and
-   Resume goes on with them. Resume no longer gives a step that used up its rounds
-   another set: every limit is raised the same way.
-3. **Accept the work as it is,** which moves it to Complete.
+1. **Accept the work as it is,** which moves it to Complete: for a goal out of rounds or
+   failed whose work is good enough.
+2. **Delete a goal's branch and worktree,** once it's merged or given up.
+3. **A follow-up goal on the same branch,** to go on from a finished goal's work.
 4. **When a goal ends,** copy each agent run's prompt files into the database, and
    delete `work/<goal id>/`. Until then those folders pile up, and "What it was told"
    has only the first prompt.
@@ -544,7 +538,8 @@ into its base. The page is React, in `board/web/`.
 7. The goal file a goal would get, before it starts.
 
 **Pages in the mockups that aren't built:**
-8. Waiting: every question and approval, across projects.
+8. Waiting: every question and approval, across projects. The nav's badge counts
+   them, but there's no page.
 9. Search, with FTS5, over titles, objectives and results.
 10. Settings: the library's folder, how long to keep detail,
     backups with `VACUUM INTO`.
@@ -556,12 +551,17 @@ into its base. The page is React, in `board/web/`.
 13. Finished cards leave the board after a few days, and Search finds them.
 14. `telos board`, which starts the board and opens it.
 
-**Agents: telos's own, or the vendor's,** and a library of only agents and loops, named
-by path: the plan is [above](#agents-teloss-own-or-the-vendors). Step 1 is built; step 2,
-the board's role picker and library page, is next.
+**The CLI:**
+15. `telos changes` and `telos merge`, for a goal run from the command line, with
+    `@telos/git`'s `branchChanges` and `mergeBranch`, as the board does.
 
-**A repo's instructions and skills,** for every agent, and `skills:` loaded in full as
-the vendors do: the plan is [above](#a-repos-instructions-and-skills).
+**Small things noticed:**
+16. The engine doesn't save a goal's base in its progress, so the board reads it from
+    the goal file for Changes and Merge. Saving it would make the engine's progress the
+    one answer for where a goal's work is.
+17. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
+    Changes tab) both list what changed since a commit. One could use the other, if
+    item 5 needs diffs per round.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.
