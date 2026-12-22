@@ -64,7 +64,6 @@ describe("a valid goal", () => {
         branch: "goals/login-rate-limit",
         base: "main",
         setup: "pnpm install",
-        repoInstructions: true,
       },
       agents: {
         coder: {
@@ -106,7 +105,7 @@ describe("a valid goal", () => {
   it("needs no gates or workspace path", () => {
     const goal = goalFrom(edit(["    gates:\n      - type: check\n        command: pnpm test\n", ""], ["  path: ../my-app\n", ""]));
     expect(goal.steps[0]?.gates).toEqual([]);
-    expect(goal.workspace).toEqual({ isolation: "none", repoInstructions: true });
+    expect(goal.workspace).toEqual({ isolation: "none" });
   });
 
   it("keeps an agent's name, which steps don't use", () => {

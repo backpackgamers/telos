@@ -358,7 +358,6 @@ describe("the repo's", () => {
     commit();
     write("app/AGENTS.md", "Changed, not committed.");
     expect(await repoInstructions()).toEqual(["For any agent.", "For Claude."]);
-    expect(await repoInstructions({ workspace: { ...goal().workspace, repoInstructions: false } })).toEqual([]);
     // Given by the goal anyway, it isn't given twice.
     write("goals/same.md", "For any agent.");
     expect(await repoInstructions({ instructions: ["./same.md"] })).toEqual(["For Claude."]);

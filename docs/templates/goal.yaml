@@ -31,8 +31,7 @@ workspace:
   base: main # create the branch from here; leave out to continue an existing branch
   setup: pnpm install # optional: runs once, before the first step
   # Every agent gets the repo's AGENTS.md, and its vendor's file beside it (CLAUDE.md
-  # for claude-code), from the commit the work starts from. false: they don't.
-  repoInstructions: true
+  # for claude-code), from the commit the work starts from.
 
 # Optional: more places to find skills, beside the repo. Each is a Claude Code plugin
 # folder: absolute, or relative to this file's folder. Agents name its skills as

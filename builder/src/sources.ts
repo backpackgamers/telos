@@ -16,9 +16,8 @@ const workspace = z.discriminatedUnion(
       base: gitRef,
       branch: z.never("isn't set here: each goal gets its own, goals/<name>").optional(),
       setup: text.optional(),
-      repoInstructions: z.boolean().optional(),
     }),
-    z.strictObject({ path: text, isolation: z.literal("none"), setup: text.optional(), repoInstructions: z.boolean().optional() }),
+    z.strictObject({ path: text, isolation: z.literal("none"), setup: text.optional() }),
   ],
   { error: "must be worktree or none" },
 );

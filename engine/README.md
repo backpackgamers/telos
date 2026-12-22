@@ -117,7 +117,7 @@ name like `backend:api-style` comes from a plugin instead.
   vendor's file (`CLAUDE.md` for Claude Code), from the repo's root, read like skills.
   The vendor's file's imports are followed (`@path` for Claude Code), each file once,
   and one that only imports isn't given itself. Text the goal's `instructions` also
-  give isn't given twice. `workspace.repoInstructions: false` turns them off.
+  give isn't given twice. They can't be turned off, as at a terminal.
 - **A skill's whole folder is copied for each run**, into a folder outside the
   worktree that only that run's agent can read. It's a fresh copy every run, since an
   agent that can edit can change it. Nothing is copied into the worktree, so nothing is

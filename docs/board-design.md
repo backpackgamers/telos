@@ -335,16 +335,8 @@ same commit gets the same text.
 - **Imports:** a `CLAUDE.md` that's just `@AGENTS.md` is common. How a file imports
   another is the vendor's syntax, so the `Vendor` follows it. The same text is given
   only once, however many ways it comes.
-- **A way to turn them off,** for a repo whose `CLAUDE.md` is long, or written for people
-  at a terminal. In the workspace, since they're the repo's, so every goal built from
-  the Project gets the same, and the goal says so:
-
-```yaml
-# the Project, and so the goals built from it
-workspace:
-  path: ../app
-  repoInstructions: false   # don't give agents the repo's AGENTS.md and CLAUDE.md. Default: true
-```
+- **Always given,** as at a terminal: there's no way to turn them off. A repo whose
+  `CLAUDE.md` doesn't suit its agents changes the file.
 
 **The goal's `instructions` are for what the repo doesn't have:** a team's rules kept
 elsewhere, rules for working in telos, such as how to write a goal branch's commits, or

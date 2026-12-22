@@ -242,13 +242,6 @@ describe("agents", () => {
     expect(goal && goal.ok && goal.goal.agents["coder"]?.instructions).toEqual(["You code.", "../../shared/coding.md", "../../shared/team/My Notes/style.txt", "Keep notes.txt short."]);
   });
 
-  it("pass the workspace's repoInstructions on to the goal", async () => {
-    write("projects/app.yaml", PROJECT.replace("  base: main\n", "  base: main\n  repoInstructions: false\n"));
-    const result = await build();
-    const goal = result.ok && parseGoal(result.text);
-    expect(goal && goal.ok && goal.goal.workspace.repoInstructions).toBe(false);
-  });
-
   it("are fields, an agent file or a vendor agent's name", async () => {
     write("shared/team.yaml", TEAM.replace(/  coder:\n[^]*?You code\.\n/, "  coder: ./team/coder.md\n"));
     expect(await errors()).toEqual([

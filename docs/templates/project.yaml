@@ -12,7 +12,6 @@ workspace:
   isolation: worktree # or none
   base: main # worktree only
   setup: pnpm install # optional
-  repoInstructions: true # optional: false keeps the repo's AGENTS.md and CLAUDE.md from agents
 
 guardrails:
   maxRounds: 3 # for each step

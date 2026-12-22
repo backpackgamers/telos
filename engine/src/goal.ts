@@ -19,8 +19,6 @@ export type Workspace = {
   /** As written: may be relative to the goal file's folder. Missing: the caller has to give one. */
   path?: string;
   setup?: string;
-  /** Whether agents get the repo's AGENTS.md, and their vendor's file, such as CLAUDE.md. Missing: they do. */
-  repoInstructions?: boolean;
 } & (
   | { isolation: "none" }
   /** Without `base`, the branch must already exist. */

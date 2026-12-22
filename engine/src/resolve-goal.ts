@@ -244,7 +244,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
    * imports. Read as skills are: from the commit the work starts from.
    */
   const repoInstructionsOf = async (vendor: Vendor): Promise<string[]> => {
-    if (!found || goal.workspace.repoInstructions === false) return [];
+    if (!found) return [];
     const files = found.files;
     const seen = new Set<string>();
     const texts: string[] = [];
