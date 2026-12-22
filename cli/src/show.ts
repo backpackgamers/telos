@@ -44,8 +44,15 @@ const oneLine = (text: string) => {
 /** Prints what happens, as it happens. */
 export function progress(print: (text: string) => void, paint: Paint, verbose: boolean): (event: GoalEvent) => void {
   let folder = "";
+  // Who each agent is, by its role, as the events that start its runs say.
+  const names = new Map<string, string>();
+  const who = (agent: string) => names.get(agent) ?? agent;
   return (event) => {
     switch (event.type) {
+      case "agent_started":
+      case "agent_resumed":
+        if (event.name) names.set(event.agent, event.name);
+        return;
       case "workspace_ready":
         folder = event.path;
         return print(`\nWorking in ${folder}`);
@@ -53,17 +60,17 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
         return print(`\n${paint("bold", event.step)} · round ${event.round} of ${event.maxRounds}`);
       case "agent": {
         const text = agentText(event.event, folder, verbose);
-        return text ? print(paint("dim", indent(`${event.agent}: ${text}`))) : undefined;
+        return text ? print(paint("dim", indent(`${who(event.agent)}: ${text}`))) : undefined;
       }
       case "agent_paused":
-        return print(`  ${event.agent} has a question (${tokensText(event.tokens)} so far)`);
+        return print(`  ${who(event.agent)} has a question (${tokensText(event.tokens)} so far)`);
       case "agent_finished": {
         const { status, tokens, denied } = event;
-        if (event.sessionLost) return print(`  ${event.agent} couldn't go on in its earlier session, so it starts a new one`);
+        if (event.sessionLost) return print(`  ${who(event.agent)} couldn't go on in its earlier session, so it starts a new one`);
         const refused = denied.length > 0 ? `; refused some use of ${denied.join(", ")}` : "";
         // A reviewer's verdict is shown as the gate's.
-        if (event.reply && status === "done") print(paint("dim", indent(`${event.agent}: ${verbose ? clean(event.reply) : oneLine(event.reply)}`)));
-        return print(`  ${event.agent} ${status === "done" ? "finished" : status} (${tokensText(tokens)}${clean(refused)})`);
+        if (event.reply && status === "done") print(paint("dim", indent(`${who(event.agent)}: ${verbose ? clean(event.reply) : oneLine(event.reply)}`)));
+        return print(`  ${who(event.agent)} ${status === "done" ? "finished" : status} (${tokensText(tokens)}${clean(refused)})`);
       }
       case "commit":
         return print(`  committed ${event.commit.slice(0, 10)}`);

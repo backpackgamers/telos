@@ -120,6 +120,14 @@ it("adds up agent runs, turns and the estimated cost, also after resuming", asyn
   expect(second.output).toContain("\n2 agent runs · 4 turns · est. cost $0.01\n");
 });
 
+it("names an agent as the goal does", async () => {
+  write("goals/demo.yaml", GOAL.replace("  coder:\n", "  coder:\n    name: engineer\n"));
+  const checked = await run(["check", "goals/demo.yaml"]);
+  expect(checked.output).toContain("build: engineer as coder (haiku) → approval\n");
+  const { output } = await run(["run", "goals/demo.yaml"]);
+  expect(output).toContain("  engineer: Built it.\n  engineer finished (");
+});
+
 it("checks a goal without running it", async () => {
   const { code, output } = await run(["check", "goals/demo.yaml"]);
   expect(code, output).toBe(0);

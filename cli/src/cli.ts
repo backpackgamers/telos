@@ -243,9 +243,11 @@ function describe(goal: ResolvedGoal): string {
     `${goal.name}: ${clean(goal.objective).split("\n")[0]}`,
     `  in ${workspace.path}${workspace.isolation === "worktree" ? `, on ${workspace.create ? "a new" : "the existing"} branch ${workspace.branch}` : ", in the folder itself"}`,
   ];
+  // Who plays the role, as the goal names it: steps name the role.
+  const who = (role: string) => (agents[role]?.name ? `${agents[role].name} as ${role}` : role);
   for (const step of steps) {
-    const gates = step.gates.map((g) => (g.type === "check" ? `check (${g.command})` : g.type === "review" ? `review (${g.agent}, ${agents[g.agent]?.model})` : "approval"));
-    lines.push(`  ${step.id}: ${step.agent} (${agents[step.agent]?.model})${gates.map((g) => ` → ${g}`).join("")}`);
+    const gates = step.gates.map((g) => (g.type === "check" ? `check (${g.command})` : g.type === "review" ? `review (${who(g.agent)}, ${agents[g.agent]?.model})` : "approval"));
+    lines.push(`  ${step.id}: ${who(step.agent)} (${agents[step.agent]?.model})${gates.map((g) => ` → ${g}`).join("")}`);
   }
   const { resume } = goal;
   if (resume) {
@@ -270,8 +272,8 @@ async function approve(request: ApprovalRequest, print: Terminal["print"], ask: 
   }
 }
 
-async function answer({ agent, question, signal }: QuestionRequest, print: Terminal["print"], ask: NonNullable<Terminal["ask"]>): Promise<string> {
-  print(`\n${agent} needs your input:\n\n${indent(clean(question))}\n`);
+async function answer({ agent, name, question, signal }: QuestionRequest, print: Terminal["print"], ask: NonNullable<Terminal["ask"]>): Promise<string> {
+  print(`\n${name ?? agent} needs your input:\n\n${indent(clean(question))}\n`);
   let given = "";
   while (!given) given = (await ask("Your answer: ", signal)).trim();
   return given;

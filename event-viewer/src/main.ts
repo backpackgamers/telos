@@ -84,6 +84,10 @@ function showStats(events: GoalEvent[]): void {
   console.log(`working ${seconds(stats.workMs)}, waiting for you ${seconds(stats.waitingMs)}`);
   console.log(`${stats.questions} questions, ${stats.approvals.asked} approvals (${stats.approvals.sentBack} sent back)`);
 
+  // Who each agent is, by its role, as the events that start its runs say.
+  const names = new Map(events.flatMap((e) => ((e.type === "agent_started" || e.type === "agent_resumed") && e.name ? [[e.agent, e.name] as const] : [])));
+  const who = (agent: string) => (names.has(agent) ? `${names.get(agent)} as ${agent}` : agent);
+
   console.log("\nEach agent run, from its agent_finished event:");
   console.table(
     events.flatMap((e) => {
@@ -91,7 +95,7 @@ function showStats(events: GoalEvent[]): void {
       const { agentRun, agent, role, model, step, round, status, tokens, costUsd, turns, ms } = e;
       return {
         "agent run": agentRun,
-        agent: `${agent} (${role})`,
+        agent: `${who(agent)} (${role})`,
         model,
         where: `${step}, round ${round}`,
         status,
@@ -108,7 +112,7 @@ function showStats(events: GoalEvent[]): void {
   console.table([
     ...stats.steps.flatMap((s) => [
       ...s.rounds.map((r) => row(`${s.step}, round ${r.round}`, r, r.gates.map((g) => `${g.gate} ${g.passed ? "passed" : "failed"}`).join(", "))),
-      ...s.agents.map((a) => row(`${s.step}, ${a.agent} (${a.role})`, a)),
+      ...s.agents.map((a) => row(`${s.step}, ${who(a.agent)} (${a.role})`, a)),
     ]),
     row("everything", stats),
   ]);
