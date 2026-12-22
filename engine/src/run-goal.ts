@@ -10,7 +10,7 @@ import type { Gate, Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { countedTokens, skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
-import type { GoalState, Session, StepState } from "./state.ts";
+import { extraRounds, type GoalState, type Session, type StepState } from "./state.ts";
 import { Worktree } from "./worktree.ts";
 
 export interface RunGoalOptions {
@@ -266,8 +266,7 @@ class GoalRun {
       this.#worktree = await Worktree.open(workspace, this.#options.worktreesDir ?? "", this.#goal.resume !== undefined);
     }
     this.#path = this.#worktree?.path ?? workspace.path;
-    const started = this.#state.workspace.startCommit;
-    this.#emit({ type: "workspace_ready", path: this.#path, ...(this.#worktree && { branch: this.#worktree.branch, ...(started && { startCommit: started }) }) });
+    this.#emit({ type: "workspace_ready", path: this.#path, ...(this.#worktree && { branch: this.#worktree.branch }) });
     await this.#save();
 
     const { current } = this.#state;
@@ -300,7 +299,7 @@ class GoalRun {
     if (current?.step === step.id) {
       const { maxRounds } = this.#goal.guardrails;
       // maxRounds was changed, so it's the total now.
-      if (current.extraRounds > 0 && current.extraFor !== maxRounds) {
+      if (current.extraRounds > 0 && extraRounds(current, maxRounds) === 0) {
         current.extraRounds = 0;
         delete current.extraFor;
       }

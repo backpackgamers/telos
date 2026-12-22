@@ -17,7 +17,7 @@ export {
 export type * from "./runner.ts";
 export { countedTokens, skillFolder, skillsSection } from "./runner.ts";
 export { runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type RunGoalOptions } from "./run-goal.ts";
-export type { GoalState } from "./state.ts";
+export { extraRounds, type GoalState } from "./state.ts";
 export { summarize, type AgentStats, type GoalStats, type RoundStats, type StepStats, type Usage } from "./summarize.ts";
 export { partsV1alpha1 } from "./v1alpha1.ts";
 export { findRepoAgent, listRepoAgents, type RepoAgentEntry, type RepoAgentResult } from "./repo-agents.ts";

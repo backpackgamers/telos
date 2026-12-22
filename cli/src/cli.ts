@@ -4,7 +4,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@telos/engine";
 import { build } from "./build.ts";
-import { configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
+import { buildErrorText, configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
 import { clean, indent, painter, progress, tokensText, usageText } from "./show.ts";
 
@@ -138,7 +138,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   }
   const parsedGoal = parseGoal(text);
   if (!parsedGoal.ok) {
-    return mistake(parsedGoal.errors.map((e) => `${file}:${e.line}  ${e.path ? `${e.path}: ` : ""}${e.message}`).join("\n"));
+    return mistake(parsedGoal.errors.map((e) => buildErrorText({ file, ...e })).join("\n"));
   }
   const goalDir = path.dirname(goalFile);
   const workspacePath = values.workspace !== undefined ? path.resolve(terminal.cwd, values.workspace) : undefined;
@@ -169,7 +169,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     ...(workspacePath !== undefined && { workspacePath }),
     ...(resume && { resume }),
   });
-  if (!resolved.ok) return mistake(resolved.errors.map((e) => `${file}  ${e.path}: ${e.message}`).join("\n"));
+  if (!resolved.ok) return mistake(resolved.errors.map((e) => buildErrorText({ file, ...e })).join("\n"));
   const { goal } = resolved;
 
   print(describe(goal));

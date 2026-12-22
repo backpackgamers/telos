@@ -30,7 +30,7 @@ import {
 } from "@telos/builder";
 import {
   countedTokens,
-  expandHome,
+  extraRounds,
   parseGoal,
   resolveGoal,
   runGoal,
@@ -440,8 +440,7 @@ export class Board {
   async changes(id: string): Promise<{ ok: true; changes: BranchChanges } | { ok: false; errors: string[] }> {
     const branch = this.#branchOf(id);
     if (!branch.ok) return branch;
-    const start = this.#options.store.events(id).find((e) => e.type === "workspace_ready")?.startCommit;
-    const found = await branchChanges(branch.folder, branch.branch, branch.base, start);
+    const found = await branchChanges(branch.folder, branch.branch, branch.base, branch.startCommit);
     return found.ok ? found : { ok: false, errors: [found.error] };
   }
 
@@ -461,17 +460,19 @@ export class Board {
     return result.ok ? result : { ok: false, errors: [result.error], ...(result.files && { files: result.files }) };
   }
 
-  /** The repo folder, branch and base of a started goal that has a worktree. */
-  #branchOf(id: string): { ok: true; folder: string; branch: string; base: string } | { ok: false; errors: string[] } {
-    const row = this.#options.store.goal(id);
+  /**
+   * The repo folder, branch and first commit of a started goal that has a worktree, as the
+   * engine saved them when it set the goal up, and the base its goal file names.
+   */
+  #branchOf(id: string): { ok: true; folder: string; branch: string; base: string; startCommit?: string } | { ok: false; errors: string[] } {
+    const { store } = this.#options;
+    const row = store.goal(id);
     if (!row) return { ok: false, errors: ["there's no such goal"] };
-    if (row.goalText === undefined || row.goalDir === undefined) return { ok: false, errors: ["it hasn't started, so it has no branch yet"] };
-    const parsed = parseGoal(row.goalText);
-    if (!parsed.ok) return { ok: false, errors: ["its goal file can't be read"] };
-    const { workspace } = parsed.goal;
-    if (workspace.isolation !== "worktree" || !workspace.branch || !workspace.base) return { ok: false, errors: ["it works in the folder as it is, so it has no branch"] };
-    if (!workspace.path) return { ok: false, errors: ["its goal file doesn't say where the repo is"] };
-    return { ok: true, folder: path.resolve(row.goalDir, expandHome(workspace.path)), branch: workspace.branch, base: workspace.base };
+    const workspace = store.progress(id)?.workspace;
+    if (row.goalText === undefined || !workspace) return { ok: false, errors: ["it hasn't started, so it has no branch yet"] };
+    const base = planOf(row.goalText)?.base;
+    if (workspace.isolation !== "worktree" || !workspace.branch || !base) return { ok: false, errors: ["it works in the folder as it is, so it has no branch"] };
+    return { ok: true, folder: workspace.path, branch: workspace.branch, base, ...(workspace.startCommit && { startCommit: workspace.startCommit }) };
   }
 
   /**
@@ -593,10 +594,10 @@ export class Board {
 
   async #resolve(text: string, goalDir: string, resume: ReturnType<Store["progress"]>) {
     const parsed = parseGoal(text);
-    if (!parsed.ok) return { ok: false as const, errors: parsed.errors.map((e) => `line ${e.line}${e.path ? `, ${e.path}` : ""}: ${e.message}`) };
+    if (!parsed.ok) return { ok: false as const, errors: parsed.errors.map((e) => buildErrorText({ file: "the goal file", ...e })) };
     try {
       const resolved = await resolveGoal(parsed.goal, { goalDir, ...(resume && { resume }) });
-      return resolved.ok ? resolved : { ok: false as const, errors: resolved.errors.map((e) => (e.path ? `${e.path}: ${e.message}` : e.message)) };
+      return resolved.ok ? resolved : { ok: false as const, errors: resolved.errors.map((e) => buildErrorText(e)) };
     } catch (err) {
       return { ok: false as const, errors: [messageOf(err)] };
     }
@@ -666,12 +667,12 @@ export class Board {
     return steps && steps.length > 1 ? { steps: steps.map((s) => s.id) } : undefined;
   }
 
-  /** What the engine will add to maxRounds when the goal is resumed: as it does, only while maxRounds is unchanged. */
+  /** What the engine will add to maxRounds when the goal is resumed. */
   #extraRounds(row: GoalRow): { extraRounds: { step: string; rounds: number } } | undefined {
     const current = row.goalText === undefined ? undefined : this.#options.store.progress(row.id)?.current;
-    if (!current || current.extraRounds === 0) return undefined;
-    if (current.extraFor !== planOf(row.goalText!)?.guardrails.maxRounds) return undefined;
-    return { extraRounds: { step: current.step, rounds: current.extraRounds } };
+    const maxRounds = row.goalText === undefined ? undefined : planOf(row.goalText)?.guardrails.maxRounds;
+    const rounds = current && maxRounds !== undefined ? extraRounds(current, maxRounds) : 0;
+    return rounds > 0 ? { extraRounds: { step: current!.step, rounds } } : undefined;
   }
 
   #notify(id: string): void {

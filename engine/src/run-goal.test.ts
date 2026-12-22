@@ -102,12 +102,6 @@ describe("one worktree for the whole goal", () => {
     expect(git("status", "--porcelain")).toBe(""); // the repo's own folder is untouched
   });
 
-  it("says where the work started, so what it changed can be seen after a merge", async () => {
-    const start = git("rev-parse", "main");
-    const { events } = await run(goal([{}]), { coder: (r) => write(r, "1.txt", "x") });
-    expect(events.find((e) => e.type === "workspace_ready")).toMatchObject({ branch: "goals/g", startCommit: start });
-  });
-
   it("is gone on in by a later goal on the same branch", async () => {
     await run(goal([{}]), { coder: (r) => write(r, "1.txt", "x") });
     const next = goal([{}], { workspace: { path: app(), isolation: "worktree", branch: "goals/g", create: false, startCommit: git("rev-parse", "goals/g") } });

@@ -524,8 +524,8 @@ into its base. The page is React, in `board/web/`.
 1. ~~**Merge** a passed goal's branch into its base, with the branch's changes and
    diffs.~~ Built. The board merges in the project folder, which must have the base
    checked out and nothing uncommitted; a conflict is aborted, so nothing is left half
-   done; nothing is pushed. The diff starts where the goal started (the engine's
-   `workspace_ready` event says), so a merged goal still shows its work. Still to do:
+   done; nothing is pushed. The diff starts where the goal started (the
+   engine's saved progress says), so a merged goal still shows its work. Still to do:
    delete the branch and its worktree, and a follow-up goal on the same branch.
 2. ~~**Raise a limit and resume:** `maxTokens`, `maxRounds` or `maxMinutes`, for that
    goal only.~~ Built, with no new action: a stopped goal's Limits panel has Change,

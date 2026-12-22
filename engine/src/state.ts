@@ -92,3 +92,12 @@ export type GoalState = z.output<typeof goalState>;
 export type StepState = NonNullable<GoalState["current"]>;
 export type Question = NonNullable<StepState["question"]>;
 export type Session = NonNullable<Question["session"]>;
+
+/**
+ * The rounds a person gave a step on top of `maxRounds`, by sending work back on its last
+ * one. Only while the goal file's maxRounds is the one they were added to: a changed
+ * maxRounds is the total someone chose.
+ */
+export function extraRounds(current: Pick<StepState, "extraRounds" | "extraFor">, maxRounds: number): number {
+  return current.extraFor === maxRounds ? current.extraRounds : 0;
+}

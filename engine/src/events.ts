@@ -43,12 +43,8 @@ interface GateRun extends Place {
 export type EventBody =
   /** The first event, and again each time the run is resumed. `path` is the goal's workspace. */
   | { type: "goal_started"; goal: string; path: string; resumed: boolean }
-  /**
-   * `path` is where the work happens: the worktree, if there is one. With a worktree,
-   * `startCommit` is the commit the goal's work started from, so its changes are
-   * `startCommit..branch`, even after the branch is merged.
-   */
-  | { type: "workspace_ready"; path: string; branch?: string; startCommit?: string }
+  /** `path` is where the work happens: the worktree, if there is one. */
+  | { type: "workspace_ready"; path: string; branch?: string }
   | ({ type: "round_started"; maxRounds: number } & Place)
   | ({ type: "agent_started"; model: string; prompt: string } & AgentRun)
   /** What the agent says and does: its terminal. */
