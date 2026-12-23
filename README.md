@@ -72,6 +72,11 @@ skills it could read. It's deleted when the goal passes, unless you run it with
 `--archive`: then it's moved to `~/.telos/history`, with how it ended in `result.json`.
 `node event-viewer/src/main.ts <folder>/events.jsonl` adds up its stats.
 
+### The board
+
+`telos board` opens a page on your computer to run goals from, and to answer and approve
+them. Ctrl+C stops it. See [`board/`](board/README.md).
+
 ### Build goals from shared parts
 
 Writing whole goal files gets repetitive. Instead, keep the parts they share in a few

@@ -13,7 +13,8 @@ function onInterrupt() {
   console.log("\nStopping, and keeping the work so far. Ctrl+C again quits at once.");
   stop.abort();
 }
-process.on("SIGINT", onInterrupt);
+// The board gets Ctrl+C too, and stops by itself: this only waits for it.
+process.on("SIGINT", process.argv[2] === "board" ? () => {} : onInterrupt);
 
 async function ask(question: string, signal: AbortSignal): Promise<string> {
   const lines = createInterface({ input: stdin, output: stdout });

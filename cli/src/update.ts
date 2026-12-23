@@ -1,11 +1,12 @@
 // `telos update`: gets the newest telos into the folder it's installed from, and gets it
 // ready. What's in ~/.telos isn't its business: each part upgrades its own when it's next used.
-import { spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { runGit } from "@telos/git";
+import { BUILD_PAGE, runningBoard } from "./board.ts";
 import { isRunning, type Run } from "./runs.ts";
+import { runShell } from "./shell.ts";
 
 export interface UpdateOptions {
   /** The folder telos is installed from: its git clone. */
@@ -21,14 +22,14 @@ export interface UpdateOptions {
 /** What a new telos needs before it can be used. */
 const STEPS: [says: string, command: string][] = [
   ["Installing what it needs", "pnpm install --frozen-lockfile"],
-  ["Building the board's page", "pnpm --filter @telos/board build"],
+  ["Building the board's page", BUILD_PAGE],
 ];
 
 export async function update({ root, runsDir, boardFile, print, run = (command) => runShell(command, root) }: UpdateOptions): Promise<{ ok: true } | { ok: false; message: string }> {
   // Programs that are running would load some new files among the old.
   const running = await runningGoals(runsDir);
   if (running.length > 0) return { ok: false, message: `Goals are running: ${running.join(", ")}. Wait for them, or stop them first: telos resume goes on with them.` };
-  if (await boardRunning(boardFile)) return { ok: false, message: "The board is running. Stop it first, with Ctrl+C where it runs: its goals can be resumed." };
+  if (await runningBoard(boardFile)) return { ok: false, message: "The board is running. Stop it first, with Ctrl+C where it runs: its goals can be resumed." };
 
   const before = await commitIn(root);
   if (!before) return { ok: false, message: `${root} isn't a git clone, so it can't be updated from here.` };
@@ -72,26 +73,4 @@ async function runningGoals(runsDir: string): Promise<string[]> {
     }
   }
   return found;
-}
-
-/** Its process may be gone, and another have its number: so it has to answer too. */
-async function boardRunning(boardFile: string): Promise<boolean> {
-  try {
-    const { pid, port } = JSON.parse(await readFile(boardFile, "utf8")) as { pid: number; port: number };
-    if (!isRunning({ pid } as Run)) return false;
-    const { ok } = await fetch(`http://127.0.0.1:${port}/api/projects`, { signal: AbortSignal.timeout(3000) });
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-function runShell(command: string, cwd: string): Promise<{ ok: boolean; output: string }> {
-  return new Promise((resolve) => {
-    const child = spawn(command, { cwd, shell: true, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-    let output = "";
-    for (const stream of [child.stdout, child.stderr]) stream.setEncoding("utf8").on("data", (text: string) => (output += text));
-    child.on("error", (err) => resolve({ ok: false, output: err.message }));
-    child.on("close", (code) => resolve({ ok: code === 0, output }));
-  });
 }

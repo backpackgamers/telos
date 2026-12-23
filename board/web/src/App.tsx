@@ -156,7 +156,7 @@ function Unreachable() {
           ) : (
             <>
               <p>It may have been stopped. Start it again:</p>
-              <pre className="block">pnpm --filter @telos/board start</pre>
+              <pre className="block">telos board</pre>
             </>
           )}
           <p className="hint">This page connects by itself once it's up.</p>

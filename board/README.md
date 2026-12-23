@@ -5,9 +5,10 @@ SQLite. The plan is in [`docs/board-design.md`](../docs/board-design.md), and th
 it's heading for are in [`docs/board-mockups/`](../docs/board-mockups/index.html).
 
 ```sh
-pnpm --filter @telos/board build   # the page, into dist/. telos update does it too
-pnpm --filter @telos/board start   # http://localhost:4380, or set TELOS_BOARD_PORT
+telos board   # http://localhost:4380, or give --port
 ```
+
+It opens the browser, unless you give `--no-open`, and builds the page if it hasn't been.
 
 To work on the board, run `pnpm --filter @telos/board dev` instead. It runs two
 scripts side by side: `dev:page`, Vite serving the page on http://localhost:4381 and
