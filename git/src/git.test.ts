@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { branchChanges, commitOf, filesAt, hasBranch, inspectFolder, isRepoRoot, mergeBranch, readAt, Worktree } from "./index.ts";
+import { compareLink } from "./remote.ts";
+import { branchChanges, branchesOf, commitOf, filesAt, hasBranch, inspectFolder, isRepoRoot, mergeBranch, pushBranch, readAt, switchBranch, Worktree } from "./index.ts";
 
 let dir: string;
 let repo: string;
@@ -79,4 +80,47 @@ test("a merge refuses uncommitted changes, and leaves a conflict as it was", asy
   expect(await mergeBranch(repo, "goals/g", "main")).toMatchObject({ ok: false, files: ["a.txt"] });
   expect(git("status", "--porcelain")).toBe("");
   expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("mine\n");
+});
+
+test("switches a folder's branch, and lists those it can be on", async () => {
+  await worked();
+  write(repo, "a.txt", "mine\n");
+  expect(await switchBranch(repo, "feature/x", { create: true })).toEqual({ ok: true });
+  expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("mine\n"); // came along
+  // Not goals/g: it's in a worktree.
+  expect(await branchesOf(repo)).toEqual({ current: "feature/x", branches: ["feature/x", "main"] });
+  expect(await switchBranch(repo, "main", { create: true })).toEqual({ ok: false, error: "the repo has a branch main already" });
+  expect(await switchBranch(repo, "nope", { create: false })).toEqual({ ok: false, error: "the repo has no branch nope" });
+
+  git("commit", "--quiet", "-am", "mine");
+  write(repo, "a.txt", "more\n");
+  expect(await switchBranch(repo, "main", { create: false })).toMatchObject({ ok: false, error: expect.stringContaining("a.txt") });
+  expect((await branchesOf(repo)).current).toBe("feature/x");
+});
+
+test("pushes a branch, and never over what's there", async () => {
+  const { worktree } = await worked();
+  expect(await pushBranch(repo, "goals/g", "main")).toMatchObject({ ok: false, error: expect.stringContaining("no remote") });
+  const remote = path.join(dir, "remote.git");
+  execFileSync("git", ["init", "--quiet", "--bare", remote]);
+  git("remote", "add", "company", remote);
+  // Hosts such as GitLab reply with a link.
+  writeFileSync(path.join(remote, "hooks/post-receive"), "#!/bin/sh\necho 'To open one, visit:'\necho '  https://git.example.com/new?b=g'\n", { mode: 0o755 });
+  expect(await pushBranch(repo, "goals/g", "main")).toEqual({ ok: true, remote: "company", link: "https://git.example.com/new?b=g" });
+  const there = () => execFileSync("git", ["rev-parse", "goals/g"], { cwd: remote, encoding: "utf8" }).trim();
+  const pushed = there();
+  expect(pushed).toBe(git("rev-parse", "goals/g"));
+
+  execFileSync("git", ["reset", "--quiet", "--hard", "HEAD~1"], { cwd: worktree.path });
+  write(worktree.path, "a.txt", "three\n");
+  await worktree.commit("other");
+  expect(await pushBranch(repo, "goals/g", "main")).toMatchObject({ ok: false, error: expect.stringContaining("rejected") });
+  expect(there()).toBe(pushed);
+});
+
+test("links to a pull request on GitHub, without what's secret in the remote's URL", () => {
+  const link = "https://github.com/o/r/compare/main...goals/g?expand=1";
+  for (const url of ["https://github.com/o/r.git", "https://me:secret@github.com/o/r", "git@github.com:o/r.git", "ssh://git@github.com:22/o/r.git"]) expect(compareLink(url, "goals/g", "main")).toBe(link);
+  expect(compareLink("git@github.example.com:o/r.git", "a#b")).toBe("https://github.example.com/o/r/compare/a%23b?expand=1");
+  for (const url of ["https://gitlab.com/o/r.git", "C:/repos/github.com/r", "/srv/o/r.git", ""]) expect(compareLink(url, "b", "main")).toBeUndefined();
 });

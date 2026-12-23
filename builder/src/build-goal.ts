@@ -6,6 +6,7 @@ import path from "node:path";
 import { expandHome, findRepoAgent, listRepoAgents, parseFile, parseGoal, type FileResult, type RepoAgentEntry } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
+import { repoOf } from "./repo-of.ts";
 import { AGENT, LOOP, PROJECT, TEAM, type AgentFile, type LoopFile, type ProjectFile, type TeamFile } from "./sources.ts";
 
 /**
@@ -279,18 +280,6 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       return { file, path: at, message };
     }),
   };
-}
-
-/**
- * The repo whose vendor agents a project's goals can use, as building reads them: as
- * `base` is now, or the folder as it is without a worktree. `root` is missing when the
- * workspace's path is relative and the project has no folder to start it from.
- */
-function repoOf(project: { data: ProjectFile; dir?: string }): { root?: string; ref?: string } {
-  const { workspace } = project.data;
-  const written = expandHome(workspace.path);
-  const root = path.isAbsolute(written) ? path.normalize(written) : project.dir !== undefined ? path.resolve(project.dir, written) : undefined;
-  return { ...(root !== undefined && { root }), ...(workspace.isolation === "worktree" && { ref: workspace.base }) };
 }
 
 /** The vendor agents a team can name for this project's goals, each usable or saying why not. */

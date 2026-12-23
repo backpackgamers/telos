@@ -522,7 +522,8 @@ starter set), a team for each goal from the library's agents and the repo's vend
 agents, the columns, and the goal window. The window has the goal's result and log, its
 limits (which can be raised, then resumed), the rounds of every step, the live log,
 questions and approvals, and its Changes tab: what the goal changed, with diffs, and
-merging a passed goal's branch into its base. Its Goal tab shows the goal's details or
+merging a passed goal's branch into its base, or pushing it for a pull request. The
+project's settings switch it to another branch, new or not. The window's Goal tab shows the goal's details or
 its goal file. Cards and parts say who each agent is, by the `name` the builder puts in
 the goal file, not by a lookup in the board. The look follows groundctrl's: its Lagoon
 palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, and all
@@ -555,17 +556,17 @@ of telos's git is in `@telos/git`.
 12. Keep detail for a while: drop old goals' events and prompts, but keep their
     summaries and final diffs.
 13. Finished cards leave the board after a few days, and Search finds them.
-14. `telos board`, which starts the board and opens it.
 
 **The CLI:**
-15. `telos changes` and `telos merge`, for a goal run from the command line, with
-    `@telos/git`'s `branchChanges` and `mergeBranch`, as the board does.
+14. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+    line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
+    board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-16. The engine doesn't save a goal's base in its progress, so the board reads it from
+15. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-17. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
+16. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
     Changes tab) both list what changed since a commit. One could use the other, if
     item 5 needs diffs per round.
 

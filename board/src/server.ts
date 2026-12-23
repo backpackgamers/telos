@@ -112,6 +112,14 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     }
     case "GET /projects/:/agents":
       return send(res, 200, await board.repoAgents(param));
+    case "GET /projects/:/branches":
+      return send(res, 200, await board.branches(param));
+    case "POST /projects/:/branch": {
+      const { branch, create } = await body(req);
+      if (typeof create !== "boolean") throw new HttpError(400, "say whether the branch is new: { branch, create }");
+      const switched = await board.switchProject(param, text(branch, "branch"), create);
+      return send(res, switched.ok ? 200 : 409, switched);
+    }
     case "DELETE /projects/:":
       return done(res, board.deleteProject(param));
 
@@ -183,6 +191,10 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     case "POST /goals/:/merge": {
       const merged = await board.merge(param);
       return send(res, merged.ok ? 200 : 409, merged);
+    }
+    case "POST /goals/:/push": {
+      const pushed = await board.push(param);
+      return send(res, pushed.ok ? 200 : 409, pushed);
     }
     case "POST /goals/:/stop":
       return done(res, board.stop(param) ? { ok: true } : { ok: false, errors: ["it isn't running"] }, 409);

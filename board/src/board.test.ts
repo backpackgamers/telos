@@ -362,6 +362,29 @@ describe("a passed goal", () => {
     expect(app("status", "--porcelain")).toBe("");
   });
 
+  it("is pushed for a pull request, without merging it", async () => {
+    const id = await passed();
+    expect(await t.board.push(id)).toMatchObject({ ok: false, errors: [expect.stringContaining("no remote")] });
+    execFileSync("git", ["init", "-q", "--bare", t.at("remote.git")]);
+    app("remote", "add", "origin", t.at("remote.git"));
+    expect(await t.board.push(id)).toEqual({ ok: true, remote: "origin" });
+    expect(app("ls-remote", "--heads", "origin")).toContain("refs/heads/goals/make-it-work");
+    expect(await t.board.changes(id)).toMatchObject({ changes: { merged: false } });
+  });
+
+  it("starts from the branch the project is switched to", async () => {
+    const id = await passed();
+    const { id: projectId } = t.board.projects()[0]!;
+    expect(await t.board.switchProject(projectId, "feature", true)).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature\n") });
+    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"] });
+    expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
+    // One that started before keeps its base.
+    expect(await t.board.changes(id)).toMatchObject({ changes: { base: "main" } });
+    expect(await t.board.switchProject(projectId, "main", true)).toEqual({ ok: false, errors: ["the repo has a branch main already"] });
+    expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
+    expect(await t.board.switchProject("nope", "x", true)).toEqual({ ok: false, errors: ["there's no such project"] });
+  });
+
   it("is the only kind merged here", async () => {
     const { id } = await t.goal();
     expect(await t.board.changes(id)).toEqual({ ok: false, errors: ["it hasn't started, so it has no branch yet"] });
@@ -373,6 +396,7 @@ describe("a passed goal", () => {
     expect(t.board.stop(id)).toBe(true);
     await t.until(id, "stopped");
     expect(await t.board.merge(id)).toEqual({ ok: false, errors: ["only a goal that passed is merged here"] });
+    expect(await t.board.push(id)).toEqual({ ok: false, errors: ["only a goal that passed is pushed here"] });
     expect(await t.board.changes("nope")).toEqual({ ok: false, errors: ["there's no such goal"] });
   });
 });

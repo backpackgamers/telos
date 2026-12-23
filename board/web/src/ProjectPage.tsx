@@ -1,7 +1,7 @@
-// A project's settings: its name, and its Project file as YAML. They're used by goals
+// A project's settings: its name, its branch, and its Project file as YAML. They're used by goals
 // that haven't started: a goal that has keeps the goal file it was built with.
-import { useState } from "react";
-import { send, type GoalSummary, type ProjectSummary } from "./api.ts";
+import { useEffect, useState } from "react";
+import { send, useBranches, type GoalSummary, type ProjectSummary } from "./api.ts";
 import { problemText } from "./LibraryPage.tsx";
 import { go } from "./router.ts";
 import { Errors } from "./ui.tsx";
@@ -36,6 +36,7 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
           <h1>{project.name}</h1>
           <span className="muted small">The project's settings, for goals that haven't started</span>
         </div>
+        <BranchPanel project={project} unsaved={yaml !== project.yaml} switched={async (text) => (setYaml(text), setSaved(false), await reload())} />
         <section className="panel">
           <div className="body stack loose">
             <label className="field">
@@ -71,5 +72,74 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
         </section>
       </div>
     </main>
+  );
+}
+
+/** The branch new goals start from, and switching to another: the folder and the project file together. */
+function BranchPanel({ project, unsaved, switched }: { project: ProjectSummary; unsaved: boolean; switched: (yaml: string) => Promise<void> }) {
+  const found = useBranches(project.id);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<string[]>();
+  const { reload } = found;
+  // Saving the project file may have changed its base.
+  useEffect(() => void reload(), [project.yaml, reload]);
+  // A folder that isn't a repo has no branches, and a file with mistakes says so below.
+  if (!found.data?.ok) return null;
+  const { base, current, branches } = found.data;
+  const branch = name.trim();
+  const exists = branches.includes(branch);
+
+  const change = async (to: string, create: boolean) => {
+    setBusy(true);
+    const done = await send<{ yaml: string }>("POST", `/api/projects/${project.id}/branch`, { branch: to, create });
+    setErrors(done.ok ? undefined : done.errors);
+    if (done.ok) {
+      setName("");
+      await switched(done.yaml);
+    }
+    await reload();
+    setBusy(false);
+  };
+
+  return (
+    <section className="panel">
+      <header>
+        <h3>
+          Goals start from <span className="mono">{base}</span>
+        </h3>
+      </header>
+      <form className="body stack" onSubmit={(e) => (e.preventDefault(), void change(branch, !exists))}>
+        {current !== base && (
+          <div className="notice small spread">
+            <span>
+              The project folder is {current ? <>on <span className="mono">{current}</span></> : "not on a branch"}, so goals can't be merged into {base} yet.
+            </span>
+            {current && (
+              <button type="button" className="btn small" disabled={busy || unsaved} onClick={() => change(current, false)}>
+                Use {current}
+              </button>
+            )}
+          </div>
+        )}
+        <div className="row">
+          <input className="input mono" aria-label="Branch" placeholder="my-feature" list="project-branches" spellCheck={false} value={name} onChange={(e) => (setName(e.target.value), setErrors(undefined))} />
+          <datalist id="project-branches">
+            {branches.filter((b) => b !== base).map((b) => (
+              <option key={b} value={b} />
+            ))}
+          </datalist>
+          <button className="btn primary confirm" style={{ whiteSpace: "nowrap" }} disabled={busy || unsaved || !branch || (branch === base && branch === current)}>
+            {exists || !branch ? "Switch" : "Create and switch"}
+          </button>
+        </div>
+        <Errors errors={errors} />
+        <span className="hint">
+          {unsaved
+            ? "Save the project file first."
+            : `Checks the branch out in the project folder, and sets base in the project file. A new one starts from ${current ? `the last commit on ${current}` : "the commit checked out"}. Goals that have started keep the base they have.`}
+        </span>
+      </form>
+    </section>
   );
 }

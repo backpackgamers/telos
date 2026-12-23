@@ -7,10 +7,10 @@ export interface GitOutput {
   stderr: string;
 }
 
-/** What git printed, as it printed it, and whether it worked. Throws only if git can't be run. */
-export function runGit(cwd: string, args: string[]): Promise<GitOutput> {
+/** What git printed, as it printed it, and whether it worked. `env` is added to this process's. Throws only if git can't be run. */
+export function runGit(cwd: string, args: string[], env?: Record<string, string>): Promise<GitOutput> {
   return new Promise((resolve, reject) => {
-    execFile("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+    execFile("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true, ...(env && { env: { ...process.env, ...env } }) }, (err, stdout, stderr) => {
       if (err && typeof err.code !== "number") reject(new Error(`couldn't run git: ${err.message}`));
       else resolve({ ok: !err, stdout, stderr });
     });

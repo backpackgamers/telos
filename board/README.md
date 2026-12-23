@@ -41,7 +41,8 @@ stays in Ready and says why, so its agents can still be changed.
   waits for a person when the engine asks, and works out a status and a column from
   whether it's running, waiting, or how it ended. Tests drive it with a fake runner.
 - **Git is `@telos/git`'s:** whether a folder is a repo, whether a branch name is free,
-  what a goal's branch changed, and merging it.
+  what a goal's branch changed, and merging or pushing it. Switching a project's branch
+  is the builder's, since it changes the project file too.
 - **`src/store.ts`, `Store`:** the database, `~/.telos/board.db`, through `node:sqlite`.
   Projects; goals, with their choices and then the goal file they run, which is never
   changed; their events, in order, as JSON; and the last progress to resume from.
@@ -67,13 +68,20 @@ there while the goal isn't running, writes the new numbers into the goal's kept 
 Then **Resume**. A new `maxRounds` is the step's total, including rounds a person added
 by sending work back.
 
-## Merging
+## Merging, and pull requests
 
 A goal's **Changes** tab shows what it changed on its branch, with diffs. Once it has
 passed, **Merge into** merges the branch into its base, in the project's own folder.
 The folder must have the base checked out and no uncommitted changes, so the merge
 can't mix with your work. A conflict is aborted, leaving the folder as it was, and
-names the files. Nothing is ever pushed.
+names the files. Merging pushes nothing.
+
+Where changes to the base need a pull request, **Push branch** pushes the goal's branch
+instead, and links to the page to open one on GitHub. It never forces.
+
+To put several goals in one pull request, make a branch for them in the project's
+settings. **Create and switch** checks it out in the project folder and sets `base` in the
+project file, so new goals start from it and merge into it. Then push it yourself.
 
 ## Only for this machine
 

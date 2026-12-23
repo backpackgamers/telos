@@ -6,8 +6,8 @@ use it; neither runs git itself.
 - **`run.ts`:** runs git. `runGit` says what git printed and whether it worked; `git`
   gives what it printed or undefined; `gitOrThrow` throws git's own message.
 - **`repo.ts`:** what a folder is (`inspectFolder`, `isRepoRoot`), its branches and
-  commits (`hasBranch`, `commitOf`), and files as a commit has them (`filesAt`,
-  `readAt`, `readBytesAt`).
+  commits (`hasBranch`, `commitOf`), files as a commit has them (`filesAt`,
+  `readAt`, `readBytesAt`), and the branch a folder is on (`branchesOf`, `switchBranch`).
 - **`worktree.ts`, `Worktree`:** a goal's one folder for its work, on its own branch,
   outside the repo. The engine commits each round there, resets it, and lists what
   changed. Hooks are off and commits are unsigned, since nobody is there to answer.
@@ -15,6 +15,8 @@ use it; neither runs git itself.
   changed, with diffs, from where the goal started; `mergeBranch` merges it into its
   base in the repo's own folder, refusing if that isn't on the base or has uncommitted
   changes, and aborting a conflict. Nothing is pushed.
+- **`remote.ts`, `pushBranch`:** pushes a branch, never forcing, and links to GitHub's page
+  to open a pull request, or to what another host's reply says.
 
 It's named for git, not hidden behind an interface: git is in the goal format itself
 (worktrees, branches, a base, a commit per round), so another tool would mean a new

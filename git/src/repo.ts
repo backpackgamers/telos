@@ -28,6 +28,26 @@ export async function hasBranch(folder: string, branch: string): Promise<boolean
   return (await runGit(folder, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).ok;
 }
 
+/** The branch `folder` is on, and those it could be on: not ones checked out in another worktree, as goals' are. */
+export async function branchesOf(folder: string): Promise<{ current?: string; branches: string[] }> {
+  const out = (await git(folder, ["for-each-ref", "--format=%(HEAD)%09%(refname:lstrip=2)%09%(worktreepath)", "refs/heads"])) ?? "";
+  const all = out.split(/\r?\n/).filter(Boolean).map((line) => line.split("\t") as [head: string, name: string, worktree: string]);
+  const current = all.find(([head]) => head === "*")?.[1];
+  return { ...(current !== undefined && { current }), branches: all.filter(([head, , worktree]) => head === "*" || !worktree).map(([, name]) => name) };
+}
+
+/**
+ * Puts `folder` on `branch`, which with `create` is a new one from where the folder is.
+ * Uncommitted changes come along, and git refuses if they'd be overwritten.
+ */
+export async function switchBranch(folder: string, branch: string, { create }: { create: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const there = await hasBranch(folder, branch);
+  if (create && there) return { ok: false, error: `the repo has a branch ${branch} already` };
+  if (!create && !there) return { ok: false, error: `the repo has no branch ${branch}` };
+  const switched = await runGit(folder, ["switch", "--quiet", ...(create ? ["--no-track", "--create", branch] : ["--no-guess", branch])]);
+  return switched.ok ? { ok: true } : { ok: false, error: `git couldn't switch to ${branch}: ${switched.stderr.trim()}` };
+}
+
 /** Every file under `dir` in `commit`, from the repo's root, with "/". `root` must be the root. */
 export async function filesAt(root: string, commit: string, dir: string): Promise<string[]> {
   const out = await git(root, ["ls-tree", "-r", "-z", "--name-only", commit, "--", dir]);

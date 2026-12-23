@@ -67,6 +67,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   as.
 - **New projects:** `newProject({ folder, base?, test? })` is a project's YAML, with a
   worktree per goal from `base` when the folder is a repo, and the usual limits.
+- **A project's branch:** `switchProject` puts its folder on a branch, new or not, and gives
+  its file with that as `base`. `projectBranches` says what it can switch to.
 - **Parts as text**, such as from a database, build the same goal as their files.
   `{ text, dir, name }`: `dir` is the folder their relative paths start from, and
   without it a relative path is an error. `name` is what errors and the goal's first

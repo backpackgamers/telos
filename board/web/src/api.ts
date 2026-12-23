@@ -2,7 +2,7 @@
 // nothing: what a goal is doing, and what's wrong with a file, come from the server.
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats, RepoAgentEntry, Setup } from "@telos/engine";
-import type { GoalDetail, GoalSummary, LibraryView, ProjectSummary, RoleChoice, Update, Used } from "../../src/board.ts";
+import type { GoalDetail, GoalSummary, LibraryView, ProjectBranches, ProjectSummary, RoleChoice, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RepoAgentEntry, RunnerStatus, Setup, Step } from "@telos/engine";
@@ -50,6 +50,8 @@ export const useLibrary = () => useFetched<LibraryView>("/api/library");
 export const useSetup = () => useFetched<Setup>("/api/setup");
 /** The vendor agents in a project's repo, which a role can choose. */
 export const useRepoAgents = (projectId: string) => useFetched<RepoAgents>(`/api/projects/${projectId}/agents`);
+/** The branch a project's goals start from, and what it can switch to. */
+export const useBranches = (projectId: string) => useFetched<Result<ProjectBranches>>(`/api/projects/${projectId}/branches`);
 export type RepoAgents = { ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: string[] };
 
 /** A role's agent, as the page says it. */

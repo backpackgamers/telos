@@ -17,16 +17,19 @@ import {
   libraryTemplates,
   newProject,
   newTeam,
+  projectBranches,
   repoAgents,
   readConfig,
   readLibrary,
   saveLibraryFile,
   setLimits,
   starterRunners,
+  switchProject,
   type Library,
   type LibraryKind,
   type Limits,
   type Problem,
+  type ProjectBranches,
 } from "@telos/builder";
 import {
   countedTokens,
@@ -47,8 +50,9 @@ import {
   type Setup,
   type Step,
 } from "@telos/engine";
-import { branchChanges, hasBranch, inspectFolder, mergeBranch, type BranchChanges } from "@telos/git";
+import { branchChanges, hasBranch, inspectFolder, mergeBranch, pushBranch, type BranchChanges } from "@telos/git";
 
+export type { ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
 import type { GoalRow, Outcome, Place, ProjectRow, RoleChoice, Store } from "./store.ts";
 
@@ -128,6 +132,8 @@ export interface GoalSummary {
   agents?: string[];
 }
 
+type GoalBranch = { ok: true; folder: string; branch: string; base: string; startCommit?: string } | { ok: false; errors: string[] };
+
 /** What a running goal is doing, for its card. */
 export interface Now {
   step: string;
@@ -192,7 +198,7 @@ export class Board {
   #checked: Setup | undefined;
   readonly #active = new Map<string, Active>();
   readonly #listeners = new Map<string, Set<(update: Update) => void>>();
-  #merging: Promise<unknown> = Promise.resolve();
+  #folderWork: Promise<unknown> = Promise.resolve();
 
   constructor(options: BoardOptions) {
     for (const key of ["workDir", "worktreesDir", "configDir"] as const) {
@@ -291,6 +297,28 @@ export class Board {
     if (!project) return { ok: false, errors: ["there's no such project"] };
     const listed = await repoAgents({ text: project.yaml, dir: project.folder, name: `the project "${project.name}"` });
     return listed.ok ? listed : { ok: false, errors: listed.errors.map((e) => buildErrorText(e)) };
+  }
+
+  /** The branch a project's goals start from, the one its folder is on, and what it can switch to. */
+  async branches(id: string): Promise<({ ok: true } & ProjectBranches) | { ok: false; errors: string[] }> {
+    const project = this.#options.store.project(id);
+    return project ? projectBranches({ text: project.yaml, dir: project.folder }) : { ok: false, errors: ["there's no such project"] };
+  }
+
+  /**
+   * Puts the project's folder on a branch, new or not, and makes it the one its goals start
+   * from. Goals that have started keep the base they have. Gives its new YAML.
+   */
+  switchProject(id: string, branch: string, create: boolean): Promise<{ ok: true; yaml: string } | { ok: false; errors: string[] }> {
+    const { store } = this.#options;
+    return this.#inFolder(async () => {
+      const project = store.project(id);
+      if (!project) return { ok: false, errors: ["there's no such project"] };
+      const switched = await switchProject({ text: project.yaml, dir: project.folder }, branch, { create });
+      if (!switched.ok) return switched;
+      store.updateProject(id, { yaml: switched.text });
+      return { ok: true, yaml: switched.text };
+    });
   }
 
   /** Changes its name or YAML. Goals that have started keep the goal file they were built with. */
@@ -467,22 +495,40 @@ export class Board {
    * the base checked out and nothing uncommitted. Nothing is pushed.
    */
   async merge(id: string): Promise<{ ok: true; kind: "fast-forward" | "merge-commit" | "up-to-date"; commits: number } | { ok: false; errors: string[]; files?: string[] }> {
+    const branch = this.#passedBranch(id, "merge", "merged");
+    if (!branch.ok) return branch;
+    const result = await this.#inFolder(() => mergeBranch(branch.folder, branch.branch, branch.base));
+    return result.ok ? result : { ok: false, errors: [result.error], ...(result.files && { files: result.files }) };
+  }
+
+  /** Pushes a passed goal's branch to the repo's remote, with a link to open a pull request if there is one. */
+  async push(id: string): Promise<{ ok: true; remote: string; link?: string } | { ok: false; errors: string[] }> {
+    const branch = this.#passedBranch(id, "push", "pushed");
+    if (!branch.ok) return branch;
+    const result = await pushBranch(branch.folder, branch.branch, branch.base);
+    return result.ok ? result : { ok: false, errors: [result.error] };
+  }
+
+  /** One change at a time to what a project's folder has checked out, so two can't meet there. */
+  #inFolder<T>(change: () => Promise<T>): Promise<T> {
+    const changed = this.#folderWork.then(change);
+    this.#folderWork = changed.catch(() => {});
+    return changed;
+  }
+
+  #passedBranch(id: string, act: string, acted: string): GoalBranch {
     const branch = this.#branchOf(id);
     if (!branch.ok) return branch;
-    if (this.#active.has(id)) return { ok: false, errors: ["it's running: merge it once it has passed"] };
-    if (this.#options.store.goal(id)!.outcome?.status !== "passed") return { ok: false, errors: ["only a goal that passed is merged here"] };
-    // One git change at a time, so two merges can't meet in one folder.
-    const merged = this.#merging.then(() => mergeBranch(branch.folder, branch.branch, branch.base));
-    this.#merging = merged.catch(() => {});
-    const result = await merged;
-    return result.ok ? result : { ok: false, errors: [result.error], ...(result.files && { files: result.files }) };
+    if (this.#active.has(id)) return { ok: false, errors: [`it's running: ${act} it once it has passed`] };
+    if (this.#options.store.goal(id)!.outcome?.status !== "passed") return { ok: false, errors: [`only a goal that passed is ${acted} here`] };
+    return branch;
   }
 
   /**
    * The repo folder, branch and first commit of a started goal that has a worktree, as the
    * engine saved them when it set the goal up, and the base its goal file names.
    */
-  #branchOf(id: string): { ok: true; folder: string; branch: string; base: string; startCommit?: string } | { ok: false; errors: string[] } {
+  #branchOf(id: string): GoalBranch {
     const { store } = this.#options;
     const row = store.goal(id);
     if (!row) return { ok: false, errors: ["there's no such goal"] };

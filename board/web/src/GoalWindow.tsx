@@ -436,11 +436,11 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
   );
 }
 
-/** What the goal's branch changed since it left its base, and merging it there once it has passed. */
+/** What the goal's branch changed since it left its base, and merging or pushing it once it has passed. */
 function Changes({ goal }: { goal: GoalDetail }) {
   const found = useFetched<Result<{ changes: BranchChanges }>>(`/api/goals/${goal.id}/changes`);
   const [open, setOpen] = useState<string>();
-  const [merging, setMerging] = useState<{ busy?: boolean; done?: string; error?: string; files?: string[] }>({});
+  const [merging, setMerging] = useState<{ busy?: boolean; done?: string; link?: string; error?: string; files?: string[] }>({});
   const { reload } = found;
   // A running goal commits each round.
   useEffect(() => void reload(), [goal.status, goal.events.length, reload]);
@@ -456,6 +456,13 @@ function Changes({ goal }: { goal: GoalDetail }) {
     else setMerging({ error: merged.errors.join("; "), ...("files" in merged && Array.isArray(merged.files) && { files: merged.files as string[] }) });
     await reload();
   };
+  const push = async () => {
+    if (!confirm(`Push ${changes.branch} to the repo's remote?`)) return;
+    setMerging({ busy: true });
+    const pushed = await send<{ remote: string; link?: string }>("POST", `/api/goals/${goal.id}/push`);
+    if (pushed.ok) setMerging({ done: `Pushed ${changes.branch} to ${pushed.remote}.`, ...(pushed.link && { link: pushed.link }) });
+    else setMerging({ error: pushed.errors.join("; ") });
+  };
 
   return (
     <section className="panel">
@@ -464,22 +471,36 @@ function Changes({ goal }: { goal: GoalDetail }) {
           {changes.merged ? `Merged into ${changes.base}` : `${changes.commits} commit${changes.commits === 1 ? "" : "s"} on ${changes.branch} that ${changes.base} doesn't have`}
         </h3>
         {goal.status === "passed" && !changes.merged && (
-          <button className="btn small primary confirm" onClick={merge} disabled={merging.busy}>
-            Merge into {changes.base}
-          </button>
+          <div className="row">
+            <button className="btn small" onClick={push} disabled={merging.busy}>
+              Push branch
+            </button>
+            <button className="btn small primary confirm" onClick={merge} disabled={merging.busy}>
+              Merge into {changes.base}
+            </button>
+          </div>
         )}
       </header>
       <div className="body stack">
-        {merging.done && <div className="notice info small">{merging.done}</div>}
+        {merging.done && (
+          <div className="notice info small">
+            {merging.done}{" "}
+            {merging.link && (
+              <a href={merging.link} target="_blank" rel="noreferrer">
+                Open a pull request
+              </a>
+            )}
+          </div>
+        )}
         {merging.error && (
           <div className="notice stack tight small">
             <strong>{merging.error}</strong>
             {merging.files && <span className="mono">{merging.files.join(", ")}</span>}
           </div>
         )}
-        {goal.status !== "passed" && !changes.merged && <p className="hint">It can be merged once it has passed.</p>}
+        {goal.status !== "passed" && !changes.merged && <p className="hint">It can be merged or pushed once it has passed.</p>}
         <p className="hint">
-          What the goal changed on <span className="mono">{changes.branch}</span>. Merging happens in the project folder, which must have {changes.base} checked out with nothing uncommitted. Nothing is pushed.
+          What the goal changed on <span className="mono">{changes.branch}</span>. Merging happens in the project folder, which must have {changes.base} checked out with nothing uncommitted. For a pull request, push the branch instead of merging it.
         </p>
         {changes.files.length === 0 ? (
           <p className="muted">No files changed.</p>
