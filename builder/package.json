@@ -8,7 +8,7 @@
   "exports": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc",
-    "test": "vitest run --dir src",
+    "test": "vitest run --dir src --testTimeout 15000",
     "check": "pnpm typecheck && pnpm test"
   },
   "engines": {

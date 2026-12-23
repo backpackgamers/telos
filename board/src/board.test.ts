@@ -376,7 +376,7 @@ describe("a passed goal", () => {
     const id = await passed();
     const { id: projectId } = t.board.projects()[0]!;
     expect(await t.board.switchProject(projectId, "feature", { create: true })).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature\n") });
-    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], canPush: true, blocked: false });
+    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], mainBranches: ["main"], canPush: true, blocked: false });
     expect(await t.board.pushProject(projectId)).toMatchObject({ ok: false, errors: [expect.stringContaining("no remote")] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
     // One that started before keeps its base.
@@ -384,6 +384,21 @@ describe("a passed goal", () => {
     expect(await t.board.switchProject(projectId, "main", { create: true })).toEqual({ ok: false, errors: ["the repo has a branch main already"] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
     expect(await t.board.switchProject("nope", "x", { create: true })).toEqual({ ok: false, errors: ["there's no such project"] });
+  });
+
+  it("keeps its branch from being deleted, and asks before deleting one it started from", async () => {
+    const { projectId, id } = await t.goal();
+    await t.board.switchProject(projectId, "feature", { create: true });
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    t.board.approve(id, { approved: true });
+    await t.until(id, "passed");
+    expect(await t.board.deleteBranch(projectId, "goals/make-it-work", true)).toEqual({ ok: false, errors: ['it\'s the branch of the goal "Make it work", which needs it'] });
+    expect(await t.board.deleteBranch(projectId, "feature", true)).toMatchObject({ ok: false, errors: [expect.stringContaining("goals start from feature")] });
+    await t.board.switchProject(projectId, "main", { create: false });
+    expect(await t.board.deleteBranch(projectId, "feature", false)).toEqual({ ok: false, errors: ['the goal "Make it work" started from it and isn\'t merged into it'], asks: true });
+    expect(await t.board.deleteBranch(projectId, "feature", true)).toMatchObject({ ok: true, commit: expect.any(String) });
+    expect(await t.board.branches(projectId)).toMatchObject({ branches: ["main"] });
   });
 
   it("waits in Ready, saying why, while its project requires a feature branch and is on main", async () => {

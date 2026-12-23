@@ -2,6 +2,7 @@
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { choiceText, send, useFetched, useGoal, useRepoAgents, type BranchChanges, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
+import { FileChanges } from "./FileChanges.tsx";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
 import { ago, COLUMNS, Errors, formatTokens, Loader, outOf, Pushed, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
@@ -439,7 +440,6 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
 /** What the goal's branch changed since it left its base, and merging or pushing it once it has passed. */
 function Changes({ goal }: { goal: GoalDetail }) {
   const found = useFetched<Result<{ changes: BranchChanges }>>(`/api/goals/${goal.id}/changes`);
-  const [open, setOpen] = useState<string>();
   const [merging, setMerging] = useState<{ busy?: boolean; done?: string; link?: string; error?: string; files?: string[] }>({});
   const { reload } = found;
   // A running goal commits each round.
@@ -493,45 +493,9 @@ function Changes({ goal }: { goal: GoalDetail }) {
         <p className="hint">
           What the goal changed on <span className="mono">{changes.branch}</span>. Merging happens in the project folder, which must have {changes.base} checked out with nothing uncommitted. For a pull request, push the branch instead of merging it.
         </p>
-        {changes.files.length === 0 ? (
-          <p className="muted">No files changed.</p>
-        ) : (
-          <div className="files">
-            {changes.files.map((file) => (
-              <div key={file.path}>
-                <div className={`file-row${open === file.path ? " open" : ""}`} role="button" tabIndex={0} onClick={() => setOpen(open === file.path ? undefined : file.path)} onKeyDown={(e) => e.key === "Enter" && setOpen(open === file.path ? undefined : file.path)}>
-                  <span className="muted">{file.status}</span>
-                  <span className="grow">{file.path}</span>
-                  {file.added === undefined ? <span className="muted">binary</span> : (
-                    <>
-                      <span className="add">+{file.added}</span>
-                      <span className="del">−{file.deleted}</span>
-                    </>
-                  )}
-                </div>
-                {open === file.path && <Diff text={file.diff} truncated={file.truncated} />}
-              </div>
-            ))}
-          </div>
-        )}
+        <FileChanges files={changes.files} />
       </div>
     </section>
-  );
-}
-
-/** A file's unified diff, its added and removed lines marked. */
-function Diff({ text, truncated }: { text: string; truncated: boolean | undefined }) {
-  const lines = text.replace(/\n$/, "").split("\n");
-  const kind = (line: string) => (/^(diff --git|index |--- |\+\+\+ |@@|new file|deleted file|similarity|Binary)/.test(line) ? "h" : line.startsWith("+") ? "a" : line.startsWith("-") ? "d" : undefined);
-  return (
-    <div className="diff">
-      {lines.map((line, i) => (
-        <div key={i} className={kind(line)}>
-          {line || " "}
-        </div>
-      ))}
-      {truncated && <div className="h">… The rest is left out: it's long. See it with git.</div>}
-    </div>
   );
 }
 

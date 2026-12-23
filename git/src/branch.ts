@@ -1,6 +1,6 @@
 // A goal's branch once its work is done: what it changed, and merging it into its base.
 import { commitOf, hasBranch } from "./repo.ts";
-import { runGit } from "./run.ts";
+import { gitOrThrow, runGit } from "./run.ts";
 
 /** One file a branch changed, with its diff. `added` and `deleted` are missing for a binary file. */
 export interface FileChange {
@@ -58,6 +58,27 @@ export async function branchChanges(folder: string, branch: string, base: string
     });
   }
   return { ok: true, changes: { branch, base, commits, merged, files } };
+}
+
+/** Whether `into` has every commit of `branch`. True if there's no such branch, so nothing to merge. */
+export async function isMerged(folder: string, branch: string, into: string): Promise<boolean> {
+  return !(await hasBranch(folder, branch)) || (await runGit(folder, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, into])).ok;
+}
+
+/** Commits only `branch` has: no other branch here, and none a remote was last seen with. */
+export async function commitsOnlyOn(folder: string, branch: string): Promise<number> {
+  return Number((await gitOrThrow(folder, ["rev-list", "--count", `refs/heads/${branch}`, "--not", `--exclude=${branch}`, "--branches", "--remotes"])).trim());
+}
+
+/**
+ * Deletes `branch` here, whatever it has, and not on a remote. git refuses if it's checked
+ * out. `commit` is what it was on: a branch made there brings it back, until git clears it out.
+ */
+export async function deleteBranch(folder: string, branch: string): Promise<{ ok: true; commit: string } | { ok: false; error: string }> {
+  const commit = (await hasBranch(folder, branch)) && (await commitOf(folder, `refs/heads/${branch}`));
+  if (!commit) return { ok: false, error: `the repo has no branch ${branch}` };
+  const deleted = await runGit(folder, ["branch", "--quiet", "-D", "--", branch]);
+  return deleted.ok ? { ok: true, commit } : { ok: false, error: `git couldn't delete ${branch}: ${deleted.stderr.trim()}` };
 }
 
 export type Merged = { ok: true; kind: "fast-forward" | "merge-commit" | "up-to-date"; commits: number } | { ok: false; error: string; files?: string[] };

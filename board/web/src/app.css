@@ -321,6 +321,10 @@ button.part:hover { border-color: color-mix(in srgb, var(--text-secondary) 60%, 
 .btn.show-more-button { justify-self: start; padding-left: 0; }
 
 /* Diff */
+.branches { max-height: 60vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+.branches > div + div { border-top: 1px solid var(--border); }
+.branch-row { padding: 8px 10px; }
+.branch-work { padding: 0 10px 10px; }
 .files { display: grid; gap: 2px; }
 .file-row { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
 .file-row:hover, .file-row.open { background: var(--surface-hover); }

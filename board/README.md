@@ -83,7 +83,11 @@ To put several goals in one pull request, make a branch for them in the project'
 settings. It starts from the repo's default branch unless you choose another. **Create and
 switch** checks it out in the project folder and sets `base` in the
 project file, so new goals start from it and merge into it. **Push branch** there pushes it with the goals
-merged so far. It isn't offered for the remote's default branch, such as `main`.
+merged so far, as one commit if you choose. It isn't offered for the remote's default branch, such as `main`.
+The project's settings list its branches, except goals' own. **Changes** shows what one has
+that the main branch doesn't, and **Delete** deletes it on this computer, not on the remote.
+It asks again if commits would be lost, and says how to bring the branch back.
+
 To stop goals from starting from `main` at all, set `requireFeatureBranch` to `true` in the
 project file's `guardrails`. New projects have it as `false`.
 

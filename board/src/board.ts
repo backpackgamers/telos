@@ -9,6 +9,7 @@ import {
   buildGoal,
   checkProject,
   deleteLibraryFile,
+  deleteProjectBranch,
   goalName,
   isAgentName,
   libraryAgent,
@@ -18,6 +19,7 @@ import {
   newProject,
   newTeam,
   projectBranches,
+  projectChanges,
   pushProject,
   repoAgents,
   readConfig,
@@ -51,7 +53,7 @@ import {
   type Setup,
   type Step,
 } from "@telos/engine";
-import { branchChanges, hasBranch, inspectFolder, mergeBranch, pushBranch, type BranchChanges } from "@telos/git";
+import { branchChanges, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, type BranchChanges } from "@telos/git";
 
 export type { ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
@@ -322,10 +324,37 @@ export class Board {
     });
   }
 
-  /** Pushes the branch a project's goals start from and merge into, with a link to open a pull request if there is one. */
-  async pushProject(id: string): Promise<{ ok: true; branch: string; remote: string; link?: string } | { ok: false; errors: string[] }> {
+  /** What a branch of a project's repo has that its main branch doesn't. */
+  async branchChanges(id: string, branch: string): Promise<{ ok: true; changes: BranchChanges } | { ok: false; errors: string[] }> {
     const project = this.#options.store.project(id);
-    return project ? pushProject({ text: project.yaml, dir: project.folder }) : { ok: false, errors: ["there's no such project"] };
+    return project ? projectChanges({ text: project.yaml, dir: project.folder }, branch) : { ok: false, errors: ["there's no such project"] };
+  }
+
+  /**
+   * Deletes a branch of a project's repo, here only. Without `force`, `asks` says there's
+   * something to lose. `commit` is what it was on, to bring it back.
+   */
+  deleteBranch(id: string, branch: string, force: boolean): Promise<{ ok: true; commit: string } | { ok: false; errors: string[]; asks?: true }> {
+    const { store } = this.#options;
+    return this.#inFolder(async () => {
+      const project = store.project(id);
+      if (!project) return { ok: false, errors: ["there's no such project"] };
+      const reasons: string[] = [];
+      // Every project's: two can have the same folder.
+      for (const goal of store.goals()) {
+        const its = this.#branchOf(goal.id);
+        if (!its.ok || path.relative(its.folder, project.folder) !== "") continue;
+        if (its.branch === branch) return { ok: false, errors: [`it's the branch of the goal "${goal.title}", which needs it`] };
+        if (its.base === branch && !(await isMerged(its.folder, its.branch, branch))) reasons.push(`the goal "${goal.title}" started from it and isn't merged into it`);
+      }
+      return deleteProjectBranch({ text: project.yaml, dir: project.folder }, branch, { force, reasons });
+    });
+  }
+
+  /** Pushes the branch a project's goals start from and merge into, as one commit if `squash` has a message for it, with a link to open a pull request if there is one. */
+  async pushProject(id: string, options: { squash?: string } = {}): Promise<{ ok: true; branch: string; remote: string; link?: string } | { ok: false; errors: string[] }> {
+    const project = this.#options.store.project(id);
+    return project ? pushProject({ text: project.yaml, dir: project.folder }, options) : { ok: false, errors: ["there's no such project"] };
   }
 
   /** Changes its name or YAML. Goals that have started keep the goal file they were built with. */

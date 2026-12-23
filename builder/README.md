@@ -70,6 +70,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **A project's branch:** `switchProject` puts its folder on a branch, new or not, and gives
   its file with that as `base`. `projectBranches` says what it can switch to, and
   `pushProject` pushes its `base` for a pull request, unless that's the remote's default.
+  `projectChanges` is what a branch has that the main one doesn't, and `deleteProjectBranch`
+  deletes one, asking first if that would lose work.
 - **Parts as text**, such as from a database, build the same goal as their files.
   `{ text, dir, name }`: `dir` is the folder their relative paths start from, and
   without it a relative path is an error. `name` is what errors and the goal's first

@@ -1,4 +1,4 @@
-export { projectBranches, pushProject, switchProject, type ProjectBranches } from "./branch.ts";
+export { deleteProjectBranch, projectBranches, projectChanges, pushProject, switchProject, type ProjectBranches } from "./branch.ts";
 export * from "./build-goal.ts";
 export * from "./config.ts";
 export * from "./library.ts";

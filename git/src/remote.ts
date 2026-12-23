@@ -1,6 +1,6 @@
 // Pushing a branch, so a pull request can be opened for it. The only git here that sends anything.
 import { commitOf, hasBranch } from "./repo.ts";
-import { git, runGit } from "./run.ts";
+import { git, gitOrThrow, runGit } from "./run.ts";
 
 /** `link` opens a pull request for the branch, when the host is known or says how. */
 export type Pushed = { ok: true; remote: string; link?: string } | { ok: false; error: string };
@@ -12,10 +12,76 @@ export type Pushed = { ok: true; remote: string; link?: string } | { ok: false; 
 export async function pushBranch(folder: string, branch: string, base?: string): Promise<Pushed> {
   if (!(await hasBranch(folder, branch))) return { ok: false, error: `the repo has no branch ${branch} now` };
   const remote = await remoteFor(folder, base ?? branch);
-  if (!remote) return { ok: false, error: "the repo has no remote to push to: add one with git remote add origin <url>" };
-  const ref = `refs/heads/${branch}`;
+  if (!remote) return { ok: false, error: NO_REMOTE };
+  const there = await commitOf(folder, `refs/remotes/${remote}/${branch}`);
+  if (there && !(await isAncestor(folder, there, branch)) && (await hasTreeOf(folder, branch, there))) {
+    return { ok: false, error: `${branch} was pushed as one commit before, so push it that way again` };
+  }
+  return push(folder, remote, branch, ["--set-upstream", remote, `refs/heads/${branch}:refs/heads/${branch}`], base);
+}
+
+/**
+ * Pushes what `branch` has as one commit with this message, and leaves the branch here as
+ * it is, since others may have started from it. Pushed again, what's new is one more
+ * commit, so it never forces. Refuses if the remote's has work that this one doesn't.
+ */
+export async function pushSquashed(folder: string, branch: string, message: string): Promise<Pushed> {
+  if (!message.trim()) return { ok: false, error: "give the commit a message" };
+  if (!(await hasBranch(folder, branch))) return { ok: false, error: `the repo has no branch ${branch} now` };
+  const remote = await remoteFor(folder, branch);
+  if (!remote) return { ok: false, error: NO_REMOTE };
+  const main = await mainAt(folder, remote, branch);
+  const left = main && (await git(folder, ["merge-base", main, branch]))?.trim();
+  if (!left) return { ok: false, error: `git doesn't know where ${branch} left ${remote}'s main branch: run git remote set-head ${remote} --auto, then git fetch` };
+  const tree = async (ref: string) => (await gitOrThrow(folder, ["rev-parse", `${ref}^{tree}`])).trim();
+  const there = await commitOf(folder, `refs/remotes/${remote}/${branch}`);
+  if (there && !(await isAncestor(folder, there, branch)) && !(await hasTreeOf(folder, branch, there))) {
+    return { ok: false, error: `${branch} on ${remote} has commits that it doesn't have here: get them first, with git pull --no-rebase ${remote} ${branch}` };
+  }
+  const now = await tree(branch);
+  if (now === (await tree(there ?? left))) {
+    if (!there) return { ok: false, error: `${branch} has no changes to push` };
+    return push(folder, remote, branch, [remote, `${there}:refs/heads/${branch}`]);
+  }
+  // What came from the main branch since stays its own, not part of this commit's changes.
+  const parents = there ? [there, ...((await isAncestor(folder, left, there)) ? [] : [left])] : [left];
+  const made = await runGit(folder, ["commit-tree", now, ...parents.flatMap((p) => ["-p", p]), "-m", message.trim()]);
+  if (!made.ok) return { ok: false, error: `git couldn't make the commit: ${made.stderr.trim()}` };
+  // It isn't the branch's upstream: the two have different commits.
+  return push(folder, remote, branch, [remote, `${made.stdout.trim()}:refs/heads/${branch}`]);
+}
+
+const NO_REMOTE = "the repo has no remote to push to: add one with git remote add origin <url>";
+
+const isAncestor = async (folder: string, commit: string, of: string) => (await runGit(folder, ["merge-base", "--is-ancestor", commit, of])).ok;
+
+/** Whether `branch` has had exactly the files `commit` has, so there's nothing in it that the branch hasn't: as when it was squashed. */
+async function hasTreeOf(folder: string, branch: string, commit: string): Promise<boolean> {
+  const tree = (await gitOrThrow(folder, ["rev-parse", `${commit}^{tree}`])).trim();
+  return (await gitOrThrow(folder, ["log", "--format=%T", branch])).split("\n").some((line) => line.trim() === tree);
+}
+
+/** The main branch `branch` would be merged into: the remote's as last known, such as origin/main, or else the one here. */
+export async function mainBranchFor(folder: string, branch: string): Promise<string | undefined> {
+  const remote = await remoteFor(folder, branch);
+  const there = remote && (await mainAt(folder, remote, branch));
+  if (there) return there.slice("refs/remotes/".length);
+  for (const name of ["main", "master"]) if (name !== branch && (await hasBranch(folder, name))) return name;
+  return undefined;
+}
+
+/** The remote's main branch, as the repo last knew it. */
+async function mainAt(folder: string, remote: string, branch: string): Promise<string | undefined> {
+  for (const name of [await defaultBranch(folder, branch), "main", "master"]) {
+    const ref = `refs/remotes/${remote}/${name}`;
+    if (name !== undefined && name !== branch && (await commitOf(folder, ref))) return ref;
+  }
+  return undefined;
+}
+
+async function push(folder: string, remote: string, branch: string, args: string[], base?: string): Promise<Pushed> {
   // Nobody is at a terminal to answer it. A sign-in window can still open.
-  const pushed = await runGit(folder, ["push", "--set-upstream", remote, `${ref}:${ref}`], { GIT_TERMINAL_PROMPT: "0" });
+  const pushed = await runGit(folder, ["push", ...args], { GIT_TERMINAL_PROMPT: "0" });
   if (!pushed.ok) return { ok: false, error: `git couldn't push ${branch} to ${remote}: ${pushed.stderr.trim() || pushed.stdout.trim()}` };
   const url = (await git(folder, ["remote", "get-url", "--push", remote]))?.trim() ?? "";
   // A base that was never pushed can't be merged into there.

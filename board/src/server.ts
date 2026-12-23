@@ -120,8 +120,18 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       const switched = await board.switchProject(param, text(branch, "branch"), { create, ...(from !== undefined && { from: text(from, "from") }) });
       return send(res, switched.ok ? 200 : 409, switched);
     }
+    case "GET /projects/:/changes": {
+      const found = await board.branchChanges(param, url.searchParams.get("branch") ?? "");
+      return send(res, 200, found);
+    }
+    case "DELETE /projects/:/branch": {
+      const { branch, force } = await body(req);
+      const deleted = await board.deleteBranch(param, text(branch, "branch"), force === true);
+      return send(res, deleted.ok ? 200 : 409, deleted);
+    }
     case "POST /projects/:/push": {
-      const pushed = await board.pushProject(param);
+      const { squash } = await body(req);
+      const pushed = await board.pushProject(param, { ...(squash !== undefined && { squash: text(squash, "squash") }) });
       return send(res, pushed.ok ? 200 : 409, pushed);
     }
     case "DELETE /projects/:":

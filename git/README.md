@@ -14,9 +14,11 @@ use it; neither runs git itself.
 - **`branch.ts`:** a goal's branch once it's done. `branchChanges` lists what it
   changed, with diffs, from where the goal started; `mergeBranch` merges it into its
   base in the repo's own folder, refusing if that isn't on the base or has uncommitted
-  changes, and aborting a conflict. Nothing is pushed.
+  changes, and aborting a conflict. Nothing is pushed. `deleteBranch` deletes one here, and
+  `commitsOnlyOn` says what that would lose.
 - **`remote.ts`, `pushBranch`:** pushes a branch, never forcing, and links to GitHub's page
-  to open a pull request, or to what another host's reply says.
+  to open a pull request, or to what another host's reply says. `pushSquashed` pushes it as one commit, and leaves
+  the branch here as it is.
 
 It's named for git, not hidden behind an interface: git is in the goal format itself
 (worktrees, branches, a base, a commit per round), so another tool would mean a new

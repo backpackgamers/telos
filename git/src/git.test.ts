@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { compareLink } from "./remote.ts";
-import { branchChanges, branchesOf, commitOf, filesAt, hasBranch, inspectFolder, isRepoRoot, mergeBranch, pushBranch, readAt, switchBranch, Worktree } from "./index.ts";
+import { branchChanges, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, pushBranch, pushSquashed, readAt, switchBranch, Worktree } from "./index.ts";
 
 let dir: string;
 let repo: string;
@@ -123,4 +123,78 @@ test("links to a pull request on GitHub, without what's secret in the remote's U
   for (const url of ["https://github.com/o/r.git", "https://me:secret@github.com/o/r", "git@github.com:o/r.git", "ssh://git@github.com:22/o/r.git"]) expect(compareLink(url, "goals/g", "main")).toBe(link);
   expect(compareLink("git@github.example.com:o/r.git", "a#b")).toBe("https://github.example.com/o/r/compare/a%23b?expand=1");
   for (const url of ["https://gitlab.com/o/r.git", "C:/repos/github.com/r", "/srv/o/r.git", ""]) expect(compareLink(url, "b", "main")).toBeUndefined();
+});
+
+test("pushes a branch as one commit, then what's new as one more, and never over others' work", async () => {
+  const remote = path.join(dir, "remote.git");
+  execFileSync("git", ["clone", "--quiet", "--bare", repo, remote], { stdio: "pipe" });
+  git("remote", "add", "origin", remote);
+  git("fetch", "--quiet");
+  const commit = (file: string, text: string) => (write(repo, file, text), git("add", "--all"), git("commit", "--quiet", "-m", `add ${text.trim()}`));
+  const pushed = () => git("log", "--first-parent", "--format=%s", "origin/feature").split("\n");
+  git("switch", "--quiet", "--create", "feature");
+  expect(await pushSquashed(repo, "feature", "Nothing")).toEqual({ ok: false, error: "feature has no changes to push" });
+  commit("b.txt", "b1\n");
+  commit("b.txt", "b2\n");
+  const here = git("rev-parse", "feature");
+
+  expect(await pushSquashed(repo, "feature", " ")).toEqual({ ok: false, error: "give the commit a message" });
+  expect(await pushSquashed(repo, "feature", "Add b")).toEqual({ ok: true, remote: "origin" });
+  expect(pushed()).toEqual(["Add b", "first"]);
+  expect(git("rev-parse", "feature")).toBe(here);
+  expect(await pushBranch(repo, "feature")).toMatchObject({ ok: false, error: expect.stringContaining("as one commit before") });
+  expect(await pushSquashed(repo, "feature", "Again")).toMatchObject({ ok: true }); // nothing new
+  expect(pushed()).toEqual(["Add b", "first"]);
+
+  // main moved on, and was merged in: that stays main's, so the pull request shows only the feature.
+  git("switch", "--quiet", "main");
+  commit("m.txt", "m\n");
+  git("push", "--quiet", "origin", "main");
+  git("switch", "--quiet", "feature");
+  git("merge", "--quiet", "--no-edit", "main");
+  commit("c.txt", "c\n");
+  expect(await pushSquashed(repo, "feature", "Add c")).toMatchObject({ ok: true });
+  expect(pushed()).toEqual(["Add c", "Add b", "first"]);
+  expect(git("diff", "--name-only", "origin/main...origin/feature").split("\n")).toEqual(["b.txt", "c.txt"]);
+  expect(git("diff", "feature", "origin/feature")).toBe("");
+
+  // Someone else adds to it there, first without this repo knowing.
+  const other = path.join(dir, "other");
+  execFileSync("git", ["clone", "--quiet", "--branch", "feature", remote, other], { stdio: "pipe" });
+  write(other, "theirs.txt", "theirs\n");
+  const theirs = (...args: string[]) => execFileSync("git", ["-c", "user.name=o", "-c", "user.email=o@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: other, stdio: "pipe" });
+  theirs("add", "--all");
+  theirs("commit", "--quiet", "-m", "theirs");
+  theirs("push", "--quiet");
+  commit("d.txt", "d\n");
+  expect(await pushSquashed(repo, "feature", "Add d")).toMatchObject({ ok: false, error: expect.stringContaining("rejected") });
+  git("fetch", "--quiet");
+  expect(await pushSquashed(repo, "feature", "Add d")).toMatchObject({ ok: false, error: expect.stringContaining("has commits that it doesn't have here") });
+  expect(pushed()[0]).toBe("theirs");
+  // As it says to.
+  git("pull", "--quiet", "--no-rebase", "--no-edit", "origin", "feature");
+  expect(await pushSquashed(repo, "feature", "Add d")).toMatchObject({ ok: true });
+  expect(pushed().slice(0, 2)).toEqual(["Add d", "theirs"]);
+  expect(git("diff", "feature", "origin/feature")).toBe("");
+});
+
+test("deletes a branch, and says what only it has", async () => {
+  const { start } = await worked();
+  git("branch", "same");
+  git("switch", "--quiet", "--create", "side");
+  write(repo, "s.txt", "s\n");
+  git("add", "--all");
+  git("commit", "--quiet", "-m", "side");
+  git("switch", "--quiet", "main");
+  expect(await commitsOnlyOn(repo, "same")).toBe(0);
+  expect(await commitsOnlyOn(repo, "side")).toBe(1);
+  expect(await isMerged(repo, "same", "main")).toBe(true);
+  expect(await isMerged(repo, "side", "main")).toBe(false);
+  expect(await deleteBranch(repo, "same")).toEqual({ ok: true, commit: start });
+  const tip = git("rev-parse", "side");
+  expect(await deleteBranch(repo, "side")).toEqual({ ok: true, commit: tip });
+  git("branch", "side", tip); // it can be brought back
+  // In a worktree, or checked out here.
+  for (const branch of ["goals/g", "main"]) expect(await deleteBranch(repo, branch)).toMatchObject({ ok: false, error: expect.stringContaining("couldn't delete") });
+  expect(await deleteBranch(repo, "nope")).toEqual({ ok: false, error: "the repo has no branch nope" });
 });

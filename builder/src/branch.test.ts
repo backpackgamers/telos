@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { projectBranches, pushProject, switchProject } from "./index.ts";
+import { deleteProjectBranch, projectBranches, projectChanges, pushProject, switchProject } from "./index.ts";
 
 let dir: string;
 const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: path.join(dir, "app"), encoding: "utf8", stdio: "pipe" }).trim();
@@ -38,7 +38,7 @@ it("switches the folder and the file together, and keeps the rest of the file", 
   git("branch", "-D", "y");
   // The folder is on it already, so only the file changes.
   expect(await switchProject({ text: TEXT, dir }, "feature/x", { create: false })).toMatchObject({ ok: true });
-  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], canPush: true, blocked: false });
+  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], mainBranches: ["main"], canPush: true, blocked: false });
 });
 
 it("writes any branch's name so it's read back the same", async () => {
@@ -71,6 +71,12 @@ it("pushes its base for a pull request, but not the remote's default branch", as
   expect(await projectBranches(feature)).toMatchObject({ canPush: true });
   expect(await pushProject(feature)).toEqual({ ok: true, branch: "feature/x", remote: "origin" });
   expect(git("ls-remote", "--heads", "origin")).toContain("refs/heads/feature/x");
+  git("commit", "-q", "--allow-empty", "-m", "one");
+  writeFileSync(path.join(dir, "app/b.txt"), "b");
+  git("add", ".");
+  git("commit", "-q", "-m", "two");
+  expect(await pushProject(feature, { squash: "Both" })).toMatchObject({ ok: true, branch: "feature/x" });
+  expect(git("log", "--format=%s", "origin/feature/x")).toBe("Both\nfirst");
 });
 
 it("says when the project's guardrails keep goals from starting from its base", async () => {
@@ -79,4 +85,26 @@ it("says when the project's guardrails keep goals from starting from its base", 
   expect(await projectBranches({ text: TEXT, dir })).toMatchObject({ blocked: false });
   const switched = await switchProject({ text: strict, dir }, "feature/x", { create: true });
   expect(await projectBranches({ text: switched.ok ? switched.text : "", dir })).toMatchObject({ blocked: false });
+});
+
+it("shows what a branch has that main doesn't, and deletes it, asking when that loses work", async () => {
+  const project = { text: TEXT, dir };
+  git("switch", "-q", "-c", "side");
+  writeFileSync(path.join(dir, "app/b.txt"), "b\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "b");
+  expect(await projectChanges(project, "side")).toMatchObject({ ok: true, changes: { base: "main", commits: 1, files: [{ path: "b.txt", added: 1 }] } });
+  expect(await projectChanges(project, "main")).toMatchObject({ ok: false });
+
+  const remove = (branch: string, force = false) => deleteProjectBranch(project, branch, { force });
+  expect(await remove("side", true)).toMatchObject({ ok: false, errors: ["the project folder is on side: switch to another first"] });
+  expect(await remove("main", true)).toMatchObject({ ok: false, errors: ["main is the repo's main branch"] });
+  git("switch", "-q", "main");
+  expect(await remove("side")).toEqual({ ok: false, errors: ["1 commit is on no other branch, here or pushed"], asks: true });
+  expect(git("branch", "--list", "side")).toContain("side");
+  expect(await remove("side", true)).toMatchObject({ ok: true });
+  expect(git("branch", "--list", "side")).toBe("");
+  expect(await remove("side", true)).toMatchObject({ ok: false, errors: [expect.stringContaining("no branch side")] });
+  git("branch", "empty");
+  expect(await remove("empty")).toMatchObject({ ok: true });
 });
