@@ -43,7 +43,7 @@ would follow the same rules as Claude Code's.
 
 | | Claude Code | Codex | Copilot CLI |
 |---|---|---|---|---|
-| Agents (read when a goal is built) | `.claude/agents/*.md` | `.codex/agents/*.toml` | Not confirmed |
+| Agents (read when a goal is built) | `.claude/agents/*.md` | `.codex/agents/*.toml` | `.github/agents/` (seen loaded), and `.claude/agents/` (its `copilot help config`, 1.0.129) |
 | Skills | `.claude/skills/` | `.agents/skills/` | `.github/skills/`, `.claude/skills/` or `.agents/skills/` |
 
 Every vendor's skill is a folder; Claude Code and Codex document a `SKILL.md` in it.
@@ -103,7 +103,8 @@ Different where people see it:
    still bill premium requests, of which reopening a session costs one more.
 3. **The repo's instructions.** A Copilot agent gets `AGENTS.md` and
    `.github/copilot-instructions.md`, not `CLAUDE.md`. Instructions for both belong
-   in `AGENTS.md`.
+   in `AGENTS.md`. (Copilot on its own reads `CLAUDE.md` too, and follows its imports:
+   see "From another account's log". Its row could do the same.)
 4. **The repo's skills and agents.** Copilot's skills are in `.github/skills`, with
    `.agents/skills` shared. Its agent files aren't read (optional); agents from the
    library work for both.
@@ -182,25 +183,78 @@ What held:
   log is Copilot's own file, not a documented output, so it may change; and a reopened
   session's log has the earlier runs' records too, so only the new ones count.
 - **Cost for each model call** is in the same `session.usage_record` (read
-  2026-12-23, in the log of a run of three calls), so a runner needs no prices of its
-  own. `copilotUsage.totalNanoAiu` is the call's cost, and `tokenDetails` the rates it
-  was worked out from. The three added up to the total in `session.shutdown`.
+  2026-12-23, in the logs of two runs of three calls, on two accounts), so a runner
+  needs no prices of its own. `copilotUsage.totalNanoAiu` is the call's cost, and
+  `tokenDetails` what it was worked out from: for each `tokenType`, `tokenCount` ×
+  `costPerBatch` / `batchSize`. In both runs the three calls added up exactly to the
+  total in `session.shutdown`.
   - `costUsd` is this run's `totalNanoAiu` added up, divided by 1e11: 1e9 is one AI
     credit, and GitHub's pricing page says a credit is $0.01. Its SDK docs use the 1e9
-    in an example, but say to confirm it. The log's rates for `gpt-6-luna` in dollars
-    matched a published price list ($0.10 input, $0.50 output for a million tokens).
+    in an example, but say to confirm it. Converted like that, all four of the
+    log's rates matched GitHub's pricing page for both models, in dollars for a
+    million tokens:
+
+    | | Input | Cache read | Cache write | Output |
+    |---|---|---|---|---|
+    | `gpt-6-luna` | 0.10 | 0.01 | 0.125 | 0.50 |
+    | `claude-sonnet-5.5` | 2.00 | 0.10 | 2.50 | 10.00 |
+
+  - Some models cost more above a number of input tokens (`gpt-6-luna` above 272K).
+    The rates are written with each call, so they should show it: not seen.
   - The record's `cost` isn't money: it's the premium request multiplier, 1.0 on
     every call.
   - Leave `costUsd` out if a record has no total or its `aiCreditsStatus` isn't
     `complete`: no cost is better than one that's too low.
-  - Not confirmed, from the docs of another tool (copilot-session-usage): compacting a
-    long session is charged in a record of its own, `session.compaction_complete`; and
+  - Compacting a long session is charged too (`copilot help limits`). Not confirmed,
+    from the docs of another tool (copilot-session-usage): that's in a record of its
+    own, `session.compaction_complete`; and
     auto mode has a 30% discount, though this run, in auto mode, showed full rates.
 - **Turns.** Each model call prints `model.call_finished` (and `assistant.turn_start`
   and `assistant.turn_end`), live; two runs of three calls printed three of each, and
   the usage file's `requests.count` was 3. A runner can count them for `turns`: only
   calls whose `outcome` is `success`, and only this run's, since the usage file
   counts from the session's start when it's reopened.
+
+From another account's log, `events.jsonl` of a `-p` run of three calls with
+`claude-sonnet-5.5` (1.0.126, Windows, 2026-12-14), and Copilot's own help (1.0.129):
+
+- **A model by name works** there: `session.start` has it as `selectedModel`, and every
+  call used it. So auto mode only was the first account's plan, not the CLI.
+- **The same records in both versions:** `session.usage_record`, `assistant.turn_start`,
+  `tool.execution_complete` and `session.shutdown` had the fields described here.
+- **Only this run's records.** Each has `accounting.sequence`, 1, 2, 3, and
+  `session.shutdown` has the last one in `usageAccountingWatermarks`. A runner could
+  keep the last it counted in its `session`, and count from there when it reopens it.
+  Not tried: that the numbers go on in a reopened session.
+- **Hooks run in `-p`,** and can deny a tool call or add to what the agent is told. The
+  run had hooks on the prompt, tool calls, permissions and the end, each taking 0.4 to
+  1.1 seconds. They come from `~/.copilot/hooks`, `.github/hooks`, plugins, and
+  settings, `.claude/settings.json` in the repo too; the repo's only in a trusted
+  folder. No flag to turn them off was found, only the repo setting `disableAllHooks`.
+  A runner has to deal with this: `COPILOT_HOME` moves the person's own, but the login's
+  state with it. Not tried.
+- **Copilot reads `CLAUDE.md`,** `.claude/CLAUDE.md` and `.claude/rules/` as well as
+  `AGENTS.md`, and follows `@AGENTS.md` in one: the text came in an
+  `<imported_custom_instruction>`. It gave `AGENTS.md` twice, on its own and as the
+  import, and the `@AGENTS.md` line too. The engine gives each file once, so keep
+  `--no-custom-instructions`.
+- **Its own system prompt stays,** and pulls against an agent's instructions: answer in
+  100 words or less; don't stop to ask questions; make no markdown files for planning or
+  notes unless asked; add a `Co-authored-by: Copilot` line to commits. So the prompt must
+  say plainly that a question may end the run, and how long a review or a document
+  should be. Not tried: how well that holds.
+- **Text can be empty:** both `assistant.message`s that called tools had `content: ""`.
+  Only the last had the answer.
+- **Tool names** with this model: `powershell`, `view`, `create`, `edit`, `grep` and
+  `glob`. An MCP server's tool is `<server>-<tool>`.
+- **A shell command's exit code** is in `tool.execution_complete`, as
+  `shellExecution.exitCode`.
+- **The start costs the most.** The system prompt, tools and a short task were 10,000
+  tokens, written to the cache by the first call: three quarters of the run's $0.038. The
+  cache lasted 5 minutes with this model, 30 with `gpt-6-luna`, so a session reopened
+  later, as after a slow answer to a question, probably pays for that again.
+- **A limit of its own:** `--max-ai-credits`, at least 30 ($0.30), checked between calls
+  and counted over the whole session. Not `maxTokens`, but it could back it up.
 
 From another orchestrator built on Copilot CLI (1.0.119 to 1.0.129, Windows), as
 its own agent described it on 2026-12-22:
@@ -244,7 +298,8 @@ What a runner must refuse or work around:
   them all.
 - **Models.** `--model` refused every name tried, `mai-code-2-flash` too, which auto
   chose: the log said none could be picked. Only `auto`, which telos can't name as an
-  agent's model, worked. Another plan may differ.
+  agent's model, worked. It's the plan: another account's run used
+  `claude-sonnet-5.5` by name.
 - **A model it can't use** fails at once: `session.error` "Model … is not available",
   exit code 1, and nothing used.
 
