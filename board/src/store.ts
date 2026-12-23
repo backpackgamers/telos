@@ -1,6 +1,8 @@
 // The board's database: SQLite, through node:sqlite. Projects; goals, with their choices
 // until they start and the goal file they run after; their events in order; and the
 // progress to resume them from. What's only shown, such as events, is JSON.
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { GoalEvent, GoalResult, GoalState } from "@telos/engine";
 
@@ -54,9 +56,10 @@ export interface GoalRow {
 
 /**
  * Each one is run once, in order, and `PRAGMA user_version` says how many have been.
- * They run with foreign keys off, so a table can be made again.
+ * They run with foreign keys off, so a table can be made again. Add to the end, and never
+ * change one: people's databases have run it.
  */
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `CREATE TABLE goals (
      id TEXT PRIMARY KEY,
      name TEXT NOT NULL,
@@ -108,15 +111,30 @@ const MIGRATIONS = [
 
 type Row = Record<string, unknown>;
 
+/** How many copies are kept. */
+const BACKUPS = 3;
+
+const backupsOf = (file: string) => path.join(path.dirname(file), "backups");
+
 export class Store {
   readonly #db: DatabaseSync;
 
   /** `file` is a path, or ":memory:". */
   constructor(file: string) {
     this.#db = new DatabaseSync(file);
+    try {
+      this.#open(file);
+    } catch (err) {
+      this.#db.close();
+      throw err;
+    }
+  }
+
+  #open(file: string): void {
     this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
     const version = Number((this.#db.prepare("PRAGMA user_version").get() as Row)["user_version"]);
-    if (version > MIGRATIONS.length) throw new Error(`${file} is from a newer board (version ${version}); update telos`);
+    if (version > MIGRATIONS.length) throw new Error(`${file} is from a newer board (version ${version}); update telos. To stay on this one, put back a copy from ${backupsOf(file)}, made before the upgrade`);
+    if (version > 0 && version < MIGRATIONS.length) this.#backUp(file, version);
     for (const [i, sql] of MIGRATIONS.entries()) {
       if (i < version) continue;
       this.#db.exec("BEGIN");
@@ -134,6 +152,18 @@ export class Store {
 
   close(): void {
     this.#db.close();
+  }
+
+  /** A copy from before an upgrade, to go back to. Throws if it can't be made, so there's no upgrade without one. */
+  #backUp(file: string, version: number): void {
+    const dir = backupsOf(file);
+    mkdirSync(dir, { recursive: true });
+    const [day, time] = new Date().toISOString().replace(/[-:.Z]/g, "").split("T");
+    const ours = new RegExp(`^${path.parse(file).name}-\\d{8}-\\d{9}-v\\d+\\.db$`);
+    // Not a file copy: some of it may be in the write-ahead log.
+    this.#db.prepare("VACUUM INTO ?").run(path.join(dir, `${path.parse(file).name}-${day}-${time}-v${version}.db`));
+    const copies = readdirSync(dir).filter((name) => ours.test(name)).sort();
+    for (const name of copies.slice(0, -BACKUPS)) rmSync(path.join(dir, name));
   }
 
   // ---------- Projects ----------

@@ -5,7 +5,7 @@ SQLite. The plan is in [`docs/board-design.md`](../docs/board-design.md), and th
 it's heading for are in [`docs/board-mockups/`](../docs/board-mockups/index.html).
 
 ```sh
-pnpm --filter @telos/board build   # the page, into dist/
+pnpm --filter @telos/board build   # the page, into dist/. telos update does it too
 pnpm --filter @telos/board start   # http://localhost:4380, or set TELOS_BOARD_PORT
 ```
 
@@ -44,7 +44,8 @@ stays in Ready and says why, so its agents can still be changed.
 - **`src/store.ts`, `Store`:** the database, `~/.telos/board.db`, through `node:sqlite`.
   Projects; goals, with their choices and then the goal file they run, which is never
   changed; their events, in order, as JSON; and the last progress to resume from.
-  `PRAGMA user_version` counts the migrations that have run.
+  `PRAGMA user_version` counts the migrations that have run. The database is copied to
+  `~/.telos/backups` before new ones.
 - **`src/server.ts`:** the page, `/brand/`, a JSON API over `Board`, and server-sent
   events. A goal's stream starts with the goal as it is, so nothing falls between.
 - **`web/`:** the page, in React, which Vite builds into `dist/`. It shows what the

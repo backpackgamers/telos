@@ -32,8 +32,18 @@ npm install -g ./cli
 ```
 
 The last command lets you use `telos` from any folder. It links to this folder, so keep
-the folder, and run the command again if you move it. To update, run `git pull` and
-`pnpm install`. To uninstall, run `npm uninstall -g @telos/cli`.
+the folder, and run the command again if you move it. To uninstall, run
+`npm uninstall -g @telos/cli`.
+
+**To update,** stop the board and run `telos update`. It pulls the newest telos, installs what
+it needs, builds the board's page and runs `telos doctor`. What's yours in `~/.telos` stays:
+
+- **Your agents, loops and settings** are never changed.
+- **The board's database** is upgraded when the board next starts. A copy from before goes in
+  `~/.telos/backups`, which keeps the last three. To go back, stop the board, check out the
+  older telos, and put a copy in place of `board.db`, deleting `board.db-wal` and `board.db-shm`.
+- **Goals that are partway** can be resumed. If a new telos can't read their progress, it says
+  so, and they have to be started again.
 
 If PowerShell says that running scripts is disabled, use `telos.cmd` instead of `telos`, or
 allow local scripts for your user:

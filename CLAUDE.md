@@ -32,3 +32,19 @@ Plugins are the exception for now: `engine/src/plugin.ts` reads only Claude Code
 Before changing a runner, a vendor or either interface, read
 [engine/docs/other-vendors.md](engine/docs/other-vendors.md). It has what adding a
 vendor takes, and what's known about Codex and Copilot. Update it when you learn more.
+
+## People update telos and keep what they have
+
+`~/.telos` outlives every version. Telos upgrades its own data by itself, and never rewrites
+files people wrote.
+
+- **Files people write** (goals, agents, loops, teams, projects, `config.yaml`): new fields are
+  optional, so old files keep working. A breaking change is a new `apiVersion`, and the old one
+  is still read. Files are never rewritten unless the person asks. A setting that goes is
+  ignored, not an error.
+- **The board's database:** add a migration to the end of `MIGRATIONS` (`board/src/store.ts`),
+  and never change one that's there. Test it on a database from before, with rows in it.
+- **JSON that's saved** (progress, events, outcomes): old ones must still be read, so new fields
+  are optional or have a default. Only if progress can't be, raise `goalState`'s `version`:
+  people then have to start those goals again.
+- **A new step to get telos ready** after a pull goes in `cli/src/update.ts` too.

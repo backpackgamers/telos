@@ -1,4 +1,5 @@
 // The `telos` command, apart from the real terminal (main.ts), so tests can run it.
+import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -6,6 +7,7 @@ import { checkSetup, checkStart, expandHome, parseGoal, resolveGoal, runGoal, ty
 import { build } from "./build.ts";
 import { buildErrorText, configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
+import { update } from "./update.ts";
 import { clean, indent, painter, progress, tokensText, usageText } from "./show.ts";
 
 export interface Terminal {
@@ -37,6 +39,7 @@ const HELP = `telos: build and run goals, described in YAML files.
   telos check <file>    Check the goal, its agents and its skills, without running it
   telos doctor          Check that git, Claude Code and Copilot are installed, signed
                         in and have a plan that can run agents. Uses no tokens
+  telos update          Get the newest telos. Your agents, loops, goals and settings stay
   telos build <name>    Make a goal, <name>.yaml, in this folder
   telos config          Show your settings, from ~/.telos/config.yaml
   telos config library <folder>
@@ -112,8 +115,8 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     print(HELP);
     return values.help ? PASSED : MISTAKE;
   }
-  if (!["run", "resume", "check", "build", "config", "doctor"].includes(command)) return mistake(`unknown command "${command}"\nSee telos --help`);
-  const others = command === "build" ? RUN_OPTIONS : command === "config" || command === "doctor" ? [...RUN_OPTIONS, ...BUILD_OPTIONS] : BUILD_OPTIONS;
+  if (!["run", "resume", "check", "build", "config", "doctor", "update"].includes(command)) return mistake(`unknown command "${command}"\nSee telos --help`);
+  const others = command === "build" ? RUN_OPTIONS : ["config", "doctor", "update"].includes(command) ? [...RUN_OPTIONS, ...BUILD_OPTIONS] : BUILD_OPTIONS;
   const misplaced = parsed.tokens.find((t) => t.kind === "option" && others.includes(t.name));
   if (misplaced?.kind === "option") return mistake(`--${misplaced.name} isn't for telos ${command}\nSee telos --help`);
 
@@ -134,6 +137,20 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     const setup = await checkSetup(terminal.runners);
     print(setupText(setup, paint));
     return setup.ok ? PASSED : NOT_PASSED;
+  }
+  if (command === "update") {
+    if (file) return mistake("telos update takes nothing after it");
+    const root = path.join(import.meta.dirname, "../..");
+    const updated = await update({ root, runsDir: terminal.runsDir, boardFile: path.join(terminal.configDir, "board.json"), print });
+    if (!updated.ok) {
+      print(paint("red", updated.message));
+      return NOT_PASSED;
+    }
+    print("");
+    // The new one's, in a process of its own: this one is still the old.
+    return new Promise((resolve) => {
+      spawn(process.execPath, [path.join(root, "cli/src/main.ts"), "doctor"], { stdio: "inherit" }).on("close", () => resolve(PASSED)).on("error", () => resolve(PASSED));
+    });
   }
   if (command === "config") return configure(file, rest, terminal, mistake);
   if (!file || rest.length > 0) return mistake(`give one goal file: telos ${command} <file>`);

@@ -1,0 +1,61 @@
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { MIGRATIONS, Store } from "./store.ts";
+
+let root: string;
+const file = () => path.join(root, "board.db");
+const backups = () => readdirSync(path.join(root, "backups")).sort();
+beforeEach(() => void (root = mkdtempSync(path.join(tmpdir(), "telos-store-"))));
+afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+
+/** A database as a board that had only the first `version` migrations left it. */
+function old(version: number, fill = "") {
+  const db = new DatabaseSync(file());
+  for (const sql of MIGRATIONS.slice(0, version)) db.exec(sql);
+  db.exec(`${fill}; PRAGMA user_version = ${version}`);
+  db.close();
+}
+const versionOf = (db: string) => {
+  const opened = new DatabaseSync(db, { readOnly: true });
+  const version = (opened.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  opened.close();
+  return version;
+};
+
+it("upgrades an old database, and keeps a copy of it as it was", () => {
+  old(1, "INSERT INTO goals (id, name, goal_dir, goal_text, created_at) VALUES ('1', 'first', '/', 'x', 'now')");
+  new Store(file()).close();
+  expect(versionOf(file())).toBe(MIGRATIONS.length);
+  expect(backups()).toEqual([expect.stringMatching(/^board-\d{8}-\d{9}-v1\.db$/)]);
+  const copy = path.join(root, "backups", backups()[0]!);
+  expect(versionOf(copy)).toBe(1);
+  const db = new DatabaseSync(copy, { readOnly: true });
+  expect(db.prepare("SELECT name FROM goals").all()).toEqual([{ name: "first" }]);
+  db.close();
+  // Nothing to upgrade, so no copy.
+  new Store(file()).close();
+  expect(backups()).toHaveLength(1);
+});
+
+it("makes no copy of a new one, and keeps only the last three", () => {
+  new Store(file()).close();
+  expect(readdirSync(root)).not.toContain("backups");
+  rmSync(file());
+  mkdirSync(path.join(root, "backups"));
+  const earlier = ["board-20260101-000000000-v1.db", "board-20260102-000000000-v1.db", "board-20260103-000000000-v1.db"];
+  for (const name of [...earlier, "mine.db"]) writeFileSync(path.join(root, "backups", name), "");
+  old(1);
+  new Store(file()).close();
+  expect(backups()).toEqual([earlier[1], earlier[2], expect.stringMatching(/^board-.*-v1\.db$/), "mine.db"]);
+});
+
+it("won't open one from a newer board, and says where the copies are", () => {
+  old(1);
+  const db = new DatabaseSync(file());
+  db.exec("PRAGMA user_version = 99");
+  db.close();
+  expect(() => new Store(file())).toThrow(/newer board \(version 99\); update telos.*backups/);
+});
