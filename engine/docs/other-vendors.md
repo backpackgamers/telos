@@ -180,6 +180,11 @@ What held:
   the call's outcome and duration, and `assistant.message` only `outputTokens`. The
   log is Copilot's own file, not a documented output, so it may change; and a reopened
   session's log has the earlier runs' records too, so only the new ones count.
+- **Turns.** Each model call prints `model.call_finished` (and `assistant.turn_start`
+  and `assistant.turn_end`), live; two runs of three calls printed three of each, and
+  the usage file's `requests.count` was 3. A runner can count them for `turns`: only
+  calls whose `outcome` is `success`, and only this run's, since the usage file
+  counts from the session's start when it's reopened.
 
 From another orchestrator built on Copilot CLI (1.0.119 to 1.0.129, Windows), as
 its own agent described it on 2026-12-22:
