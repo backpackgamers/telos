@@ -525,7 +525,8 @@ of telos's git is in `@telos/git`.
 3. **A follow-up goal on the same branch,** to go on from a finished goal's work.
 4. **When a goal ends,** copy each agent run's prompt files into the database, and
    delete `work/<goal id>/`. Until then those folders pile up, and "What it was told"
-   has only the first prompt.
+   has only the first prompt. Deleting a goal (`deleteGoal`) leaves its folder too: it
+   removes only the goal's rows, events and progress.
 
 **Seeing more:**
 5. The changes and diffs of each round. The approval shows only file names.
