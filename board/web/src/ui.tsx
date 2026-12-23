@@ -82,3 +82,17 @@ export function ago(iso: string): string {
   const hours = Math.round(minutes / 60);
   return hours < 24 ? `${hours} h ago` : new Date(iso).toLocaleDateString();
 }
+
+/** What a push did, and the page to open a pull request, if the host has one. */
+export function Pushed({ text, link }: { text: string; link: string | undefined }) {
+  return (
+    <div className="notice info small">
+      {text}{" "}
+      {link && (
+        <a href={link} target="_blank" rel="noreferrer">
+          Open a pull request
+        </a>
+      )}
+    </div>
+  );
+}

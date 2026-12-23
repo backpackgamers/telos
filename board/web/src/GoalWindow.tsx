@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { choiceText, send, useFetched, useGoal, useRepoAgents, type BranchChanges, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
-import { ago, COLUMNS, Errors, formatTokens, Loader, outOf, Status, Tabs, timeOf } from "./ui.tsx";
+import { ago, COLUMNS, Errors, formatTokens, Loader, outOf, Pushed, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
 
 export function GoalWindow({ id, project, library, onClose }: { id: string; project: ProjectSummary; library: Library | undefined; onClose: () => void }) {
@@ -482,16 +482,7 @@ function Changes({ goal }: { goal: GoalDetail }) {
         )}
       </header>
       <div className="body stack">
-        {merging.done && (
-          <div className="notice info small">
-            {merging.done}{" "}
-            {merging.link && (
-              <a href={merging.link} target="_blank" rel="noreferrer">
-                Open a pull request
-              </a>
-            )}
-          </div>
-        )}
+        {merging.done && <Pushed text={merging.done} link={merging.link} />}
         {merging.error && (
           <div className="notice stack tight small">
             <strong>{merging.error}</strong>

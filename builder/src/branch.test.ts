@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { projectBranches, switchProject } from "./index.ts";
+import { projectBranches, pushProject, switchProject } from "./index.ts";
 
 let dir: string;
 const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: path.join(dir, "app"), encoding: "utf8", stdio: "pipe" }).trim();
@@ -28,9 +28,17 @@ const TEXT = project("{ path: app, isolation: worktree, base: main } # not a rel
 it("switches the folder and the file together, and keeps the rest of the file", async () => {
   expect(await switchProject({ text: TEXT, dir }, "feature/x", { create: true })).toEqual({ ok: true, text: TEXT.replace("base: main", "base: feature/x") });
   expect(git("branch", "--show-current")).toBe("feature/x");
+  // From another branch, not where the folder is.
+  git("commit", "-q", "--allow-empty", "-m", "on x");
+  expect(await switchProject({ text: TEXT, dir }, "y", { create: true, from: "main" })).toMatchObject({ ok: true });
+  expect(git("log", "-1", "--format=%s")).toBe("first");
+  expect(await switchProject({ text: TEXT, dir }, "y", { create: true })).toEqual({ ok: false, errors: ["the repo has a branch y already"] });
+  expect(await switchProject({ text: TEXT, dir }, "z", { create: true, from: "nope" })).toEqual({ ok: false, errors: ["the repo has no branch nope"] });
+  git("switch", "-q", "feature/x");
+  git("branch", "-D", "y");
   // The folder is on it already, so only the file changes.
   expect(await switchProject({ text: TEXT, dir }, "feature/x", { create: false })).toMatchObject({ ok: true });
-  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"] });
+  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], canPush: true });
 });
 
 it("writes any branch's name so it's read back the same", async () => {
@@ -48,4 +56,19 @@ it("switches neither when one can't be", async () => {
   expect(await switchProject({ text: "kind: Project", dir }, "x", { create: true })).toMatchObject({ ok: false });
   expect(await switchProject({ text: project("{ path: app, isolation: none }"), dir }, "x", { create: true })).toMatchObject({ ok: false, errors: [expect.stringContaining("no base")] });
   expect(git("branch", "--list")).toBe("* main");
+});
+
+it("pushes its base for a pull request, but not the remote's default branch", async () => {
+  execFileSync("git", ["clone", "-q", "--bare", path.join(dir, "app"), path.join(dir, "remote.git")], { stdio: "pipe" });
+  git("remote", "add", "origin", path.join(dir, "remote.git"));
+  git("fetch", "-q");
+  git("remote", "set-head", "origin", "main");
+  expect(await projectBranches({ text: TEXT, dir })).toMatchObject({ base: "main", defaultBranch: "main", canPush: false });
+  expect(await pushProject({ text: TEXT, dir })).toMatchObject({ ok: false, errors: [expect.stringContaining("default branch")] });
+
+  const switched = await switchProject({ text: TEXT, dir }, "feature/x", { create: true });
+  const feature = { text: switched.ok ? switched.text : "", dir };
+  expect(await projectBranches(feature)).toMatchObject({ canPush: true });
+  expect(await pushProject(feature)).toEqual({ ok: true, branch: "feature/x", remote: "origin" });
+  expect(git("ls-remote", "--heads", "origin")).toContain("refs/heads/feature/x");
 });

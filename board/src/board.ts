@@ -18,6 +18,7 @@ import {
   newProject,
   newTeam,
   projectBranches,
+  pushProject,
   repoAgents,
   readConfig,
   readLibrary,
@@ -306,19 +307,25 @@ export class Board {
   }
 
   /**
-   * Puts the project's folder on a branch, new or not, and makes it the one its goals start
-   * from. Goals that have started keep the base they have. Gives its new YAML.
+   * Puts the project's folder on a branch, and makes it the one its goals start from. With
+   * `create` it's a new one, from the branch `from` or else from where the folder is. Goals that have started keep the base they have. Gives its new YAML.
    */
-  switchProject(id: string, branch: string, create: boolean): Promise<{ ok: true; yaml: string } | { ok: false; errors: string[] }> {
+  switchProject(id: string, branch: string, options: { create: boolean; from?: string }): Promise<{ ok: true; yaml: string } | { ok: false; errors: string[] }> {
     const { store } = this.#options;
     return this.#inFolder(async () => {
       const project = store.project(id);
       if (!project) return { ok: false, errors: ["there's no such project"] };
-      const switched = await switchProject({ text: project.yaml, dir: project.folder }, branch, { create });
+      const switched = await switchProject({ text: project.yaml, dir: project.folder }, branch, options);
       if (!switched.ok) return switched;
       store.updateProject(id, { yaml: switched.text });
       return { ok: true, yaml: switched.text };
     });
+  }
+
+  /** Pushes the branch a project's goals start from and merge into, with a link to open a pull request if there is one. */
+  async pushProject(id: string): Promise<{ ok: true; branch: string; remote: string; link?: string } | { ok: false; errors: string[] }> {
+    const project = this.#options.store.project(id);
+    return project ? pushProject({ text: project.yaml, dir: project.folder }) : { ok: false, errors: ["there's no such project"] };
   }
 
   /** Changes its name or YAML. Goals that have started keep the goal file they were built with. */

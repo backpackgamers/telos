@@ -37,14 +37,16 @@ export async function branchesOf(folder: string): Promise<{ current?: string; br
 }
 
 /**
- * Puts `folder` on `branch`, which with `create` is a new one from where the folder is.
+ * Puts `folder` on `branch`, which with `create` is a new one, from the branch `from` or
+ * else from where the folder is.
  * Uncommitted changes come along, and git refuses if they'd be overwritten.
  */
-export async function switchBranch(folder: string, branch: string, { create }: { create: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function switchBranch(folder: string, branch: string, { create, from }: { create: boolean; from?: string }): Promise<{ ok: true } | { ok: false; error: string }> {
   const there = await hasBranch(folder, branch);
   if (create && there) return { ok: false, error: `the repo has a branch ${branch} already` };
   if (!create && !there) return { ok: false, error: `the repo has no branch ${branch}` };
-  const switched = await runGit(folder, ["switch", "--quiet", ...(create ? ["--no-track", "--create", branch] : ["--no-guess", branch])]);
+  if (create && from !== undefined && !(await hasBranch(folder, from))) return { ok: false, error: `the repo has no branch ${from}` };
+  const switched = await runGit(folder, ["switch", "--quiet", ...(create ? ["--no-track", "--create", branch, ...(from !== undefined ? [`refs/heads/${from}`] : [])] : ["--no-guess", branch])]);
   return switched.ok ? { ok: true } : { ok: false, error: `git couldn't switch to ${branch}: ${switched.stderr.trim()}` };
 }
 

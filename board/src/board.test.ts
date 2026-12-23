@@ -375,14 +375,15 @@ describe("a passed goal", () => {
   it("starts from the branch the project is switched to", async () => {
     const id = await passed();
     const { id: projectId } = t.board.projects()[0]!;
-    expect(await t.board.switchProject(projectId, "feature", true)).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature\n") });
-    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"] });
+    expect(await t.board.switchProject(projectId, "feature", { create: true })).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature\n") });
+    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], canPush: true });
+    expect(await t.board.pushProject(projectId)).toMatchObject({ ok: false, errors: [expect.stringContaining("no remote")] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
     // One that started before keeps its base.
     expect(await t.board.changes(id)).toMatchObject({ changes: { base: "main" } });
-    expect(await t.board.switchProject(projectId, "main", true)).toEqual({ ok: false, errors: ["the repo has a branch main already"] });
+    expect(await t.board.switchProject(projectId, "main", { create: true })).toEqual({ ok: false, errors: ["the repo has a branch main already"] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
-    expect(await t.board.switchProject("nope", "x", true)).toEqual({ ok: false, errors: ["there's no such project"] });
+    expect(await t.board.switchProject("nope", "x", { create: true })).toEqual({ ok: false, errors: ["there's no such project"] });
   });
 
   it("is the only kind merged here", async () => {

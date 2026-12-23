@@ -80,8 +80,10 @@ Where changes to the base need a pull request, **Push branch** pushes the goal's
 instead, and links to the page to open one on GitHub. It never forces.
 
 To put several goals in one pull request, make a branch for them in the project's
-settings. **Create and switch** checks it out in the project folder and sets `base` in the
-project file, so new goals start from it and merge into it. Then push it yourself.
+settings. It starts from the repo's default branch unless you choose another. **Create and
+switch** checks it out in the project folder and sets `base` in the
+project file, so new goals start from it and merge into it. **Push branch** there pushes it with the goals
+merged so far. It isn't offered for the remote's default branch, such as `main`.
 
 ## Only for this machine
 

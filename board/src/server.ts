@@ -115,10 +115,14 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     case "GET /projects/:/branches":
       return send(res, 200, await board.branches(param));
     case "POST /projects/:/branch": {
-      const { branch, create } = await body(req);
+      const { branch, create, from } = await body(req);
       if (typeof create !== "boolean") throw new HttpError(400, "say whether the branch is new: { branch, create }");
-      const switched = await board.switchProject(param, text(branch, "branch"), create);
+      const switched = await board.switchProject(param, text(branch, "branch"), { create, ...(from !== undefined && { from: text(from, "from") }) });
       return send(res, switched.ok ? 200 : 409, switched);
+    }
+    case "POST /projects/:/push": {
+      const pushed = await board.pushProject(param);
+      return send(res, pushed.ok ? 200 : 409, pushed);
     }
     case "DELETE /projects/:":
       return done(res, board.deleteProject(param));

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { send, useBranches, type GoalSummary, type ProjectSummary } from "./api.ts";
 import { problemText } from "./LibraryPage.tsx";
 import { go } from "./router.ts";
-import { Errors } from "./ui.tsx";
+import { Errors, Pushed } from "./ui.tsx";
 
 export function ProjectPage({ project, goals, reload }: { project: ProjectSummary; goals: GoalSummary[]; reload: () => Promise<void> }) {
   const [name, setName] = useState(project.name);
@@ -75,41 +75,63 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
   );
 }
 
-/** The branch new goals start from, and switching to another: the folder and the project file together. */
+/** The branch new goals start from: pushing it, and switching to another, the folder and the project file together. */
 function BranchPanel({ project, unsaved, switched }: { project: ProjectSummary; unsaved: boolean; switched: (yaml: string) => Promise<void> }) {
   const found = useBranches(project.id);
   const [name, setName] = useState("");
+  const [chosen, setChosen] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>();
+  const [pushed, setPushed] = useState<{ text: string; link?: string }>();
   const { reload } = found;
   // Saving the project file may have changed its base.
   useEffect(() => void reload(), [project.yaml, reload]);
   // A folder that isn't a repo has no branches, and a file with mistakes says so below.
   if (!found.data?.ok) return null;
-  const { base, current, branches } = found.data;
+  const { base, current, branches, defaultBranch, canPush } = found.data;
+  // Unless you choose, where features usually start, not the one the folder happens to be on.
+  const from = [chosen, defaultBranch, current].find((b) => b !== undefined && branches.includes(b));
   const branch = name.trim();
-  const exists = branches.includes(branch);
+  // The base too, when the folder has left it.
+  const others = branches.filter((b) => b !== base || b !== current);
 
   const change = async (to: string, create: boolean) => {
     setBusy(true);
-    const done = await send<{ yaml: string }>("POST", `/api/projects/${project.id}/branch`, { branch: to, create });
+    setPushed(undefined);
+    const done = await send<{ yaml: string }>("POST", `/api/projects/${project.id}/branch`, { branch: to, create, ...(create && from !== undefined && { from }) });
     setErrors(done.ok ? undefined : done.errors);
     if (done.ok) {
       setName("");
+      setChosen(undefined);
       await switched(done.yaml);
     }
     await reload();
     setBusy(false);
   };
+  const push = async () => {
+    if (!confirm(`Push ${base} to the repo's remote?`)) return;
+    setBusy(true);
+    setPushed(undefined);
+    const done = await send<{ branch: string; remote: string; link?: string }>("POST", `/api/projects/${project.id}/push`);
+    setErrors(done.ok ? undefined : done.errors);
+    if (done.ok) setPushed({ text: `Pushed ${done.branch} to ${done.remote}.`, ...(done.link && { link: done.link }) });
+    setBusy(false);
+  };
 
   return (
     <section className="panel">
-      <header>
+      <header className="spread">
         <h3>
           Goals start from <span className="mono">{base}</span>
         </h3>
+        {canPush && (
+          <button className="btn small" onClick={push} disabled={busy || unsaved} title={`Push ${base}, with the goals merged into it, for one pull request`}>
+            Push branch
+          </button>
+        )}
       </header>
-      <form className="body stack" onSubmit={(e) => (e.preventDefault(), void change(branch, !exists))}>
+      <form className="body stack" onSubmit={(e) => (e.preventDefault(), void change(branch, true))}>
+        {pushed && <Pushed text={pushed.text} link={pushed.link} />}
         {current !== base && (
           <div className="notice small spread">
             <span>
@@ -122,22 +144,45 @@ function BranchPanel({ project, unsaved, switched }: { project: ProjectSummary; 
             )}
           </div>
         )}
-        <div className="row">
-          <input className="input mono" aria-label="Branch" placeholder="my-feature" list="project-branches" spellCheck={false} value={name} onChange={(e) => (setName(e.target.value), setErrors(undefined))} />
-          <datalist id="project-branches">
-            {branches.filter((b) => b !== base).map((b) => (
-              <option key={b} value={b} />
-            ))}
-          </datalist>
-          <button className="btn primary confirm" style={{ whiteSpace: "nowrap" }} disabled={busy || unsaved || !branch || (branch === base && branch === current)}>
-            {exists || !branch ? "Switch" : "Create and switch"}
+        <div className="row wrap" style={{ alignItems: "end" }}>
+          <label className="field" style={{ flex: "1 1 260px" }}>
+            <span>New branch</span>
+            <input className="input mono" placeholder="my-feature" spellCheck={false} value={name} onChange={(e) => (setName(e.target.value), setErrors(undefined))} />
+          </label>
+          {from !== undefined && (
+            <label className="field" style={{ flex: "0 1 220px" }}>
+              <span>From</span>
+              <select className="input mono" value={from} onChange={(e) => setChosen(e.target.value)}>
+                {branches.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button className="btn primary confirm" disabled={busy || unsaved || !branch}>
+            Create and switch
           </button>
         </div>
+        {others.length > 0 && (
+          <label className="field">
+            <span>Or switch to one there is</span>
+            <select className="input mono" value="" disabled={busy || unsaved} onChange={(e) => void change(e.target.value, false)}>
+              <option value="">Choose a branch</option>
+              {others.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <Errors errors={errors} />
         <span className="hint">
           {unsaved
             ? "Save the project file first."
-            : `Checks the branch out in the project folder, and sets base in the project file. A new one starts from ${current ? `the last commit on ${current}` : "the commit checked out"}. Goals that have started keep the base they have.`}
+            : `Checks the branch out in the project folder, and sets base in the project file. Nothing is fetched, so git pull first if a new branch needs the latest. Goals that have started keep the base they have.`}
         </span>
       </form>
     </section>
