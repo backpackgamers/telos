@@ -1,4 +1,5 @@
 export { claudeRunner, type ClaudeOptions } from "./claude-runner.ts";
+export { copilotRunner, type CopilotOptions } from "./copilot-runner.ts";
 export type { GoalEvent } from "./events.ts";
 export type * from "./goal.ts";
 export { parseFile, type FileError, type FileResult } from "./parse-file.ts";

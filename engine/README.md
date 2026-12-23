@@ -6,8 +6,9 @@ The goal format is shown in [`docs/templates/goal.yaml`](../docs/templates/goal.
 | Stage | Status | Reads | Does |
 |---|---|---|---|
 | `parseGoal(text)` | Built | Only the text | Checks the format. |
-| `resolveGoal(goal, options)` | Built, for Claude Code | The disk | Finds the workspace, agents, skills and plugins. Changes nothing. |
+| `resolveGoal(goal, options)` | Built | The disk | Finds the workspace, agents, skills and plugins. Changes nothing. |
 | `claudeRunner().run(request)` | Built | The worktree | Runs one agent once, with Claude Code. |
+| `copilotRunner().run(request)` | Built | The worktree | Runs one agent once, with GitHub Copilot CLI. |
 | `runGoal(resolved, options)` | Built | The resolved goal | Runs the steps and gates, in one worktree. |
 
 ```ts
@@ -33,8 +34,9 @@ result.status; // passed | limit | stopped | needs_input | failed
 ```
 
 Run `pnpm check` in this folder for the type check and tests. `pnpm test:real` checks
-that the real Claude Code CLI enforces an agent's tools, and runs a small goal from its
-file to a finished branch. It takes half a minute and uses some Haiku tokens, so run it when `claude-*.ts` or the CLI's version changes.
+that the real Claude Code and Copilot CLIs enforce an agent's tools, and runs small goals
+from their file to a finished branch on each. It takes a minute or two and uses some Haiku and
+GPT-6 Luna tokens, so run it when `claude-*.ts`, `copilot-*.ts` or a CLI's version changes.
 
 ## `parseGoal`
 
@@ -92,7 +94,8 @@ passes it on, when there is one, as `name` in `agent_started`, `agent_resumed`,
 there. What shows a goal can then say who did the work. The builder fills it in (see
 [builder/README.md](../builder/README.md)).
 
-**Skills stay where the vendor expects them:** `.claude/skills` for Claude Code. A
+**Skills stay where the vendor expects them:** `.claude/skills` for Claude Code,
+`.github/skills` for Copilot. A
 name like `backend:api-style` comes from a plugin instead.
 
 - **Skills can also be in `.agents/skills`**, the folder that Codex, Copilot and
@@ -129,8 +132,8 @@ name like `backend:api-style` comes from a plugin instead.
   One outside it is read from disk. Nothing of a person's own is added: list it. A
   path, here or anywhere else in a goal, that starts with `~` is in the home folder.
 - **The repo's instructions are added by themselves:** `AGENTS.md`, then the agent's
-  vendor's file (`CLAUDE.md` for Claude Code), from the repo's root, read like skills.
-  The vendor's file's imports are followed (`@path` for Claude Code), each file once,
+  vendor's file (`CLAUDE.md` for Claude Code, `.github/copilot-instructions.md` for Copilot), from the repo's root, read like skills.
+  The vendor's file's imports are followed (`@path` for both), each file once,
   and one that only imports isn't given itself. Text the goal's `instructions` also
   give isn't given twice. They can't be turned off, as at a terminal.
 - **A skill's whole folder is copied for each run**, into a folder outside the
@@ -138,7 +141,7 @@ name like `backend:api-style` comes from a plugin instead.
   agent that can edit can change it. Nothing is copied into the worktree, so nothing is
   committed. A skill's files can add up to 10 MB; `.git` isn't copied.
 - **Each agent run gets a folder in `agentRunsDir`**, which the caller must give. It
-  has what the agent was told: `prompt.md`, and `instructions.md` for Claude Code. It
+  has what the agent was told: `prompt.md`, and `instructions.md`. It
   also has its skills' copies. They're numbered in the order they ran:
   `001-build-1-work`, `002-build-1-review`.
 - **The engine never deletes them.** That's for the caller, once it won't resume the
@@ -213,7 +216,8 @@ in the same round.
 - **Only for questions.** Every step, every round and every reviewer starts a new session,
   also when a person sends work back from an approval.
 - **Sessions are on disk until they're no longer needed:** Claude Code keeps them in
-  `~/.claude/projects`, with everything the agent read. The engine deletes each when its
+  `~/.claude/projects`, and Copilot's are in `copilot-home` in the agent run's folder, with
+  everything the agent read. The engine deletes each when its
   agent is done, and one with a question once that's answered. One is left behind if the
   program is killed, or if you start a goal over instead of answering.
 - **Changes you make while it waits** are committed, and the agent is told to look again.
@@ -319,4 +323,28 @@ What to know about `shell`:
 Tokens are counted as input, output, cache read and cache write. A stopped run reports
 what was seen until then, which may be low (`complete: false`).
 
-Notes on Codex and Copilot are in [`docs/other-vendors.md`](docs/other-vendors.md).
+## The Copilot runner
+
+An agent gets its tools and nothing else. Checked with Copilot CLI 1.0.129 on Windows; other
+systems aren't tried.
+
+- **A Copilot folder of its own** (`COPILOT_HOME`) for each session, `copilot-home` in the
+  agent run's folder. So your own hooks, MCP servers, saved approvals, allowed sites and skills
+  can't widen an agent, and the repo's hooks, settings and MCP servers aren't trusted. Only
+  which account is signed in and your `proxyUrl` are taken from `~/.copilot`.
+- **If it can't sign in,** though `copilot` can by itself, set `COPILOT_GITHUB_TOKEN`. A token
+  that Copilot keeps in a plain file, not in the system's keychain, isn't copied.
+- **Listed commands are exact,** and stricter than Claude Code's: read-only ones that aren't
+  listed don't run either. Every command in a line has to be listed. Copilot's own rules are
+  looser, so `src/copilot-hook.ts` checks each command first. A run in which one got past it fails.
+- **`search`** is in Copilot's built-in GitHub server, so that's on for agents with `search`, and
+  none of its other tools are there. If it's off, as an organization's policy can make it, the
+  run fails and says so.
+- **`fetch` with sites** is HTTPS only, and a site's subdomains need `*.example.com` too.
+- **Its shell is PowerShell on Windows.** If scripts are disabled there, `pnpm` doesn't run, but
+  `pnpm.cmd` does: the agent is told, and it counts as `pnpm` in a list.
+- **Tokens and cost** are read from the session's log while it runs, and from Copilot's usage
+  file at the end. If they can't be read, the run is stopped, since `maxTokens` couldn't be
+  kept. That includes models from a provider of your own, which have no cost.
+
+What's known about Copilot, Codex and others is in [`docs/other-vendors.md`](docs/other-vendors.md).

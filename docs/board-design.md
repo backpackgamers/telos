@@ -203,7 +203,7 @@ didn't come with. The goal writes each agent's runner, and the engine requires i
 | | Skills | A vendor's agent |
 |---|---|---|
 | Written as | a plain name | a plain name, in a team: `security: code-reviewer` |
-| Looked up in | the repo: `.agents/skills`, then the vendor's folder | the repo: each vendor's folder, such as `.claude/agents` |
+| Looked up in | the repo: `.agents/skills`, then the vendor's folder | the repo: each vendor's folder, `.claude/agents` or `.github/agents` |
 | Which vendor | the agent's runner | the vendor whose folder it's in |
 | Read from | `base` when the goal starts | `base` when the goal is built |
 | Uncommitted | an error that says so | an error that says so |
@@ -215,13 +215,14 @@ didn't come with. The goal writes each agent's runner, and the engine requires i
   when it starts it, so there they're the same. Agents rarely change in step with
   skills, so this is said in the docs rather than pinned.
 - **There's no shared agents folder,** as `.agents/skills` is for skills: Claude Code has
-  `.claude/agents/*.md`, and Codex `.codex/agents/*.toml`. Each vendor's is looked in,
+  `.claude/agents/*.md`, Copilot `.github/agents/*.agent.md`, and Codex
+  `.codex/agents/*.toml`. Each vendor's is looked in,
   and the same name in two is an error.
 
 ### Translating, behind `Vendor`
 
 Reading a vendor's agent file is the vendor's: an optional `agents` in its `VENDORS`
-row, with the folder, the extension and `read`. A vendor without an agent format
+row, with the folder, the extensions and `read`. A vendor without an agent format
 doesn't have one. For Claude Code:
 
 - **Tools:** `Read`, `Glob` and `Grep` are `read`; `Read` alone is `read` too, which lets
@@ -242,6 +243,15 @@ doesn't have one. For Claude Code:
   one like `TodoWrite`. They'd act outside the tools the goal gives, or can't be
   enforced. A field it doesn't know is refused too, so a new one is never quietly
   dropped.
+
+For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
+
+- **Tools,** in any case: `read` and `search` (of files) are `read`; `edit` is `edit`;
+  `execute` and `shell` are `shell`, always unlimited, since Copilot has no rules in an
+  agent file; `web` is `search` and `fetch`. An agent that reads gets `skills` too, as
+  Copilot gives every agent its skill tool. No `tools`, or `*`, is every tool: refused.
+- **Refused:** `mcp-servers`, `hooks`, `reasoning-effort` and others telos can't enforce,
+  tools such as `todo`, `agent` or an MCP server's, and a list of models.
 
 ### In three steps
 

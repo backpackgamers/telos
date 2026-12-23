@@ -295,9 +295,9 @@ guardrails:
         <dl>
           <dt>parseFile(text, versions)</dt><dd>Any telos YAML file → its schema's value, or errors with line and path: <code>FileResult</code>, <code>FileError</code></dd>
           <dt>partsV1alpha1</dt><dd>The goal schema's parts, such as agent, step and guardrails, so a builder's own files follow the same rules</dd>
-          <dt>findRepoAgent(root, name, ref?)</dt><dd>A repo's own vendor agent, such as <code>.claude/agents/&lt;name&gt;.md</code>, as a neutral <code>VendorAgent</code> to copy into a goal</dd>
+          <dt>findRepoAgent(root, name, ref?)</dt><dd>A repo's own vendor agent, such as <code>.claude/agents/&lt;name&gt;.md</code> or <code>.github/agents/&lt;name&gt;.agent.md</code>, as a neutral <code>VendorAgent</code> to copy into a goal</dd>
           <dt>listRepoAgents(root, ref?)</dt><dd>All of them, each usable or why not: <code>RepoAgentEntry[]</code></dd>
-          <dt>supportedRunners()</dt><dd>The runners telos has: <code>["claude-code"]</code></dd>
+          <dt>supportedRunners()</dt><dd>The runners telos has: <code>["claude-code", "copilot"]</code></dd>
           <dt>expandHome(path)</dt><dd><code>~</code> at the start → the home folder</dd>
         </dl>
       </div>
@@ -387,7 +387,7 @@ guardrails:
       <tr><th>answer</th><td><span class="pill wait">waited for</span></td><td>An agent's question for a person; resolves with the answer.</td><td>Missing: the goal ends as <code>needs_input</code>, to be resumed. Waiting doesn't count towards <code>maxMinutes</code>.</td></tr>
       <tr><th>approve</th><td><span class="pill wait">waited for</span></td><td>An approval gate: a summary and the changed files; resolves with approved, or not with feedback.</td><td>Missing: <code>needs_input</code>, as above.</td></tr>
       <tr><th>signal</th><td><span class="pill opt">optional</span></td><td>Stops the goal, and every agent and command it started.</td><td>The goal ends as <code>stopped</code>.</td></tr>
-      <tr><th>runners</th><td><span class="pill opt">optional</span></td><td>Runners by name, such as <code>claude-code</code>. Tests pass fakes.</td><td>Missing: Claude Code's, with the real CLI.</td></tr>
+      <tr><th>runners</th><td><span class="pill opt">optional</span></td><td>Runners by name, such as <code>claude-code</code>. Tests pass fakes.</td><td>Missing: Claude Code's and Copilot's, with the real CLIs.</td></tr>
     </tbody>
   </table>
   <h3 style="margin-top:22px">Inside: what <code>runGoal</code> does</h3>
@@ -405,7 +405,7 @@ guardrails:
     <div class="card">
       <h3>Each agent run</h3>
       <ol>
-        <li><b>Picks its runner</b> by the agent's <code>runner</code>, from <code>options.runners</code>, or <code>claudeRunner()</code> when that isn't given.</li>
+        <li><b>Picks its runner</b> by the agent's <code>runner</code>, from <code>options.runners</code>, or the built-in ones, <code>claudeRunner()</code> and <code>copilotRunner()</code>, when that isn't given.</li>
         <li><b>Gives it a folder</b> in <code>agentRunsDir</code>, such as <code>001-build-1-work</code>, and copies its skills there, each in <code>skillFolder(name)</code>.</li>
         <li><b>Sends a <code>RunRequest</code>:</b> the agent, the instructions, the prompt, the worktree, and a form for its reply or verdict. The runner tells the agent its skills with <code>skillsSection</code>.</li>
         <li><b>Passes the runner's events on,</b> wrapped as <code>agent</code> events, and gets a <code>RunResult</code> back.</li>
@@ -748,7 +748,7 @@ const result = await runGoal(resolved.goal, {
       <li><b>Saved as the work starts.</b> <code>started</code> with stage <code>work</code>: the builder's run began and isn't done.</li>
       <li><b>Feedback</b>, from the gate that failed last round; <b>summary</b>, the builder's last reply, for the gates.</li>
       <li><b>Saved before asking.</b> Resuming asks this again.</li>
-      <li><b>The runner's own</b> session data, opaque to the engine: Claude Code's session id. After the answer, the same session is reopened.</li>
+      <li><b>The runner's own</b> session data, opaque to the engine: such as Claude Code's session id. After the answer, the same session is reopened.</li>
       <li><b>Checks before reopening:</b> if what the agent would be told has changed, or its folder is gone, it starts a new session instead.</li>
       <li><b>Answers</b> so far in this step, given to later agents in the step.</li>
       <li><b>Gates that passed</b> this round, and <code>judged</code>, the commit they passed, once there is one: resuming skips them only if the work is still that commit.</li>
@@ -776,6 +776,7 @@ const result = await runGoal(resolved.goal, {
       <tr><th>loadPlugin</th><td class="sig2">(dir) → Promise&lt;Plugin&gt;</td><td class="st">3 Resolve, <i>inside</i></td></tr>
       <tr><th>runGoal</th><td class="sig2">(goal, options) → Promise&lt;GoalResult&gt;</td><td class="st">4 Run</td></tr>
       <tr><th>claudeRunner</th><td class="sig2">(options?: ClaudeOptions) → Runner</td><td class="st">4 Run, <i>inside</i></td></tr>
+      <tr><th>copilotRunner</th><td class="sig2">(options?: CopilotOptions) → Runner</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>skillFolder</th><td class="sig2">(name) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>skillsSection</th><td class="sig2">(agent, skillsDir?) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>summarize</th><td class="sig2">(events) → GoalStats | undefined</td><td class="st">6 Show it</td></tr>
@@ -799,7 +800,7 @@ const result = await runGoal(resolved.goal, {
   </table>
 </section>
 
-<footer>engine/docs/engine-api.html · 2026-12-22 · how vendors plug in: <a href="vendor-api.html">vendor-api.html</a></footer>
+<footer>engine/docs/engine-api.html · 2026-12-23 · how vendors plug in: <a href="vendor-api.html">vendor-api.html</a></footer>
 
 </main>
 </body>

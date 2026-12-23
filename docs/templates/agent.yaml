@@ -8,7 +8,7 @@ kind: Agent
 # Its name is the file's, such as code-reviewer for code-reviewer.yaml: give one to
 # show another.
 # name: code-reviewer
-runner: claude-code # the vendor that runs it. Only claude-code works for now
+runner: claude-code # the vendor that runs it. claude-code or copilot
 model: claude-opus-5-5
 tools: [read, shell: ["git diff*"]]
 # Text, or a file's path, such as ./reviewer.md, which other agents can share. Or a list

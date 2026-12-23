@@ -344,7 +344,7 @@ describe("the repo's vendor agents", () => {
     write("shared/team.yaml", TEAM.replace(/  reviewer:\n[^]*?You review\.\n/, "  reviewer: security\n"));
     write("app/.claude/agents/security.md", REVIEWER.replace("tools: Read, Grep, Bash(git diff*)\n", ""));
     expect(await errors()).toEqual([
-      `team.yaml:9 agents.reviewer: there's no agent "security" in the repo (.claude/agents/security.md); it's in the folder, but not in main`,
+      `team.yaml:9 agents.reviewer: there's no agent "security" in the repo (.claude/agents/security.md or .github/agents/security.agent.md or .github/agents/security.md); it's in the folder, but not in main`,
     ]);
     app("add", ".");
     app("commit", "-q", "-m", "security");

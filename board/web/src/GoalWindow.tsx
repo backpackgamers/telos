@@ -145,7 +145,7 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
               </header>
               <div className="body stack">
                 <p className="hint">
-                  The loop names roles. Pick an agent for each: one from the library, or one of the repo's own, such as <span className="mono">.claude/agents/&lt;name&gt;.md</span> as it is in the branch goals start from. A copy goes into the goal when it starts, so later edits don't change a goal that has started.
+                  The loop names roles. Pick an agent for each: one from the library, or one of the repo's own, such as <span className="mono">.claude/agents/&lt;name&gt;.md</span> or <span className="mono">.github/agents/&lt;name&gt;.agent.md</span>, as it is in the branch goals start from. A copy goes into the goal when it starts, so later edits don't change a goal that has started.
                 </p>
                 <div className="tool-grid">
                   {chosen.roles.map((role) => {

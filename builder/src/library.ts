@@ -146,6 +146,7 @@ const fileOf = (dir: string, kind: LibraryKind, name: string) => path.join(dir, 
  */
 const STARTER_MODELS: Record<string, { coder: string; reviewer: string }> = {
   "claude-code": { coder: "claude-sonnet-5-5", reviewer: "claude-opus-5-5" },
+  copilot: { coder: "claude-sonnet-5.5", reviewer: "claude-opus-5.5" },
 };
 
 /** Runners the starter set has models for. */

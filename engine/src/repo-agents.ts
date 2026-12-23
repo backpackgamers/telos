@@ -24,16 +24,18 @@ export async function findRepoAgent(root: string, name: string, ref?: string): P
   const places: string[] = [];
   for (const [runner, vendor] of VENDORS) {
     if (!vendor.agents) continue;
-    const file = `${vendor.agents.dir}/${name}${vendor.agents.extension}`;
-    places.push(file);
-    if (await files.exists(file)) found.push({ runner, file, read: vendor.agents.read });
+    for (const extension of vendor.agents.extensions) {
+      const file = `${vendor.agents.dir}/${name}${extension}`;
+      places.push(file);
+      if (await files.exists(file)) found.push({ runner, file, read: vendor.agents.read });
+    }
   }
   if (found.length === 0) {
     const uncommitted = ref !== undefined && (await Promise.all(places.map((file) => folderFiles(root).exists(file)))).some(Boolean);
     const where = places.join(" or ");
     return { ok: false, errors: [`there's no agent "${name}" in the repo (${where})${uncommitted ? `; it's in the folder, but not in ${ref}` : ""}`] };
   }
-  if (found.length > 1) return { ok: false, errors: [`"${name}" is an agent of more than one vendor (${found.map((f) => f.file).join(" and ")}); keep one`] };
+  if (found.length > 1) return { ok: false, errors: [`"${name}" is more than one agent (${found.map((f) => f.file).join(" and ")}); keep one`] };
 
   const { runner, file, read } = found[0]!;
   const result = read(await files.read(file));
@@ -59,10 +61,11 @@ export async function listRepoAgents(root: string, ref?: string): Promise<{ ok: 
   const byName = new Map<string, { runner: string; file: string; read: (text: string) => VendorAgentResult }[]>();
   for (const [runner, vendor] of VENDORS) {
     if (!vendor.agents) continue;
-    const { dir, extension, read } = vendor.agents;
+    const { dir, extensions, read } = vendor.agents;
     // Only the folder's own files, as findRepoAgent looks.
     for (const listed of await files.list(dir)) {
-      if (listed.includes("/") || !listed.endsWith(extension)) continue;
+      const extension = extensions.find((end) => listed.endsWith(end));
+      if (listed.includes("/") || extension === undefined) continue;
       const name = listed.slice(0, -extension.length);
       byName.set(name, [...(byName.get(name) ?? []), { runner, file: `${dir}/${listed}`, read }]);
     }
@@ -72,7 +75,7 @@ export async function listRepoAgents(root: string, ref?: string): Promise<{ ok: 
     const { runner, file, read } = found[0]!;
     const entry = { name, runner, file };
     if (!AGENT_NAME.test(name)) agents.push({ ...entry, ok: false, errors: [`"${name}" isn't an agent's name: letters, digits, "-" and "_"`] });
-    else if (found.length > 1) agents.push({ ...entry, ok: false, errors: [`"${name}" is an agent of more than one vendor (${found.map((f) => f.file).join(" and ")}); keep one`] });
+    else if (found.length > 1) agents.push({ ...entry, ok: false, errors: [`"${name}" is more than one agent (${found.map((f) => f.file).join(" and ")}); keep one`] });
     else {
       const result = read(await files.read(file));
       agents.push(result.ok ? { ...entry, ok: true, agent: result.agent } : { ...entry, ok: false, errors: result.errors.map((error) => `${file} ${error}`) });

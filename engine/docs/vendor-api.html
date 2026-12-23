@@ -212,7 +212,7 @@
     <text x="345" y="262" font-size="11.5" fill="#5d6675">an agent's Tools</text>
     <text x="815" y="262" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ boolean</text>
     <line x1="334" y1="296" x2="826" y2="296" stroke="#2457b3" stroke-width="1.8" marker-end="url(#ar)"/>
-    <text x="345" y="289" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">agents.dir · agents.extension · agents.read(text)</text>
+    <text x="345" y="289" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">agents.dir · agents.extensions · agents.read(text)</text>
     <text x="345" y="312" font-size="11.5" fill="#5d6675">two values, and an agent file's text</text>
     <text x="815" y="312" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ VendorAgentResult</text>
     <line x1="334" y1="416" x2="826" y2="416" stroke="#1f7a4d" stroke-width="1.8" marker-end="url(#ar)"/>
@@ -227,7 +227,7 @@
     <text x="345" y="532" font-size="11.5" fill="#5d6675">a kept session, when it's no longer needed</text>
     <text x="815" y="532" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ Promise&lt;void></text>
   </svg></div>
-  <p class="note">One name joins the two halves: the <code>runner</code> an agent gives in a goal file, such as <code>runner: my-vendor</code>. <a href="#adding">Adding a vendor</a> means writing both. The engine has one built-in runner, used when <code>runGoal</code> isn't given <code>runners</code>.</p>
+  <p class="note">One name joins the two halves: the <code>runner</code> an agent gives in a goal file, such as <code>runner: my-vendor</code>. <a href="#adding">Adding a vendor</a> means writing both. The engine has two built-in runners, used when <code>runGoal</code> isn't given <code>runners</code>.</p>
 </section>
 
 <!-- 2. Adding a vendor -->
@@ -263,8 +263,8 @@
   imports(text: string): string[];           <span class="c">// the files an instructions file brings in</span>
   onlyImports(text: string): boolean;        <span class="c">// whether that's all the file does</span>
   agents?: {                                 <span class="c">// only for a vendor with agent files</span>
-    dir: string;                             <span class="c">// from the workspace's root; holds &lt;name&gt;&lt;extension&gt;</span>
-    extension: string;
+    dir: string;                             <span class="c">// from the workspace's root; holds &lt;name&gt;&lt;extension&gt;, with any of these</span>
+    extensions: string[];
     read(text: string): VendorAgentResult;
   };
   checkTools(tools: Tools): void;            <span class="c">// throws if the runner couldn't enforce them</span>
@@ -281,7 +281,7 @@ onlyImports("@AGENTS.md\nUse pnpm.")   → false</pre></dd><dt>Engine then</dt><
     shell: ["pnpm test"], search: false,
     fetch: false, skills: false })
   → returns, if the runner can allow only "pnpm test"
-  → throws "can't limit shell to commands", if not</pre></dd><dt class="must">Vendor must</dt><dd>Never accept tools and give the agent more. Refusing is safe; loosening isn't</dd><dt>Known gap</dt><dd>With a list of commands, Claude Code and Copilot also run some commands they think only read, within the folders the agent can read. That's accepted</dd></dl></div>
+  → throws "can't limit shell to commands", if not</pre></dd><dt class="must">Vendor must</dt><dd>Never accept tools and give the agent more. Refusing is safe; loosening isn't</dd><dt>Known gap</dt><dd>With a list of commands, Claude Code also runs some commands it thinks only read, within the folders the agent can read. That's accepted</dd></dl></div>
     <div class="fn" id="readsFiles"><div class="fsig"><span>readsFiles(tools: Tools): boolean</span><span class="pill need">required</span></div><p class="what">An agent uses a skill by reading its <code>SKILL.md</code>, and the files beside it. So the engine asks: with these tools, can the agent read files? If it can't, a goal that gives it skills it would have to open is refused.</p><dl><dt>Called by</dt><dd><code>resolveGoal</code>, for each agent, after <code>checkTools</code> accepted its tools</dd><dt>Gets</dt><dd>The agent's <code>Tools</code></dd><dt>Returns</dt><dd><code>true</code> if the agent can read files with them</dd><dt>Example</dt><dd><pre class="ex">readsFiles({ read: true, … })            → true
 readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine then</dt><dd>If <code>false</code>, refuses the <code>skills</code> tool, and skills with files beside their <code>SKILL.md</code>. A skill that's only a <code>SKILL.md</code> is still given: its text goes in the instructions</dd></dl></div>
     <div class="fn wide" id="agents"><div class="fsig"><span>agents.read(text: string): VendorAgentResult</span><span class="pill opt">optional</span></div><p class="what">Some vendors let a repo define its own agents in files. A builder can copy one into a goal, so the engine asks the vendor to read the file into a goal's agent.</p><dl><dt>Called by</dt><dd><code>findRepoAgent</code> and <code>listRepoAgents</code>, for a builder. Never while running</dd><dt>Gets</dt><dd>The text of the file <code>dir/&lt;name&gt;&lt;extension&gt;</code>, such as <code>.my-vendor/agents/reviewer.md</code></dd><dt>Returns</dt><dd><code>{ ok: true, agent: <a href="#t-vendoragent">VendorAgent</a> }</code>, or <code>{ ok: false, errors }</code> saying what can't be used. The engine adds the file's name</dd><dt>Example</dt><dd><pre class="ex">→ { ok: true, agent: { model: "big-model",
@@ -626,7 +626,8 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
       <tr><th><code>skillFolder(name)</code></th><td class="ty">function</td><td>Where a skill is in <code>skillsDir</code></td></tr>
       <tr><th><code>countedTokens(tokens)</code></th><td class="ty">function</td><td>What counts toward <code>maxTokens</code></td></tr>
       <tr class="grp"><td colspan="3">Vendors the engine has</td></tr>
-      <tr><th><code>claudeRunner(options?)</code></th><td class="ty">function</td><td>The built-in runner: what <code>runGoal</code> uses when it isn't given <code>runners</code></td></tr>
+      <tr><th><code>claudeRunner(options?)</code></th><td class="ty">function</td><td>The built-in runner for Claude Code, which <code>runGoal</code> uses when it isn't given <code>runners</code></td></tr>
+      <tr><th><code>copilotRunner(options?)</code></th><td class="ty">function</td><td>Likewise, for GitHub Copilot CLI</td></tr>
       <tr><th><code>ClaudeOptions</code></th><td class="ty">type</td><td>The built-in runner's options</td></tr>
       <tr><th><code>supportedRunners()</code></th><td class="ty">function</td><td>The names in <code>VENDORS</code>, for a builder to offer</td></tr>
       <tr><th><code>VendorAgent</code></th><td class="ty">type</td><td>A repo's agent, read by a vendor: <a href="#t-vendoragent">section 3</a></td></tr>
@@ -638,7 +639,7 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
   </table>
 </section>
 
-<footer>engine/docs/vendor-api.html · 2026-12-22 · the caller's side: <a href="engine-api.html">engine-api.html</a></footer>
+<footer>engine/docs/vendor-api.html · 2026-12-23 · the caller's side: <a href="engine-api.html">engine-api.html</a></footer>
 
 </main>
 </body>

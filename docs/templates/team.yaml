@@ -14,7 +14,7 @@ agents:
   coder:
     # Optional: who it is, shown beside its role. Without it, there's no name.
     # name: software-engineer
-    runner: claude-code # the vendor that runs it. Only claude-code works for now
+    runner: claude-code # the vendor that runs it. claude-code or copilot
     model: claude-sonnet-5-5
     tools:
       - read
@@ -30,7 +30,7 @@ agents:
   reviewer: ./agent.yaml
 
   # A plain name is one of the repo's vendor agents, such as
-  # .claude/agents/code-reviewer.md, as it is in the project's base commit. It runs on
-  # that vendor. Its tools are translated, and one telos can't enforce is refused.
+  # .claude/agents/code-reviewer.md or .github/agents/code-reviewer.agent.md, as it is
+  # in the project's base commit. It runs on that vendor. Its tools are translated, and one telos can't enforce is refused.
   # Its name is the one written here; a name in its frontmatter isn't read.
   security: code-reviewer

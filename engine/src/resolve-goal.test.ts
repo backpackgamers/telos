@@ -122,7 +122,19 @@ describe("agents", () => {
   });
 
   it("can't run on a vendor that isn't built", async () => {
-    expect(await errors(withSkills([], { runner: "codex" }))).toEqual(['agents.reviewer: runner "codex" isn\'t supported yet; use claude-code']);
+    expect(await errors(withSkills([], { runner: "codex" }))).toEqual(['agents.reviewer: runner "codex" isn\'t supported yet; use claude-code, copilot']);
+  });
+
+  it("get their own vendor's files from the repo, and only tools it can enforce", async () => {
+    write("app/AGENTS.md", "For all.");
+    write("app/CLAUDE.md", "For Claude.");
+    write("app/.github/copilot-instructions.md", "For Copilot.\n@more.md");
+    write("app/.github/more.md", "More.");
+    write("app/.github/skills/checks/SKILL.md", "---\ndescription: Checks.\n---\nCheck.");
+    const copilot = (await resolved({ ...inFolder, ...withSkills(["checks"], { runner: "copilot" }) })).agents.reviewer;
+    expect(copilot?.repoInstructions).toEqual(["For all.", "More.", "For Copilot.\n@more.md"]);
+    expect(copilot?.skills.map((s) => s.name)).toEqual(["checks"]);
+    expect(await errors(withSkills([], { runner: "copilot", tools: { ...readOnly, shell: ["a && b"] } }))).toEqual([expect.stringContaining("shell can't be limited to")]);
   });
 });
 

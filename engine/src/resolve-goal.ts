@@ -8,7 +8,8 @@ import { commitFiles, expandHome, folderFiles, isFile, isFolder, type Files } fr
 import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
-import { FRONTMATTER, SHARED_INSTRUCTIONS_FILE, SHARED_SKILLS_DIR, VENDORS, type Vendor } from "./vendors.ts";
+import { FRONTMATTER } from "./agent-file.ts";
+import { SHARED_INSTRUCTIONS_FILE, SHARED_SKILLS_DIR, VENDORS, type Vendor } from "./vendors.ts";
 
 export interface ResolveOptions {
   /** The folder the goal file is in: relative paths start here. Absolute. */

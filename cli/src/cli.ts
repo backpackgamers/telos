@@ -53,7 +53,8 @@ Options for build
   --loop <file>         The steps and their gates (required)
   --team <file>         Who plays each role the loop names (required): an agent defined
                         there, an agent file, or the repo's agent by name, such as
-                        .claude/agents/<name>.md
+                        .claude/agents/<name>.md or
+                        .github/agents/<name>.agent.md
   --objective <file>    What you want, in a text file such as Markdown (required)
   --force               Replace <name>.yaml if it exists
 

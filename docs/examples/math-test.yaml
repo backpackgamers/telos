@@ -20,7 +20,7 @@ workspace:
 # Every agent the steps use.
 agents:
   student:
-    runner: claude-code # the vendor that runs it. Only claude-code works for now
+    runner: claude-code # the vendor that runs it. claude-code or copilot
     model: claude-sonnet-5-5 # must be a model the runner has
     tools:
       - read

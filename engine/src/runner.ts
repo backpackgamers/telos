@@ -2,7 +2,7 @@
 // Steps, gates and limits are runGoal's job, so a runner knows nothing of them.
 import path from "node:path";
 import type { ResolvedAgent, ResolvedSkill } from "./resolve-goal.ts";
-import { FRONTMATTER } from "./vendors.ts";
+import { FRONTMATTER } from "./agent-file.ts";
 
 export interface Runner {
   run(request: RunRequest): Promise<RunResult>;

@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { claudeRunner } from "./claude-runner.ts";
+import { copilotRunner } from "./copilot-runner.ts";
 import type { EventBody, GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
@@ -34,7 +35,7 @@ export interface RunGoalOptions {
   save?: (state: GoalState) => void | Promise<void>;
   /** Stops the goal. */
   signal?: AbortSignal;
-  /** By the name agents use. Default: claude-code, with the real CLI. */
+  /** By the name agents use. Default: claude-code and copilot, with the real CLIs. */
   runners?: Record<string, Runner>;
   /**
    * Where each agent run gets a folder: what it was told, and the copies of its skills
@@ -133,7 +134,7 @@ export async function runGoal(goal: ResolvedGoal, options: RunGoalOptions): Prom
   if (workspace.isolation === "worktree" && !(worktreesDir && path.isAbsolute(worktreesDir))) {
     throw new Error("worktreesDir is needed, as an absolute path");
   }
-  const runners = options.runners ?? { "claude-code": claudeRunner() };
+  const runners = options.runners ?? { "claude-code": claudeRunner(), copilot: copilotRunner() };
   for (const { runner } of Object.values(goal.agents)) {
     if (!Object.hasOwn(runners, runner)) throw new Error(`there's no runner "${runner}"`);
   }

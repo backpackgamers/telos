@@ -11,13 +11,13 @@ email, is the job of what it builds. Don't assume that what's made is code.
 
 ## Keep it open to other vendors
 
-Only Claude Code runs agents today, but Codex and Copilot may be added later. Don't
-build them until asked. Do keep every change from making them harder to add:
+Claude Code and GitHub Copilot CLI run agents today, and Codex may be added later. Don't
+build others until asked. Do keep every change from making them harder to add:
 
-- **Claude-specific code stays behind two interfaces:** `Runner`
+- **Vendor-specific code stays behind two interfaces:** `Runner`
   (`engine/src/runner.ts`) runs an agent, and `Vendor` (`engine/src/vendors.ts`) says
   where its files are and how to read them. CLI flags, output formats, tool names and
-  `.claude` paths belong in their Claude implementations, not in `run-goal.ts`, `cli/`,
+  `.claude` paths belong in their vendor's implementation, not in `run-goal.ts`, `cli/`,
   `builder/` or `event-viewer/`.
 - **The goal format, events and saved state are neutral.** Tools are `read`, `edit`,
   `shell`, `search` and `fetch`, and the runner translates them.

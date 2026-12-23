@@ -2,6 +2,8 @@
 // vendor starts with a row in VENDORS: see docs/other-vendors.md.
 import { readClaudeAgent } from "./claude-agents.ts";
 import { claudeTools } from "./claude-tools.ts";
+import { readCopilotAgent } from "./copilot-agents.ts";
+import { copilotTools } from "./copilot-tools.ts";
 import type { Tools } from "./goal.ts";
 
 export interface Vendor {
@@ -15,9 +17,10 @@ export interface Vendor {
   onlyImports(text: string): boolean;
   /** Its agent files, for a vendor that has them: where they are in a repo, and how to read one. */
   agents?: {
-    /** From the workspace's root. Holds `<name><extension>`. */
+    /** From the workspace's root. Holds `<name><extension>`, with any of these. */
     dir: string;
-    extension: string;
+    /** One that ends in another comes first: `.agent.md`, then `.md`. */
+    extensions: string[];
     read(text: string): VendorAgentResult;
   };
   /** Throws an Error with a readable message if the runner couldn't enforce them. */
@@ -37,9 +40,6 @@ export interface VendorAgent {
 /** The errors say what in the file can't be used, without its name: the caller adds it. */
 export type VendorAgentResult = { ok: true; agent: VendorAgent } | { ok: false; errors: string[] };
 
-/** A --- block, then the text. Every vendor's SKILL.md has one. */
-export const FRONTMATTER = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
-
 /** Where any vendor's agents may find a repo's skills, beside its own folder. Codex, Copilot and others read it. */
 export const SHARED_SKILLS_DIR = ".agents/skills";
 
@@ -52,11 +52,23 @@ export const VENDORS = new Map<string, Vendor>([
     {
       skillsDir: ".claude/skills",
       instructionsFile: "CLAUDE.md",
-      imports: claudeImports,
-      onlyImports: claudeOnlyImports,
-      agents: { dir: ".claude/agents", extension: ".md", read: readClaudeAgent },
+      imports: atImports,
+      onlyImports: onlyAtImports,
+      agents: { dir: ".claude/agents", extensions: [".md"], read: readClaudeAgent },
       checkTools: claudeTools,
       readsFiles: (tools) => claudeTools(tools).available.includes("Read"),
+    },
+  ],
+  [
+    "copilot",
+    {
+      skillsDir: ".github/skills",
+      instructionsFile: ".github/copilot-instructions.md",
+      imports: atImports,
+      onlyImports: onlyAtImports,
+      agents: { dir: ".github/agents", extensions: [".agent.md", ".md"], read: readCopilotAgent },
+      checkTools: copilotTools,
+      readsFiles: (tools) => copilotTools(tools).available.includes("view"),
     },
   ],
 ]);
@@ -67,16 +79,16 @@ export function supportedRunners(): string[] {
 }
 
 /**
- * Claude Code's: `@path` anywhere in the text, but not in code. Only paths within the
+ * Claude Code's and Copilot's: `@path` anywhere in the text, but not in code. Only paths within the
  * repo are given: `@~/...` is the person's own, and they stay out.
  */
-function claudeImports(text: string): string[] {
+function atImports(text: string): string[] {
   const prose = text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "").replace(/`[^`\n]*`/g, "");
   return [...prose.matchAll(/(?<=^|\s)@([^\s`]+)/g)].map((m) => m[1]!).filter((written) => !written.startsWith("~"));
 }
 
-/** Whether every word is an import, as claudeImports finds them. */
-function claudeOnlyImports(text: string): boolean {
+/** Whether every word is an import, as atImports finds them. */
+function onlyAtImports(text: string): boolean {
   const words = text.split(/\s+/).filter(Boolean);
   return words.length > 0 && words.every((word) => /^@[^\s`~][^\s`]*$/.test(word));
 }

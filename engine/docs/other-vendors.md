@@ -1,7 +1,8 @@
 # Notes for other vendors
 
-Only `claude-code` is built. These notes are for adding another one later. The
-paths come from vendor docs read on 2026-12-14, so check them again first.
+`claude-code` and `copilot` are built. These notes are for adding another one later, and
+for changing those. The other vendors' paths come from docs read on 2026-12-14, so check
+them again first.
 
 ## What adding a vendor takes
 
@@ -19,13 +20,15 @@ paths come from vendor docs read on 2026-12-14, so check them again first.
    since Claude Code keeps the instructions a session started with (a real test
    checks it). A vendor that takes new instructions when it reopens one is fine too.
 3. **Optional: its agent files,** `agents` in its `VENDORS` row: their folder, their
-   extension, and `read`, which translates one into a telos agent (neutral tools, a
+   extensions, and `read`, which translates one into a telos agent (neutral tools, a
    model, skills and instructions) or says what in it can't be used. `findRepoAgent`
    (`src/repo-agents.ts`) looks for a name in every vendor's folder; a name in two is an
    error. `listRepoAgents` lists every one, as it would find each, for the board's picker. A vendor without `agents` simply has no agents to name. Claude Code's reader is
    `src/claude-agents.ts`: it refuses an agent with no `tools` (in Claude Code that means
    every tool), a model to `inherit`, any tool it has no name for, and fields such as
-   `hooks` and `mcpServers` that telos can't enforce.
+   `hooks` and `mcpServers` that telos can't enforce. Copilot's is `src/copilot-agents.ts`.
+   Both share `src/agent-file.ts`. There's no shared folder for agents, as `.agents/skills`
+   is for skills: none in agents.md's, Copilot's or Codex's skills docs (2026-12-23).
 4. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
    doesn't enforce, which its docs wouldn't have shown.
 
@@ -54,27 +57,26 @@ Cursor and Gemini CLI reportedly do, from blog posts on 2026-12-19: not confirme
 ## Telos's tools, by vendor
 
 What each runner would give for each tool, from the tries below. A runner gives
-exactly what's asked, never more: where it can't, it refuses. Claude Code's is
-built; Copilot's is the next to build; Codex's and OpenCode's are for reference. Antigravity CLI
+exactly what's asked, never more: where it can't, it refuses. Claude Code's and
+Copilot's are built; Codex's and OpenCode's are for reference. Antigravity CLI
 isn't here: on Windows it couldn't enforce any of them (see "Antigravity CLI, tried").
 
-| | Claude Code (`claude-runner.ts`) | Copilot CLI | Codex | OpenCode |
+| | Claude Code (`claude-runner.ts`) | Copilot CLI (`copilot-runner.ts`) | Codex | OpenCode |
 |---|---|---|---|---|
-| Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | A permission profile with the network off, `windows.sandbox="mxc"` on Windows, `AGENTS.md` and its skills off | `OPENCODE_CONFIG_CONTENT` with `"*": "deny"` (denied tools are gone), `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS` |
+| Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | A `COPILOT_HOME` of its own, `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | A permission profile with the network off, `windows.sandbox="mxc"` on Windows, `AGENTS.md` and its skills off | `OPENCODE_CONFIG_CONTENT` with `"*": "deny"` (denied tools are gone), `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS` |
 | Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | In the profile, as `"read"` | `external_directory`: `"<folder>/**": "allow"`, else `"deny"` |
 | `read` | `Read`, `Glob`, `Grep` | `view`, `grep`, `glob` (reading the workspace needs no approval) | Refuse: there's no tool for reading but the shell | `read`, `glob`, `grep`, `list` |
 | `edit` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off: no use without `read` | `edit` (its tool is `apply_patch`) |
 | `shell` | `Bash` | `powershell` or `bash`, and `--allow-tool=shell` | The workspace in the profile, the network off | `bash: "allow"` |
-| `shell: [...]` | `Bash(git diff*)` | `powershell` or `bash`, and `--allow-tool=shell(git diff)`; refuse a pattern that doesn't translate, such as one with `*` in the middle | Refuse: rules let commands out of the sandbox, not keep others in | `bash: {"*": "deny", "git diff*": "allow"}` |
-| `search` | `WebSearch` | `web_search`; refuse if Copilot has none (it reports an unknown tool) | Only with unrestricted `fetch`: `web_search="live"` | Not tried: no tool without `OPENCODE_ENABLE_EXA` |
-| `fetch` | `WebFetch` | `web_fetch`, and perhaps `--allow-all-urls`: not tried | Only with `search`: the same tool | `webfetch: "allow"` |
+| `shell: [...]` | `Bash(git diff*)` | `powershell` or `bash`, `--allow-tool=shell(git diff)`, and a hook that checks the whole command, since the rules are looser | Refuse: rules let commands out of the sandbox, not keep others in | `bash: {"*": "deny", "git diff*": "allow"}` |
+| `search` | `WebSearch` | `web_search`, without `--disable-builtin-mcps`: it's in the built-in GitHub server | Only with unrestricted `fetch`: `web_search="live"` | Not tried: no tool without `OPENCODE_ENABLE_EXA` |
+| `fetch` | `WebFetch` | `web_fetch`, and `--allow-all-urls` | Only with `search`: the same tool | `webfetch: "allow"` |
 | `fetch: [...]` | `WebFetch(domain:hono.dev)` | `web_fetch`, and `--allow-url=hono.dev` | Refuse: the profile's domains don't cover its web tool | Refuse: `webfetch` takes no sites |
 | `skills` | In the agent's instructions | In the agent's prompt | In its instructions (`developer_instructions`: not tried) | In the agent's prompt |
 
 ## Copilot beside Claude Code, for the CLI and the board
 
-What a Copilot runner, as planned from the tries below, would change for someone
-using telos. Most of it stays in the runner.
+What the Copilot runner changes for someone using telos. Most of it stays in the runner.
 
 The same: the goal file but for `runner` and `model`; steps, rounds, gates and
 worktrees, which are telos's; questions to a person, and going on after the answer
@@ -89,16 +91,13 @@ Different where people see it:
 
 1. **The token limit.** Claude Code reports tokens after each model call, and
    `runGoal` stops an agent as soon as they reach `maxTokens` (`run-goal.ts`, on each
-   `tokens` event). Copilot writes them only when a run ends
-   (`--usage-output-file`), so one run can go over the limit before it's checked
-   after the run. Its `assistant.message` events carry `outputTokens`, but not input.
-   But its session log has each call's tokens as soon as the call ends, so a runner
-   that reads it can check the limit mid-run too: see "Copilot CLI, tried".
+   `tokens` event). Copilot prints them only when a run ends, but its session log has
+   each call's as soon as it ends, and the runner reads that: see "How the runner reads
+   usage". If it can't be read, the run fails.
    The board looks the same for both: it saves every `tokens` event, but sends new
    stats, and so moves its meter, only when a run pauses or finishes
    (`board/src/server.ts`).
-2. **Cost.** Nothing, if the runner reads it from the session log, where Copilot
-   writes what each model call cost: see "Copilot CLI, tried". Like Claude Code's,
+2. **Cost.** Nothing: it's in the session log too. Like Claude Code's,
    it's an estimate, not the bill: plans include some credits, and some annual plans
    still bill premium requests, of which reopening a session costs one more.
 3. **The repo's instructions.** A Copilot agent gets `AGENTS.md` and
@@ -113,19 +112,16 @@ Different where people see it:
    work. Check gates are telos's, so they don't change.
 6. **Tool names in events** are the vendor's: `Read` and `Bash`, or `view` and
    `powershell`.
-7. **Refusals when a goal is checked.** Copilot refuses `search` if it has no
-   `web_search`, and a shell pattern that doesn't translate, such as one with `*` in
-   the middle.
-8. **The prompt's length.** About 30,000 characters on Windows, the agent's
-   instructions and skills included: a run over it fails, where Claude Code's
-   wouldn't.
+7. **Refusals when a goal is checked.** Copilot refuses a listed command that isn't
+   one plain command starting with a program's name.
+8. **Listed commands** are stricter: read-only commands that aren't listed don't run.
 9. **Model names** are Copilot's (`claude-sonnet-5.5`, where Claude Code has
    `claude-sonnet-5-5`). A wrong one fails at once, with nothing used.
 
 ## Copilot CLI, tried
 
 Real runs of Copilot CLI 1.0.129 on Windows, 2026-12-22, on an account whose plan
-offered only auto mode. A runner could look like this:
+offered only auto mode. The runner passes much the same, but the prompt on stdin, without `-p`:
 
 ```
 copilot -p <prompt> --output-format json --usage-output-file <file> --model <model>
@@ -205,9 +201,9 @@ What held:
   - The record's `cost` isn't money: it's the premium request multiplier, 1.0 on
     every call.
   - A record with no total, or whose `aiCreditsStatus` isn't `complete`, is an error:
-    see "How a runner should read usage".
+    see "How the runner reads usage".
   - Compacting a long session is charged too, in a record of its own: see "Compaction"
-    under "How a runner should read usage".
+    under "How the runner reads usage".
   - Not confirmed, from the docs of another tool (copilot-session-usage): auto mode has
     a 30% discount, though this run, in auto mode, showed full rates.
 - **Turns.** Each model call prints `model.call_finished` (and `assistant.turn_start`
@@ -232,8 +228,8 @@ From another account's log, `events.jsonl` of a `-p` run of three calls with
   1.1 seconds. They come from `~/.copilot/hooks`, `.github/hooks`, plugins, and
   settings, `.claude/settings.json` in the repo too; the repo's only in a trusted
   folder. No flag to turn them off was found, only the repo setting `disableAllHooks`.
-  A runner has to deal with this: `COPILOT_HOME` moves the person's own, but the login's
-  state with it. Not tried.
+  The runner gives each session a `COPILOT_HOME` of its own, which keeps out the person's
+  and trusts no folder: see "Tried while building the runner".
 - **Copilot reads `CLAUDE.md`,** `.claude/CLAUDE.md` and `.claude/rules/` as well as
   `AGENTS.md`, and follows `@AGENTS.md` in one: the text came in an
   `<imported_custom_instruction>`. It gave `AGENTS.md` twice, on its own and as the
@@ -279,8 +275,8 @@ matching its schema. 12 were on 1.0.129 and 6 on 1.0.126; 15 with `claude-sonnet
 From another orchestrator built on Copilot CLI (1.0.119 to 1.0.129, Windows), as
 its own agent described it on 2026-12-22:
 
-- **The prompt must be the `-p` argument:** given on stdin, the model never saw it.
-  Windows limits a command to 32,767 characters, so it refuses prompts over 30,000.
+- **The prompt must be the `-p` argument:** given on stdin, the model never saw it, and
+  Windows limits a command to 32,767 characters. (Only with `-p`: without it, stdin works.)
   The agent's instructions go at the start of the first prompt, which a reopened
   session keeps; `--plugin-dir` with `--agent` was dropped, since `--resume` loses it.
 - **Shell lists held:** chained commands, redirects, alias tricks and unlisted
@@ -299,7 +295,7 @@ its own agent described it on 2026-12-22:
   reopened, and a reopened session costs a premium request more. A killed run writes
   none.
 
-How a runner should read usage (decided 2026-12-23, not built). The session log is
+How the runner reads usage (`src/copilot-usage.ts`, built 2026-12-23). The session log is
 Copilot's private file, so an update could move or change it. A runner that then saw no
 records would report no tokens, and `maxTokens` would stop nothing. So it checks the
 log against the two documented outputs:
@@ -326,9 +322,9 @@ log against the two documented outputs:
    One whose `success` is true must have it, and the same checks apply.
 5. **The usage file has the final numbers:** its top-level `tokenDetails` and
    `totalNanoAiu`, not `modelMetrics`, whose tokens leave compactions out. For a
-   reopened session, take away what the earlier runs used, kept in `session`. If they
-   differ from the log's, the log was misread: `RunResult` has nowhere to put a warning
-   yet.
+   reopened session, take away what the earlier runs used, kept in `session`. The
+   runner uses these without comparing them: `RunResult` has nowhere to put a warning.
+   The real tests do compare them.
 6. **A killed run writes no usage file,** and the call it was in may never be recorded.
    Report what the log has, with `tokens.complete: false`, as Claude Code's runner does.
 
@@ -400,17 +396,51 @@ virus scanner might:
 
 Not tried: a server on a real network, and a folder that OneDrive or the like syncs.
 
+Agent files, tried with a fake model (2026-12-23, 1.0.129): `read` gave `view`; `search`, or
+`Grep`, gave `grep` and `glob`; `edit` or `Write` gave `create` and `edit`; `shell` or
+`execute` gave PowerShell. `shell(git diff)` gave nothing: there are no rules in agent files.
+Every agent also had `skill` and `sql`, even with `tools: []`. No `tools`, or `*`, gave
+everything. A name it doesn't know is skipped. `web` gave nothing offline; the docs say it's
+fetching and web search. An agent's `skills` weren't in its first prompt.
+
+Tried while building the runner (2026-12-23, 1.0.129, Windows), most with a fake model
+server making each tool call, and again with GPT-6 Luna in `real/copilot.test.ts`:
+
+- **The prompt on stdin works without `-p`:** 150,000 characters arrived whole. With
+  `-p` too, stdin is ignored.
+- **An empty `COPILOT_HOME` still signs in** on this computer, whose login isn't in
+  `~/.copilot`. Not tried: an account whose `config.json` names it. The runner copies
+  `loggedInUsers` and `lastLoggedInUser`, names known from memory, not from the docs.
+- **The repo can't widen an agent.** In a folder that isn't trusted, Copilot skipped
+  `.github/hooks`, hooks in `.claude/settings.json` and `.github/copilot/settings.json`,
+  and the servers in `.mcp.json`, and warned about it. `COPILOT_ALLOW_ALL=true` would trust
+  it, so the runner takes it out.
+- **`shell(…)` rules are looser than a list:** `shell(pnpm test)` ran `pnpm test --version`.
+  `shell(node check.mjs)` matched nothing: only `shell(node)` did, for any script.
+  `shell(git)` doesn't cover `git push`.
+- **A `preToolUse` hook is exact.** It gets the tool's name and arguments, and can deny with
+  a reason the agent sees. One that fails denies too; one that times out lets the command run
+  (its help says so), so the runner's time limit is a day. It adds 0.3 to 1 second.
+- **`write`** also lets an allowed shell command send its output to a file, in the workspace.
+- **Links out of the workspace** were denied, for reading and writing.
+- **`--allow-url=example.com`** is only `https`, and not `www.example.com`. A redirect off
+  the list was denied.
+- **A command that fails** is a tool that worked: its exit code is in `shellExecution`.
+- **Secrets in the environment are masked** in stdout, wherever their text appears. A test key
+  of `x` turned every x into asterisks.
+- **Its own instructions file,** `.github/copilot-instructions.md`, follows `@path`, from the
+  file's folder, as `CLAUDE.md` does.
+
 What a runner must refuse or work around:
 
-- **The prompt's length.** With no flag for instructions, the agent's instructions,
-  the repo's and its skills go in the prompt too, under 30,000 characters on Windows.
-- **A scoped `shell` runs read-only commands too.** Commands Copilot thinks only
+- **A scoped `shell` runs read-only commands too,** without the hook. Commands Copilot thinks only
   read, such as `Get-Content` and `Get-ChildItem`, ran with only `shell(git:*)`
   allowed, and with `--deny-tool=read`. Only within the readable folders. Claude Code
-  does the same (`real/claude.test.ts`, "says which unlisted commands still run"), so
-  it's no reason to refuse, but a scoped `shell` without `read` reads all the same.
-- **`search`.** There is no `web_search`: "Unknown tool name in the tool allowlist".
-  Perhaps the plan, perhaps the version.
+  does the same (`real/claude.test.ts`, "says which unlisted commands still run").
+- **`search`** is `web_search`, in the built-in GitHub server (tried 2026-12-23, a Pro plan). With
+  `--disable-builtin-mcps` it's gone ("Unknown tool name in the tool allowlist"), which these
+  notes once took to mean that Copilot had none. `--available-tools=web_search` hides the
+  server's other tools. It needs no `--allow-tool`. An organization can turn the server off.
 - **`answerSchema`.** No flag for one. `--decision boolean|choice` answers once,
   without tools: not a review. A last line does it, as above.
 - **Tool names depend on the model.** Its shell is `powershell` on Windows (and
@@ -606,7 +636,7 @@ sites), because two of the three vendors split them that way. From search summar
 | | `search` | `fetch` | Limit to sites |
 |---|---|---|---|---|
 | Claude Code | `WebSearch` | `WebFetch` | Fetching only (`WebFetch(domain:…)`) |
-| Copilot CLI | `web_search` (none in 1.0.129: see above) | `web_fetch` | Fetching (`--allow-url`, which also covers `curl` and `wget`; `web_fetch` tried) |
+| Copilot CLI | `web_search` (in its GitHub server: see above) | `web_fetch` | Fetching (`--allow-url`, which also covers `curl` and `wget`; `web_fetch` tried) |
 | Codex | `web_search` | The same tool (`open_page`) | None: `tools.web_search.allowed_domains` filters search results only (tried) |
 
 - **Codex** can't give `search` without `fetch`, nor `fetch` limited to sites: its
@@ -650,7 +680,7 @@ needs only `plugin.ts` to find them. A plugin's agents aren't used, in either fo
 ## Mixing vendors in one goal
 
 Each agent has its own `runner`, so a Claude Code agent can build while a Codex agent
-reviews. Two things to handle when the second runner is added:
+reviews. Two things to know:
 
 - **Repo instructions and skills are telos's to give, not the CLI's.** Checked on
   2026-12-20 with real runs: under the Claude runner's flags, Claude Code loads no
@@ -660,7 +690,7 @@ reviews. Two things to handle when the second runner is added:
   So telos gives them itself: every agent gets `AGENTS.md` and its vendor's
   `instructionsFile`, and, with the `skills` tool, the repo's skills. Codex loads
   `AGENTS.md` by itself: its runner must stop that, or its agents would get it twice.
-- **Check every runner can start before the first step.** `runGoal` checks only that
+- **Not built: checking every runner can start before the first step.** `runGoal` checks only that
   each agent's runner is registered. A missing or signed-out CLI would otherwise fail
   at the review, after the build has spent its tokens.
 

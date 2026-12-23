@@ -49,7 +49,8 @@ agents:
     # name: software-engineer
     # The vendor that runs it. It also says where the repo's skills and instructions
     # are: claude-code looks in .claude/skills, beside .agents/skills, and gives
-    # CLAUDE.md beside AGENTS.md. Only claude-code works for now.
+    # CLAUDE.md beside AGENTS.md; copilot looks in .github/skills, and gives
+    # .github/copilot-instructions.md.
     runner: claude-code
     model: claude-sonnet-5-5 # must be a model the runner has
     # All this agent may use. Neutral names; each runner translates them, and
@@ -61,7 +62,7 @@ agents:
       # - search # search the web; searching files is part of read
       # - fetch: ["hono.dev"] # read pages on these sites; plain "fetch" allows any
       - skills # be told of the repo's skills, and open one when it applies; needs read
-    # Given in full when it starts: from .agents/skills or .claude/skills, or a plugin.
+    # Given in full when it starts: from .agents/skills or the vendor's folder, or a plugin.
     # Each run pays for their whole text, so list only what it always needs; with the
     # skills tool, the repo's others are there when they apply. One with files beside
     # its SKILL.md needs read.

@@ -20,7 +20,8 @@ steps whose gates (a check, a review, or your approval) send work back until it 
 
 ## Set up
 
-You need Node.js 24 or later, pnpm, Git, and the Claude Code CLI, logged in.
+You need Node.js 24 or later, pnpm, Git, and the CLI of each vendor your agents use, logged
+in: Claude Code (`runner: claude-code`) or GitHub Copilot CLI (`runner: copilot`).
 
 ```sh
 git clone https://github.com/backpackgamers/telos.git
@@ -85,7 +86,8 @@ says who each one is, in one of three ways:
 - **An agent file's path,** ending in `.yaml`, such as `./reviewer.yaml`: one agent in a
   file of its own, which several teams can share.
 - **A plain name** is one of the repo's own vendor agents: `reviewer: code-reviewer` is
-  `.claude/agents/code-reviewer.md`, as it is in the project's `base` commit. Its tools
+  `.claude/agents/code-reviewer.md`, or `.github/agents/code-reviewer.agent.md` for
+  Copilot, as it is in the project's `base` commit. Its tools
   are translated to telos's, and one that telos can't enforce, such as an MCP server or
   a hook, is refused. A name is never looked up anywhere else.
 
@@ -130,4 +132,4 @@ and repos you trust. What limits them is in the [engine's README](engine/README.
 ## Work on it
 
 `pnpm check` runs the type checks and tests. `pnpm test:real` also tests against the
-real Claude Code CLI, which uses some tokens.
+real Claude Code and Copilot CLIs, which uses some tokens.

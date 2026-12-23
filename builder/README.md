@@ -43,8 +43,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **Agent files** are one agent each, `kind: Agent`. Their paths start from their own
   folder. Each is read once, however many roles it plays, and is among the sources.
 - **The repo's vendor agents:** a plain name is found by the engine's `findRepoAgent`, in
-  each vendor's agents folder (`.claude/agents/<name>.md`), as it is in the project's
-  `base` commit, or in the folder without a worktree. It runs on that vendor, and its
+  each vendor's agents folder (`.claude/agents/<name>.md`, or Copilot's
+  `.github/agents/<name>.agent.md` or `<name>.md`), as it is in the project's `base` commit, or in the folder without a worktree. It runs on that vendor, and its
   fields are translated; one telos can't enforce is an error. Each is read once, however
   many roles it plays. `repoAgents(project)` lists the ones a project's goals can use,
   from the same commit, each usable or saying why not.
