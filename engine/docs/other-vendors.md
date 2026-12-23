@@ -204,8 +204,8 @@ What held:
     The rates are written with each call, so they should show it: not seen.
   - The record's `cost` isn't money: it's the premium request multiplier, 1.0 on
     every call.
-  - Leave `costUsd` out if a record has no total or its `aiCreditsStatus` isn't
-    `complete`: no cost is better than one that's too low.
+  - A record with no total, or whose `aiCreditsStatus` isn't `complete`, is an error:
+    see "How a runner should read usage".
   - Compacting a long session is charged too (`copilot help limits`). Not confirmed,
     from the docs of another tool (copilot-session-usage): that's in a record of its
     own, `session.compaction_complete`; and
@@ -298,6 +298,31 @@ its own agent described it on 2026-12-22:
 - **Usage** in `--usage-output-file` is counted from a session's start when it's
   reopened, and a reopened session costs a premium request more. A killed run writes
   none.
+
+How a runner should read usage (decided 2026-12-23, not built). The session log is
+Copilot's private file, so an update could move or change it. A runner that then saw no
+records would report no tokens, and `maxTokens` would stop nothing. So it checks the
+log against the two documented outputs:
+
+1. **stdout says when to look.** After each `model.call_finished` whose `outcome` is
+   `success`, expect one new `session.usage_record`. The log's last line may be half
+   written: read it again once it's whole.
+2. **No record within a few seconds is an error,** and stops the run: the runner can't
+   enforce the limit, so it must not go on. The same if a record has no token counts.
+3. **Missing or incomplete cost is an error too,** at whichever call it happens, the
+   last included. `costUsd` is optional for vendors that have no cost, but Copilot has
+   it, in the same record as the tokens, so without it those can't be trusted either.
+   Say what was missing, and the `aiCreditsStatus`. Only `complete` has been seen: allow
+   another only once it's known to be harmless, such as one that's normal for a plan or
+   for a model used with one's own API key.
+4. **The usage file has the final numbers.** For a reopened session, take away what the
+   earlier runs used, kept in `session`. If they differ from the log's, the log was
+   misread: `RunResult` has nowhere to put a warning yet.
+5. **A killed run writes no usage file,** and the call it was in may never be recorded.
+   Report what the log has, with `tokens.complete: false`, as Claude Code's runner does.
+
+Not tried: whether a failed call gets a record, how compaction shows in these numbers,
+and how late records are on a slow or synced disk, or with several runs at once.
 
 What a runner must refuse or work around:
 
