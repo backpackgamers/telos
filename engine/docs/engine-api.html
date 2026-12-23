@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The engine's API, through a goal's life</title>
+<style>
+  :root {
+    --ink: #1d2330;
+    --muted: #5d6675;
+    --line: #c9ced8;
+    --paper: #ffffff;
+    --bg: #f4f5f8;
+    --engine: #eef1f7;
+    --goal: #1d2330;
+    --goal-bg: #e9ebf0;
+    --agent: #1f7a4d;
+    --agent-bg: #e6f4ec;
+    --gate: #7a4fb3;
+    --gate-bg: #f1eafa;
+    --cmd: #8a6a12;
+    --cmd-bg: #fbf3dc;
+    --person: #2457b3;
+    --person-bg: #e7eefb;
+    --round: #5d6675;
+    --round-bg: #eef0f3;
+    --bad: #b3412e;
+    --bad-bg: #fbeae6;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  main { width: 1280px; margin: 0 auto; padding: 40px 40px 56px; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  h3 { font-size: 16px; margin: 0 0 8px; }
+  .lede { color: var(--muted); margin: 0 0 28px; max-width: 940px; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px 28px; margin-bottom: 28px; }
+  section > p.sub { color: var(--muted); margin: 0 0 18px; }
+  code, .mono { font-family: var(--mono); font-size: 0.88em; }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+  svg .mono { font-family: var(--mono); }
+  .note { font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+  footer { color: var(--muted); font-size: 12.5px; text-align: center; }
+
+  /* Option table */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { border-top: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  thead th { border-top: 0; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  tbody th { font-family: var(--mono); font-weight: 600; white-space: nowrap; width: 150px; }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .pill.wait { background: var(--person-bg); color: var(--person); }
+  .pill.nowait { background: var(--round-bg); color: var(--round); }
+  .pill.need { background: var(--bad-bg); color: var(--bad); }
+  .pill.opt { background: var(--round-bg); color: var(--muted); }
+
+  /* Timeline */
+  .timeline { display: grid; grid-template-columns: 210px 1fr 380px; column-gap: 0; font-size: 13.5px; }
+  .timeline > .h { font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+  .tl-step { grid-column: 1 / -1; padding: 10px 12px 6px; font-weight: 600; color: var(--muted); font-size: 12.5px; letter-spacing: 0.04em; text-transform: uppercase; border-top: 1px solid var(--line); background: #fafbfc; }
+  .tl-where { padding: 5px 12px; color: var(--muted); font-size: 12.5px; border-right: 1px solid var(--line); }
+  .tl-ev { padding: 4px 12px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .tl-why { padding: 5px 12px; color: var(--muted); font-size: 12.5px; border-left: 1px solid var(--line); }
+  .ev { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid; white-space: nowrap; }
+  .ev.goal { color: var(--goal); background: var(--goal-bg); border-color: #c4c9d3; }
+  .ev.agent { color: var(--agent); background: var(--agent-bg); border-color: #b9dcc8; }
+  .ev.gate { color: var(--gate); background: var(--gate-bg); border-color: #d6c4ee; }
+  .ev.cmd { color: var(--cmd); background: var(--cmd-bg); border-color: #e9d9a6; }
+  .ev.person { color: var(--person); background: var(--person-bg); border-color: #bccdee; }
+  .ev.round { color: var(--round); background: var(--round-bg); border-color: #d3d7de; }
+  .ev.many { border-style: dashed; }
+  .call { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 6px; background: #fff; color: var(--person); border: 2px solid var(--person); font-weight: 600; white-space: nowrap; }
+  .call.save { color: var(--muted); border-color: var(--muted); }
+  .arrow { color: var(--muted); font-size: 12px; }
+
+  /* Event groups */
+  .groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .group { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .group h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .group h3 i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .group dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .group dt { font-family: var(--mono); font-size: 12.5px; }
+  .group dd { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* Result */
+  .result { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .card h3 { margin: 0; padding: 10px 14px; font-size: 15px; background: var(--engine); border-bottom: 1px solid var(--line); }
+  .card dl { margin: 0; padding: 10px 14px 12px; display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; }
+  .card dt { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .card dd { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .status { font-family: var(--mono); font-weight: 700; font-size: 13px; }
+
+  /* Section 6: annotated JSON */
+  .anat { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  pre.json { margin: 0; padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.6; background: #fbfbfc; white-space: pre; overflow: hidden; }
+  pre.json .k { color: #1d2330; }
+  pre.json .c { color: #8a919d; font-style: italic; }
+  .hl { border-radius: 3px; padding: 0 2px; }
+  .hl.stamp { background: #e9ebf0; }
+  .hl.place { background: #fbf3dc; }
+  .hl.run { background: #e6f4ec; }
+  .hl.body { background: #f1eafa; }
+  .hl.save { background: #e7eefb; }
+  .keys { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 0 0 14px; }
+  .keys span { display: inline-flex; align-items: center; gap: 6px; }
+  .keys i { width: 14px; height: 12px; border-radius: 3px; display: inline-block; }
+  .state { display: grid; grid-template-columns: 640px 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .state pre.json { border-right: 1px solid var(--line); }
+  .state ol { margin: 0; padding: 12px 16px 12px 34px; font-size: 13px; color: var(--muted); }
+  .state ol li { margin-bottom: 9px; }
+  .state ol b { color: var(--ink); font-weight: 600; }
+  .n { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 9px; background: var(--person); color: #fff; font-size: 11px; font-weight: 700; font-family: "Segoe UI", system-ui, sans-serif; font-style: normal; }
+
+  /* Sections 7 and 8 */
+  table.api tbody th { width: auto; font-family: inherit; }
+  table.api td.sig { font-family: var(--mono); font-size: 12px; color: var(--ink); width: 330px; }
+  table.api .grp td { background: var(--engine); font-weight: 700; font-size: 13px; color: var(--ink); letter-spacing: 0.02em; padding-top: 10px; }
+  .who { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin: 1px 3px 1px 0; white-space: nowrap; }
+  .who.cli { background: #e9ebf0; color: #1d2330; }
+  .who.board { background: var(--person-bg); color: var(--person); }
+  .who.builder { background: var(--gate-bg); color: var(--gate); }
+  .who.viewer { background: var(--cmd-bg); color: var(--cmd); }
+  .who.engine { background: var(--round-bg); color: var(--muted); font-style: italic; }
+  table.matrix th, table.matrix td { text-align: center; }
+  table.matrix tbody th { text-align: left; font-family: var(--mono); font-size: 12.5px; width: 170px; }
+  table.matrix td.yes { color: var(--agent); font-weight: 700; font-size: 15px; }
+  table.matrix td.how { text-align: left; color: var(--muted); font-size: 12.5px; }
+  /* The lifecycle layout */
+  .stage { display:inline-block; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:13px; background:var(--ink); color:#fff; font-size:13px; font-weight:700; margin-right:10px; vertical-align:2px; }
+  h2 small { font-weight:400; color:var(--muted); font-size:14px; margin-left:8px; font-family:var(--mono); }
+  .sig { font-family:var(--mono); font-size:13.5px; background:var(--engine); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:0 0 18px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .two > .card, .two > div { min-width:0; }
+  .card { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; }
+  .card > h3 { margin:0; padding:10px 14px; font-size:15px; background:var(--engine); border-bottom:1px solid var(--line); }
+  .card > h3 small { font-weight:400; color:var(--muted); font-family:var(--mono); font-size:12px; margin-left:8px; }
+  .card > dl { margin:0; padding:10px 14px 12px; display:grid; grid-template-columns:max-content 1fr; gap:5px 14px; }
+  .card > dl dt { font-family:var(--mono); font-size:13px; white-space:nowrap; }
+  .card > dl dd { margin:0; color:var(--muted); font-size:13.5px; }
+  .card > ol, .card > ul { margin:0; padding:10px 16px 12px 34px; font-size:13.5px; color:var(--muted); }
+  .card > ol li, .card > ul li { margin-bottom:6px; }
+  .card > ol b, .card > ul b { color:var(--ink); font-weight:600; }
+  pre.yaml { margin:0; padding:12px 14px; font-family:var(--mono); font-size:12px; line-height:1.55; background:#fbfbfc; white-space:pre; overflow:hidden; }
+  pre.yaml .c, pre.json .c { color:#8a919d; font-style:italic; }
+  table.idx td, table.idx th { padding:6px 10px; }
+  table.idx tbody th { font-family:var(--mono); font-size:12.5px; width:340px; font-weight:600; white-space:normal; }
+  table.idx td.sig2 { font-family:var(--mono); font-size:12px; }
+  table.idx td.st { white-space:nowrap; width:170px; }
+  table.idx .grp td { background:var(--engine); font-weight:700; font-size:13px; }
+  .status { font-family:var(--mono); font-weight:700; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The engine's API, through a goal's life</h1>
+<p class="lede">
+  Everything <code>@telos/engine</code> exports, in the order a caller meets it: a goal is
+  written or built, parsed, resolved and run; while it runs, the engine calls the caller
+  back; then it ends, and may be resumed. Each section says what the caller calls, what it
+  gets back, and what the engine does inside.
+</p>
+
+<!-- 0. At a glance -->
+<section>
+  <h2><span class="stage">0</span>A goal's life, at a glance</h2>
+  <p class="sub">Each stage, and what of the engine a caller uses there. The numbers are this page's sections; section 9 lists every export.</p>
+  <svg viewBox="0 0 1222 410" width="100%" style="display:block;height:auto" role="img" aria-label="The stages of a goal: write, parse, resolve, run, while it runs, show, end, resume">
+    <defs><marker id="m0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d6675"/></marker>
+    <marker id="m0b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2457b3"/></marker></defs>
+    <rect x="0" y="30" width="160" height="150" rx="10" fill="#fff" stroke="#9aa1ad" stroke-width="1.5"/>
+    <circle cx="22" cy="54" r="12" fill="#1d2330"/><text x="22" y="59" font-size="13" font-weight="700" text-anchor="middle" style="fill:#fff">1</text>
+    <text x="42" y="60" font-size="15" font-weight="600">Write or build</text>
+    <text x="14" y="88" font-size="12" fill="#5d6675">A goal file, by hand</text>
+    <text x="14" y="106" font-size="12" fill="#5d6675">or by a builder</text>
+    <text x="14" y="124" font-size="12" class="mono">Goal, Step, Tools…</text>
+    <text x="14" y="142" font-size="12" class="mono">parseFile…</text>
+    <rect x="190" y="30" width="160" height="150" rx="10" fill="#fff" stroke="#9aa1ad" stroke-width="1.5"/>
+    <circle cx="212" cy="54" r="12" fill="#1d2330"/><text x="212" y="59" font-size="13" font-weight="700" text-anchor="middle" style="fill:#fff">2</text>
+    <text x="232" y="60" font-size="15" font-weight="600">Parse</text>
+    <text x="204" y="88" font-size="12" class="mono">parseGoal(text)</text>
+    <text x="204" y="106" font-size="12" class="mono">→ Goal</text>
+    <text x="204" y="124" font-size="12" fill="#5d6675">or errors, with line</text>
+    <text x="204" y="142" font-size="12" fill="#5d6675">and path</text>
+    <rect x="380" y="30" width="180" height="150" rx="10" fill="#fff" stroke="#9aa1ad" stroke-width="1.5"/>
+    <circle cx="402" cy="54" r="12" fill="#1d2330"/><text x="402" y="59" font-size="13" font-weight="700" text-anchor="middle" style="fill:#fff">3</text>
+    <text x="422" y="60" font-size="15" font-weight="600">Resolve</text>
+    <text x="394" y="88" font-size="12" class="mono">resolveGoal(goal)</text>
+    <text x="394" y="106" font-size="12" class="mono">→ ResolvedGoal</text>
+    <text x="394" y="124" font-size="12" fill="#5d6675">workspace, skills, and</text>
+    <text x="394" y="142" font-size="12" fill="#5d6675">instructions; tools checked</text>
+    <rect x="590" y="30" width="220" height="150" rx="10" fill="#eef1f7" stroke="#1d2330" stroke-width="1.5"/>
+    <circle cx="612" cy="54" r="12" fill="#1d2330"/><text x="612" y="59" font-size="13" font-weight="700" text-anchor="middle" style="fill:#fff">4</text>
+    <text x="632" y="60" font-size="15" font-weight="600">Run</text>
+    <text x="604" y="88" font-size="12" class="mono">runGoal(resolved, options)</text>
+    <text x="604" y="106" font-size="12" class="mono">→ Promise&lt;GoalResult></text>
+    <text x="604" y="124" font-size="12" fill="#5d6675">inside: steps, rounds, gates,</text>
+    <text x="604" y="142" font-size="12" fill="#5d6675">each agent by its Runner</text>
+    <rect x="840" y="30" width="170" height="150" rx="10" fill="#fff" stroke="#9aa1ad" stroke-width="1.5"/>
+    <circle cx="862" cy="54" r="12" fill="#1d2330"/><text x="862" y="59" font-size="13" font-weight="700" text-anchor="middle" style="fill:#fff">7</text>
+    <text x="882" y="60" font-size="15" font-weight="600">It ends</text>
+    <text x="854" y="88" font-size="12" class="mono">GoalResult</text>
+    <text x="854" y="106" font-size="12" fill="#5d6675">passed, limit, stopped,</text>
+    <text x="854" y="124" font-size="12" fill="#5d6675">needs_input or failed;</text>
+    <text x="854" y="142" font-size="12" fill="#5d6675">clean up, or resume</text>
+    <rect x="1040" y="30" width="182" height="150" rx="10" fill="#e7eefb" stroke="#2457b3" stroke-width="1.5"/>
+    <circle cx="1062" cy="54" r="12" fill="#1d2330"/><text x="1062" y="59" font-size="13" font-weight="700" text-anchor="middle" style="fill:#fff">8</text>
+    <text x="1082" y="60" font-size="15" font-weight="600">Resume</text>
+    <text x="1054" y="88" font-size="12" class="mono">resolveGoal(goal,</text>
+    <text x="1054" y="106" font-size="12" class="mono">  { resume: state })</text>
+    <text x="1054" y="124" font-size="12" fill="#5d6675">then runGoal again,</text>
+    <text x="1054" y="142" font-size="12" fill="#5d6675">with the same folders</text>
+    <rect x="590" y="220" width="220" height="140" rx="10" fill="#fff" stroke="#9aa1ad" stroke-width="1.5"/>
+    <circle cx="612" cy="244" r="12" fill="#1d2330"/><text x="612" y="249" font-size="13" font-weight="700" text-anchor="middle" style="fill:#fff">5</text>
+    <text x="632" y="250" font-size="15" font-weight="600">While it runs</text>
+    <text x="604" y="278" font-size="12" class="mono">onEvent(GoalEvent)</text>
+    <text x="604" y="296" font-size="12" class="mono">save(GoalState)</text>
+    <text x="604" y="314" font-size="12" class="mono">answer() · approve()</text>
+    <text x="604" y="332" font-size="12" class="mono">signal</text>
+    <rect x="840" y="220" width="170" height="140" rx="10" fill="#fff" stroke="#9aa1ad" stroke-width="1.5"/>
+    <circle cx="862" cy="244" r="12" fill="#1d2330"/><text x="862" y="249" font-size="13" font-weight="700" text-anchor="middle" style="fill:#fff">6</text>
+    <text x="882" y="250" font-size="15" font-weight="600">Show it</text>
+    <text x="854" y="278" font-size="12" class="mono">summarize(events)</text>
+    <text x="854" y="296" font-size="12" class="mono">→ GoalStats</text>
+    <text x="854" y="314" font-size="12" class="mono">countedTokens</text>
+    <text x="854" y="332" font-size="12" class="mono">extraRounds</text>
+    <line x1="160" y1="105" x2="188" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="350" y1="105" x2="378" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="560" y1="105" x2="588" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="810" y1="105" x2="838" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="1010" y1="105" x2="1038" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/>
+    <line x1="700" y1="180" x2="700" y2="218" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="810" y1="300" x2="838" y2="300" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/>
+    <text x="813" y="292" font-size="11" fill="#5d6675">events</text>
+    <path d="M1131,180 V392 H470 V182" fill="none" stroke="#2457b3" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#m0b)"/>
+    <text x="482" y="384" font-size="12" fill="#2457b3">with the GoalState that save kept</text>
+  </svg>
+  <p class="note">"The caller" is any program using the engine. telos has two, the <code>telos</code> CLI and the board; they appear here only as examples. How vendors plug in under <code>runGoal</code>: <code>engine-diagram.html</code>.</p>
+</section>
+
+<!-- 1. Write or build -->
+<section>
+  <h2><span class="stage">1</span>Write or build the goal file</h2>
+  <p class="sub">A goal starts as YAML, written by hand or put together by a builder. The engine reads goal files; it doesn't make them. telos's builder, <code>buildGoal</code> in <code>@telos/builder</code>, makes one from a project, a team and a loop, using the engine's helpers below.</p>
+  <div class="two">
+    <div class="card">
+      <h3>A goal file <small>apiVersion goals/v1alpha1</small></h3>
+<pre class="yaml">apiVersion: goals/v1alpha1
+kind: Goal
+metadata:
+  name: fix-login
+objective: Fix the login bug.
+workspace:
+  path: ../my-app              <span class="c"># from the goal file's folder</span>
+  isolation: worktree          <span class="c"># or none: work in the folder itself</span>
+  branch: telos/fix-login
+  base: main
+agents:
+  coder:
+    runner: claude-code
+    model: claude-sonnet-5-5
+    tools: [read, edit, { shell: ["pnpm test"] }]
+    instructions: You write code.
+  reviewer:
+    runner: claude-code
+    model: claude-sonnet-5-5
+    tools: [read]
+    instructions: You review code.
+steps:
+  - id: build
+    agent: coder
+    prompt: Fix it.
+    gates:
+      - type: check
+        command: pnpm test
+      - type: review
+        agent: reviewer
+        prompt: Is the bug fixed, and nothing else broken?
+      - type: approval
+guardrails:
+  maxRounds: 3
+  maxTokens: 400000
+  maxMinutes: 60</pre>
+    </div>
+    <div>
+      <div class="card">
+        <h3>The Goal, as the engine sees it <small>engine/src/goal.ts</small></h3>
+        <dl>
+          <dt>Goal</dt><dd>name, objective, instructions, plugins, workspace, agents, steps, guardrails. Every apiVersion becomes this, defaults filled in</dd>
+          <dt>Workspace</dt><dd>path?, setup?, and isolation: <code>none</code>, or <code>worktree</code> with branch and base?</dd>
+          <dt>Agent</dt><dd>name?, runner, model, tools, skills, instructions</dd>
+          <dt>Tools</dt><dd>read, edit, shell (true or commands), search, fetch (true or sites), skills. Neutral: each runner translates them</dd>
+          <dt>Step</dt><dd>id, agent, prompt, gates</dd>
+          <dt>Gate</dt><dd><code>check</code> (command), <code>review</code> (agent, prompt) or <code>approval</code></dd>
+          <dt>Guardrails</dt><dd>maxRounds (per step), maxTokens, maxMinutes</dd>
+        </dl>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>Helpers for a builder</h3>
+        <dl>
+          <dt>parseFile(text, versions)</dt><dd>Any telos YAML file → its schema's value, or errors with line and path: <code>FileResult</code>, <code>FileError</code></dd>
+          <dt>partsV1alpha1</dt><dd>The goal schema's parts, such as agent, step and guardrails, so a builder's own files follow the same rules</dd>
+          <dt>findRepoAgent(root, name, ref?)</dt><dd>A repo's own vendor agent, such as <code>.claude/agents/&lt;name&gt;.md</code>, as a neutral <code>VendorAgent</code> to copy into a goal</dd>
+          <dt>listRepoAgents(root, ref?)</dt><dd>All of them, each usable or why not: <code>RepoAgentEntry[]</code></dd>
+          <dt>supportedRunners()</dt><dd>The runners telos has: <code>["claude-code"]</code></dd>
+          <dt>expandHome(path)</dt><dd><code>~</code> at the start → the home folder</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Parse -->
+<section>
+  <h2><span class="stage">2</span>Parse it <small>parseGoal</small></h2>
+  <div class="sig">parseGoal(text: string) → { ok: true, goal: Goal } | { ok: false, errors: FileError[] }</div>
+  <div class="two">
+    <div class="card">
+      <h3>What it does</h3>
+      <ul>
+        <li><b>Reads the YAML</b> and checks it against its <code>apiVersion</code>'s schema.</li>
+        <li><b>Fills in defaults,</b> so nothing after it has to know them.</li>
+        <li><b>Checks the goal holds together,</b> such as step ids being unique and named agents existing.</li>
+        <li><b>Touches nothing else:</b> no files, no repo. That's resolving.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Errors <small>FileError: line, path, message</small></h3>
+<pre class="yaml">1  apiVersion: isn't supported; use goals/v1alpha1
+2  kind: must be Goal
+22 guardrails.maxTokens: is required
+24 guardrails.maxToken: unknown field
+18 steps[0].prompt: is empty</pre>
+    </div>
+  </div>
+  <p class="note">A builder parses the goal it made too, so a goal it builds always parses.</p>
+</section>
+
+<!-- 3. Resolve -->
+<section>
+  <h2><span class="stage">3</span>Resolve it <small>resolveGoal</small></h2>
+  <div class="sig">resolveGoal(goal: Goal, options?: ResolveOptions) → Promise&lt;{ ok: true, goal: ResolvedGoal } | { ok: false, errors: ResolveError[] }&gt;</div>
+  <div class="two">
+    <div>
+      <div class="card">
+        <h3>ResolveOptions</h3>
+        <dl>
+          <dt>goalDir?</dt><dd>The goal file's folder: relative paths start here. Absolute</dd>
+          <dt>workspacePath?</dt><dd>Used instead of the goal's <code>workspace.path</code>, such as for the same goal file in another repo</dd>
+          <dt>resume?</dt><dd>What <code>save</code> was last given, to go on from: section 8</dd>
+        </dl>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>ResolvedGoal <small>nothing left to look up</small></h3>
+        <dl>
+          <dt>workspace</dt><dd><code>ResolvedWorkspace</code>: an absolute path, setup, and for a worktree its branch, whether to create it, and the commit the work starts from</dd>
+          <dt>agents</dt><dd><code>ResolvedAgent</code>: its instructions and the repo's for its vendor, neutral tools, its skills and the ones it's offered, each a <code>ResolvedSkill</code> with its files read</dd>
+          <dt>instructions</dt><dd>The goal's, files read</dd>
+          <dt>steps · guardrails</dt><dd>As parsed</dd>
+          <dt>resume?</dt><dd>The saved state, checked</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Inside: what it does, in order</h3>
+      <ol>
+        <li><b>Checks the saved state,</b> if resuming: it must match the schema, or the goal is refused.</li>
+        <li><b>Loads the goal's plugins</b> with <code>loadPlugin</code>, skills only. One with hooks, MCP or anything else that runs code is refused.</li>
+        <li><b>Finds the workspace:</b> the folder, and for a worktree the branch and the commit the work starts from. Resuming, it must be where it was. It only reads: <code>runGoal</code> makes the branch and worktree.</li>
+        <li><b>Reads instructions:</b> the goal's, and for each vendor the repo's <code>AGENTS.md</code> and its own file, such as <code>CLAUDE.md</code>, with the files they import. Files in the repo are read from the start commit, so the goal's own commits can't change them.</li>
+        <li><b>Reads skills:</b> the repo's, from the vendor's folder and <code>.agents/skills</code>, and the plugins'. An agent with the <code>skills</code> tool is offered them.</li>
+        <li><b>Checks each agent's runner</b> exists and can enforce its tools, through its vendor's <code>checkTools</code>. A runner refuses what it can't enforce, before anything runs.</li>
+      </ol>
+      <ul style="padding-top:0"><li><b>Errors</b> are <code>ResolveError</code>s: a path in the goal, such as <code>steps[1].gates[0].agent</code>, and a message. All are reported at once.</li></ul>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Run -->
+<section>
+  <h2><span class="stage">4</span>Run it <small>runGoal</small></h2>
+  <div class="sig">runGoal(goal: ResolvedGoal, options: RunGoalOptions) → Promise&lt;GoalResult&gt;</div>
+  <p class="sub">It resolves when the goal ends, however it ends: section 7. A caller can wait for it, as the CLI does, or not, as the board does, and follow it through the callbacks.</p>
+  <h3>RunGoalOptions</h3>
+    <table>
+    <thead><tr><th>Option</th><th style="width:150px"></th><th>What it's for</th><th style="width:380px">If it's missing, or fails</th></tr></thead>
+    <tbody>
+      <tr><th>agentRunsDir</th><td><span class="pill need">needed</span></td><td>A folder per agent run: what it was told, and copies of its skills. Absolute.</td><td>runGoal throws before anything starts. The engine never deletes it: the caller does, once it won't resume.</td></tr>
+      <tr><th>worktreesDir</th><td><span class="pill need">for worktrees</span></td><td>Where worktrees go. Absolute, outside the repo.</td><td>Needed for <code>isolation: worktree</code>; runGoal throws without it.</td></tr>
+      <tr><th>onEvent</th><td><span class="pill nowait">not waited for</span></td><td>Every <code>GoalEvent</code>, in order.</td><td>The goal goes on if it throws. The first error comes back as <code>eventError</code>, since events may have been missed.</td></tr>
+      <tr><th>save</th><td><span class="pill wait">waited for</span></td><td>The goal's <code>GoalState</code>, each time it changes. Plain JSON; where it's kept is the caller's choice. About ten points: see section 4's timeline.</td><td>Missing: the goal can't be resumed. If it throws, the goal fails.</td></tr>
+      <tr><th>answer</th><td><span class="pill wait">waited for</span></td><td>An agent's question for a person; resolves with the answer.</td><td>Missing: the goal ends as <code>needs_input</code>, to be resumed. Waiting doesn't count towards <code>maxMinutes</code>.</td></tr>
+      <tr><th>approve</th><td><span class="pill wait">waited for</span></td><td>An approval gate: a summary and the changed files; resolves with approved, or not with feedback.</td><td>Missing: <code>needs_input</code>, as above.</td></tr>
+      <tr><th>signal</th><td><span class="pill opt">optional</span></td><td>Stops the goal, and every agent and command it started.</td><td>The goal ends as <code>stopped</code>.</td></tr>
+      <tr><th>runners</th><td><span class="pill opt">optional</span></td><td>Runners by name, such as <code>claude-code</code>. Tests pass fakes.</td><td>Missing: Claude Code's, with the real CLI.</td></tr>
+    </tbody>
+  </table>
+  <h3 style="margin-top:22px">Inside: what <code>runGoal</code> does</h3>
+  <div class="two">
+    <div class="card">
+      <h3>The goal</h3>
+      <ol>
+        <li><b>Opens the workspace:</b> makes the branch and worktree, or reopens them when resuming, and commits anything changed while it was stopped. Then runs the <code>setup</code> command.</li>
+        <li><b>Each step, until it passes:</b> a round is the step's agent working, then its gates in order. The first gate to fail ends the round, and its findings go to the next one.</li>
+        <li><b>Gates:</b> <code>check</code> runs a command itself; <code>review</code> runs a reviewer agent and undoes anything it changed; <code>approval</code> calls <code>approve</code>.</li>
+        <li><b>Commits</b> each working run, and a person's edits.</li>
+        <li><b>Limits:</b> rounds per step; tokens on every <code>tokens</code> event and after every run; minutes on its own clock, which stops while a person is asked.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>Each agent run</h3>
+      <ol>
+        <li><b>Picks its runner</b> by the agent's <code>runner</code>, from <code>options.runners</code>, or <code>claudeRunner()</code> when that isn't given.</li>
+        <li><b>Gives it a folder</b> in <code>agentRunsDir</code>, such as <code>001-build-1-work</code>, and copies its skills there, each in <code>skillFolder(name)</code>.</li>
+        <li><b>Sends a <code>RunRequest</code>:</b> the agent, the instructions, the prompt, the worktree, and a form for its reply or verdict. The runner tells the agent its skills with <code>skillsSection</code>.</li>
+        <li><b>Passes the runner's events on,</b> wrapped as <code>agent</code> events, and gets a <code>RunResult</code> back.</li>
+        <li><b>An agent can ask a person:</b> its session is kept, <code>answer</code> is called, and the same session is reopened with the answer.</li>
+      </ol>
+      <ul style="padding-top:0"><li>The runner side, <code>Runner</code>, <code>RunRequest</code>, <code>RunResult</code>, <code>RunEvent</code> and <code>Tokens</code>, is in <code>engine-diagram.html</code>.</li></ul>
+    </div>
+  </div>
+  <h3 style="margin-top:22px">One goal, event by event</h3>
+    <p class="sub">An example: one step with a builder, then three gates: a check, a reviewer and an approval. The builder asks one question. Dashed events come many times. Blue outlines are callbacks the engine waits on; grey ones are <code>save()</code>, which it also waits on, whenever progress worth keeping changes.</p>
+  <div class="timeline">
+    <div class="h">Where it is</div><div class="h">What the caller gets</div><div class="h">What's happening</div>
+
+    <div class="tl-step">Start</div>
+    <div class="tl-where">goal</div>
+    <div class="tl-ev"><span class="ev goal">goal_started</span><span class="ev goal">workspace_ready</span><span class="call save">save()</span></div>
+    <div class="tl-why">The goal's name and folder; then the worktree and its branch. Saved from here on: now there's work to go back to</div>
+    <div class="tl-where">setup command</div>
+    <div class="tl-ev"><span class="ev cmd">command_started</span><span class="ev cmd many">command_output</span><span class="ev cmd">command_finished</span></div>
+    <div class="tl-why">If the workspace has a <code>setup</code>, such as <code>pnpm install</code></div>
+
+    <div class="tl-step">Step "build", round 1: the work</div>
+    <div class="tl-where">round</div>
+    <div class="tl-ev"><span class="ev round">round_started</span></div>
+    <div class="tl-why">With <code>maxRounds</code></div>
+    <div class="tl-where">builder</div>
+    <div class="tl-ev"><span class="call save">save()</span><span class="ev agent">agent_started</span><span class="ev agent many">agent</span></div>
+    <div class="tl-why">Saved with <code>started: true</code>: the work began and isn't done, so if it's cut off, resuming tells the builder. Then its model and prompt, and what it says and does: the runner's events, wrapped</div>
+    <div class="tl-where">a question</div>
+    <div class="tl-ev"><span class="ev agent">agent_paused</span><span class="call save">save()</span><span class="ev person">question_asked</span><span class="call">answer()</span><span class="ev person">question_answered</span><span class="call save">save()</span><span class="ev agent">agent_resumed</span></div>
+    <div class="tl-why">Saved with the question and the agent's session <b>before</b> asking: if the program closes while waiting, resuming asks again and reopens that session. Saved again with the answer</div>
+    <div class="tl-where">builder</div>
+    <div class="tl-ev"><span class="ev agent many">agent</span><span class="ev agent">agent_finished</span><span class="ev round">commit</span><span class="call save">save()</span></div>
+    <div class="tl-why">Its reply, tokens, cost, turns, denied tools; its work is committed; saved as ready for the gates</div>
+
+    <div class="tl-step">Round 1: the gates, one at a time</div>
+    <div class="tl-where">check gate</div>
+    <div class="tl-ev"><span class="ev gate">gate_started</span><span class="ev cmd">command_started</span><span class="ev cmd many">command_output</span><span class="ev cmd">command_finished</span><span class="ev gate">gate_finished</span><span class="call save">save()</span></div>
+    <div class="tl-why">The engine runs the command itself, e.g. the tests. Passed, so saved: resuming skips it if the work hasn't changed</div>
+    <div class="tl-where">reviewer</div>
+    <div class="tl-ev"><span class="ev gate">gate_started</span><span class="ev agent">agent_started</span><span class="ev agent many">agent</span><span class="ev agent">agent_finished</span><span class="ev gate">gate_finished</span><span class="call save">save()</span></div>
+    <div class="tl-why"><code>passed: false</code>, with findings; anything the reviewer changed is undone. Saved as the next round, with the findings</div>
+
+    <div class="tl-step">Round 2: the builder again, with the findings</div>
+    <div class="tl-where">round</div>
+    <div class="tl-ev"><span class="ev round">round_started</span><span class="call save">save()</span><span class="ev agent">agent_started</span><span class="ev agent many">agent</span><span class="ev agent">agent_finished</span><span class="ev round">commit</span><span class="call save">save()</span></div>
+    <div class="tl-why">A new session. Then the gates run again from the first</div>
+    <div class="tl-where">check, reviewer</div>
+    <div class="tl-ev"><span class="ev gate">gate_started</span><span class="arrow">…</span><span class="ev gate">gate_finished</span><span class="call save">save()</span><span class="ev gate">gate_started</span><span class="arrow">…</span><span class="ev gate">gate_finished</span><span class="call save">save()</span></div>
+    <div class="tl-why">Both pass this time, and each is saved. A gate partway through isn't saved: resuming starts it again. A reviewer's question is saved like the builder's</div>
+    <div class="tl-where">approval gate</div>
+    <div class="tl-ev"><span class="ev gate">gate_started</span><span class="ev person">approval_asked</span><span class="call">approve()</span><span class="ev person">approval_given</span><span class="ev gate">gate_finished</span><span class="call save">save()</span></div>
+    <div class="tl-why">The summary and changed files. Not saved before asking: there's nothing to remember, and resuming asks again. A person's edits are committed. Sent back with feedback means another round</div>
+    <div class="tl-where">step</div>
+    <div class="tl-ev"><span class="ev goal">step_passed</span><span class="call save">save()</span></div>
+    <div class="tl-why">It stays passed. Then the next step, if there is one</div>
+
+    <div class="tl-step">End</div>
+    <div class="tl-where">goal</div>
+    <div class="tl-ev"><span class="call save">save()</span><span class="ev goal">goal_finished</span><span class="arrow">then</span><span class="ev goal" style="border-width:2px">GoalResult</span></div>
+    <div class="tl-why">Saved however it ended, tokens and minutes included. <code>goal_finished</code> has the result's fields; it's missing if the program was killed</div>
+  </div>
+  <p class="note">Every event also has <code>runId</code>, <code>seq</code> and <code>at</code>. <code>seq</code> always goes up within a run, so a caller can store events and show them in order.</p>
+</section>
+
+<!-- 5. While it runs -->
+<section>
+  <h2><span class="stage">5</span>While it runs: what the engine calls back</h2>
+  <p class="sub">The callbacks in <code>RunGoalOptions</code> are the caller's code, run by the engine.</p>
+  <table>
+    <thead><tr><th style="width:200px">Callback</th><th style="width:220px">When</th><th style="width:170px">Waited for</th><th>What a caller does</th></tr></thead>
+    <tbody>
+      <tr><th><code>onEvent(GoalEvent)</code></th><td>Everything, as it happens</td><td>No. An error comes back as <code>eventError</code></td><td>Stores it in order, and shows it. The CLI writes <code>events.jsonl</code>; the board writes its database and streams it to the page</td></tr>
+      <tr><th><code>save(GoalState)</code></th><td>When progress changes: about ten points, in section 4's timeline</td><td>Yes. If it throws, the goal fails</td><td>Keeps it, to resume: the CLI in <code>run.json</code>, the board in its database. What's in it: section 8</td></tr>
+      <tr><th><code>answer(QuestionRequest)</code></th><td>An agent asks a person</td><td>Yes, with the minutes clock stopped</td><td>Asks a person, and resolves with the answer. Without it, the goal ends as <code>needs_input</code></td></tr>
+      <tr><th><code>approve(ApprovalRequest)</code></th><td>An approval gate</td><td>Yes, likewise</td><td>Shows the summary and changed files, and resolves with <code>{ approved: true }</code> or <code>{ approved: false, feedback }</code></td></tr>
+      <tr><th><code>signal</code></th><td>The caller aborts it</td><td>—</td><td>Stops every agent and command; the goal ends as <code>stopped</code>, and can be resumed</td></tr>
+    </tbody>
+  </table>
+  <h3 style="margin-top:24px">The events, by kind</h3>
+  <p class="sub" style="margin-bottom:12px">All of <code>EventBody</code> in <code>engine/src/events.ts</code>. Plain JSON; kept in order, they're the goal's log.</p>
+    <div class="groups">
+    <div class="group">
+      <h3><i style="background:var(--goal-bg);border:1px solid #c4c9d3"></i>Goal</h3>
+      <dl>
+        <dt>goal_started</dt><dd>First, and again on each resume (<code>resumed: true</code>)</dd>
+        <dt>workspace_ready</dt><dd>Where the work happens; its branch</dd>
+        <dt>step_passed</dt><dd>Every gate of a step passed</dd>
+        <dt>goal_finished</dt><dd>Last: the <code>GoalResult</code></dd>
+      </dl>
+    </div>
+    <div class="group">
+      <h3><i style="background:var(--agent-bg);border:1px solid #b9dcc8"></i>Agents</h3>
+      <dl>
+        <dt>agent_started</dt><dd>Who, its model, its prompt</dd>
+        <dt>agent</dt><dd>A runner's event: <code>text</code>, <code>tool</code>, <code>tool_result</code> or <code>tokens</code></dd>
+        <dt>agent_paused</dt><dd>It has a question; its numbers so far</dd>
+        <dt>agent_resumed</dt><dd>Going on, with the answer</dd>
+        <dt>agent_finished</dt><dd>Reply, status, tokens, cost?, turns?, denied</dd>
+      </dl>
+    </div>
+    <div class="group">
+      <h3><i style="background:var(--gate-bg);border:1px solid #d6c4ee"></i>Gates</h3>
+      <dl>
+        <dt>gate_started</dt><dd>Which gate, by kind and place</dd>
+        <dt>gate_finished</dt><dd><code>passed</code>, and findings</dd>
+      </dl>
+      <p class="note" style="margin-top:10px">What the gate does comes between: a command, a reviewer's agent events, or an approval.</p>
+    </div>
+    <div class="group">
+      <h3><i style="background:var(--cmd-bg);border:1px solid #e9d9a6"></i>Commands</h3>
+      <dl>
+        <dt>command_started</dt><dd>A setup or check command</dd>
+        <dt>command_output</dt><dd>What it printed, colors included</dd>
+        <dt>command_finished</dt><dd>Its exit code; null if stopped</dd>
+      </dl>
+    </div>
+    <div class="group">
+      <h3><i style="background:var(--person-bg);border:1px solid #bccdee"></i>People</h3>
+      <dl>
+        <dt>question_asked</dt><dd>Which agent asks, and what</dd>
+        <dt>question_answered</dt><dd>The answer it got</dd>
+        <dt>approval_asked</dt><dd>The summary and changed files</dd>
+        <dt>approval_given</dt><dd>Approved, or feedback</dd>
+      </dl>
+      <p class="note" style="margin-top:10px">Asked again if the goal is resumed before there's an answer.</p>
+    </div>
+    <div class="group">
+      <h3><i style="background:var(--round-bg);border:1px solid #d3d7de"></i>Rounds and commits</h3>
+      <dl>
+        <dt>round_started</dt><dd>A step's round, with <code>maxRounds</code></dd>
+        <dt>commit</dt><dd>A commit in the worktree: after work, after a person's edits, before resuming</dd>
+      </dl>
+    </div>
+  </div>
+  <div style="margin-top:24px"></div>
+    <h3>A GoalEvent: a stamp, a place, and the event itself</h3>
+  <div class="keys">
+    <span><i style="background:#e9ebf0"></i>Stamp: on every event</span>
+    <span><i style="background:#fbf3dc"></i>Place: where in the goal</span>
+    <span><i style="background:#e6f4ec"></i>Agent run: which session, on agent events</span>
+    <span><i style="background:#f1eafa"></i>What happened</span>
+  </div>
+  <div class="anat">
+    <div class="card">
+      <h3>An agent's tokens, mid-run</h3>
+<pre class="json">{
+  <span class="hl stamp">"runId": "5f0c2a91-…", "seq": 42,</span>
+  <span class="hl stamp">"at": "2026-12-22T20:31:07.412Z",</span>
+  <span class="hl body">"type": "agent",</span>
+  <span class="hl place">"step": "build", "round": 1,</span>
+  <span class="hl run">"agentRun": 37, "agent": "builder",</span>
+  <span class="hl run">"role": "work",</span>
+  <span class="hl body">"event": {</span>
+  <span class="hl body">  "type": "tokens",</span>
+  <span class="hl body">  "tokens": { "input": 18240, "output": 2310,</span>
+  <span class="hl body">    "cacheRead": 96500, "cacheWrite": 4100,</span>
+  <span class="hl body">    "complete": false }</span>
+  <span class="hl body">}</span>
+}
+<span class="c">// "event" is the runner's RunEvent, as it sent it,
+// with the session's earlier runs added to tokens.</span></pre>
+    </div>
+    <div class="card">
+      <h3>The same agent run, finished</h3>
+<pre class="json">{
+  <span class="hl stamp">"runId": "5f0c2a91-…", "seq": 58,</span>
+  <span class="hl stamp">"at": "2026-12-22T20:38:12.090Z",</span>
+  <span class="hl body">"type": "agent_finished",</span>
+  <span class="hl place">"step": "build", "round": 1,</span>
+  <span class="hl run">"agentRun": 37, "agent": "builder",</span>
+  <span class="hl run">"role": "work",</span>
+  <span class="hl body">"model": "claude-sonnet-5-5", "ms": 412000,</span>
+  <span class="hl body">"reply": "Added the login form and its tests.",</span>
+  <span class="hl body">"status": "done",</span>
+  <span class="hl body">"tokens": { …, "complete": true },</span>
+  <span class="hl body">"costUsd": 0.42, "turns": 23,</span>
+  <span class="hl body">"denied": ["WebFetch"]</span>
+}
+<span class="c">// The RunResult, less its text, answer and session.
+// costUsd and turns only if the vendor gives them.</span></pre>
+    </div>
+  </div>
+  <p class="note"><code>seq</code> numbers a run's events in order. <code>agentRun</code> is the <code>seq</code> of the run's <code>agent_started</code>, so every event of one agent session shares it, across a question too: that's how the board groups them. Events without an agent, such as <code>gate_finished</code>, have a stamp and a place; <code>goal_started</code> has only a stamp.</p>
+
+</section>
+
+<!-- 6. Show it -->
+<section>
+  <h2><span class="stage">6</span>Show it <small>summarize · countedTokens · extraRounds</small></h2>
+  <p class="sub">Helpers that turn what the caller already has into numbers to show. Optional: a caller could work them out itself.</p>
+  <div class="two">
+    <div class="card">
+      <h3>summarize(events) → GoalStats | undefined <small>engine/src/summarize.ts</small></h3>
+      <dl>
+        <dt>GoalStats</dt><dd>runId, goal, status (or <code>running</code>), startedAt, updatedAt, workMs, waitingMs, questions, approvals { asked, sentBack }, steps</dd>
+        <dt>StepStats</dt><dd>step, passed, agents, rounds</dd>
+        <dt>RoundStats</dt><dd>round, gates: { gate, passed }[]</dd>
+        <dt>AgentStats</dt><dd>agent, role, model</dd>
+        <dt>Usage</dt><dd>In each of them: agentRuns, tokens, costUsd?, turns?, agentMs</dd>
+      </dl>
+      <ul style="padding-top:0">
+        <li>From one run's events, in order. It touches nothing else, so it works on a goal that's still going, and on last year's log.</li>
+        <li>A goal whose program was killed still reads as <code>running</code>: events can't tell.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="card">
+        <h3>countedTokens(tokens) → number</h3>
+        <ul><li>What counts toward <code>maxTokens</code>: input + output + cacheWrite. Not cache reads: every model call rereads the conversation, so they'd swamp the rest, and they cost about a tenth.</li></ul>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>extraRounds(current, maxRounds) → number</h3>
+        <ul><li>Rounds a person gave a step on top of <code>maxRounds</code>, by sending work back on its last round. Counted only while the goal's <code>maxRounds</code> is the one they were added to.</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. It ends -->
+<section>
+  <h2><span class="stage">7</span>It ends <small>GoalResult</small></h2>
+  <div class="two">
+    <div class="card">
+      <h3>GoalResult <small>also in goal_finished</small></h3>
+      <dl>
+        <dt>status</dt><dd>See beside</dd>
+        <dt>limit?</dt><dd>For <code>limit</code>: rounds, tokens or minutes</dd>
+        <dt>message?</dt><dd>Why it didn't pass, for a person; for <code>needs_input</code>, the question</dd>
+        <dt>step?</dt><dd>Where it ended</dd>
+        <dt>summary?</dt><dd>What the last working agent said</dd>
+        <dt>path? · branch?</dt><dd>The work, kept however it ended</dd>
+        <dt>tokens · agentRuns · minutes</dt><dd>For the whole goal. Minutes leave out waiting for a person</dd>
+        <dt>costUsd? · turns?</dt><dd>Of the runs whose vendor gave them</dd>
+        <dt>eventError?</dt><dd>The first error from <code>onEvent</code></dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>Its status, and what a caller offers</h3>
+      <dl>
+        <dt class="status" style="color:var(--agent)">passed</dt><dd>Every step's gates passed. Show the work and its branch, then clean up</dd>
+        <dt class="status" style="color:var(--cmd)">limit</dt><dd>A guardrail was reached. Raise it in the goal, then resume: what was used still counts</dd>
+        <dt class="status" style="color:var(--muted)">stopped</dt><dd>The caller's <code>signal</code>. Resume</dd>
+        <dt class="status" style="color:var(--person)">needs_input</dt><dd>It needed a person, and there was no <code>answer</code> or <code>approve</code>. Resume where someone can answer</dd>
+        <dt class="status" style="color:var(--bad)">failed</dt><dd>A crash, a failed setup, a reviewer with no verdict. Fix it, then resume or start over</dd>
+      </dl>
+    </div>
+  </div>
+  <h3 style="margin-top:22px">What's left behind, and when it can go</h3>
+  <table>
+    <thead><tr><th style="width:200px">What</th><th>Where</th><th style="width:420px">Can go once</th></tr></thead>
+    <tbody>
+      <tr><th>The goal file</th><td>The caller's: a file, or its text in a database</td><td>The goal is deleted. Resuming needs it again</td></tr>
+      <tr><th>The GoalState</th><td>Wherever <code>save</code> put it</td><td>It won't be resumed: it passed, or starts over</td></tr>
+      <tr><th>The events</th><td>Wherever <code>onEvent</code> put them</td><td>Nobody wants the log any more</td></tr>
+      <tr><th><code>agentRunsDir</code></th><td>The folder the caller gave. The engine never deletes it</td><td>It won't be resumed: a paused agent's session needs its folder</td></tr>
+      <tr><th>The worktree and branch</th><td>In <code>worktreesDir</code>, and the repo</td><td>The branch is merged or given up</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 8. Resume -->
+<section>
+  <h2><span class="stage">8</span>Resume it <small>resolveGoal(goal, { resume })</small></h2>
+  <p class="sub">The same as starting, with the saved state and the same folders. The engine works out where to go on from.</p>
+  <div class="two">
+    <div class="card">
+      <h3>The caller</h3>
+<pre class="json"><span class="c">// The goal again: the state says how far it got, not what it is.</span>
+<span class="c">// Changing the goal first is how a limit is raised.</span>
+const parsed = parseGoal(goalText);
+const resolved = await resolveGoal(parsed.goal, {
+  goalDir,
+  resume: savedState,               <span class="c">// what save was last given</span>
+});
+const result = await runGoal(resolved.goal, {
+  worktreesDir,                     <span class="c">// the same: the work is there</span>
+  agentRunsDir,                     <span class="c">// the same: sessions point at it</span>
+  onEvent,                          <span class="c">// the same log: seq goes on</span>
+  save, answer, approve, signal,
+});</pre>
+    </div>
+    <div class="card">
+      <h3>The engine</h3>
+      <ol>
+        <li><b>Checks</b> the state against its schema, and that the workspace is where it was.</li>
+        <li><b>Saves first,</b> so event numbers can't be used twice, then emits <code>goal_started</code> with <code>resumed: true</code>, in the same <code>runId</code>.</li>
+        <li><b>Commits</b> anything changed in the worktree while it was stopped.</li>
+        <li><b>Skips</b> passed steps, and gates that passed on the same commit.</li>
+        <li><b>Asks again</b> an open question or approval.</li>
+        <li><b>Reopens</b> a paused agent's session, unless what it'd be told has changed or its folder is gone; tells a builder whose run was cut off.</li>
+        <li><b>Counts on</b> from the saved tokens, agent runs and minutes.</li>
+      </ol>
+    </div>
+  </div>
+    <h3 style="margin-top:22px">The GoalState: what <code>save</code> was given, here while the builder waits for an answer</h3>
+  <div class="state">
+<pre class="json">{
+  "version": 1,
+  "runId": "5f0c2a91-…", "seq": 51,                <i class="n">1</i>
+  "workspace": {                                   <i class="n">2</i>
+    "path": "C:/…/worktrees/add-login",
+    "isolation": "worktree",
+    "branch": "telos/add-login",
+    "startCommit": "a1b2c3d"
+  },
+  "passedSteps": ["plan"],                         <i class="n">3</i>
+  "current": {
+    "step": "build", "startCommit": "e4f5a6b",     <i class="n">4</i>
+    "round": 1, "extraRounds": 0,
+    "stage": "work", "started": true,              <i class="n">5</i>
+    "feedback": "", "summary": "",                 <i class="n">6</i>
+    "question": {                                  <i class="n">7</i>
+      "agent": "builder",
+      "text": "Should a login last 30 or 60 minutes?",
+      <span class="hl save">"session": {</span>
+      <span class="hl save">  "runner": "claude-code",</span>
+      <span class="hl save">  "data": { "id": "9d2e…", "costUsd": 0.31 },</span> <i class="n">8</i>
+      <span class="hl save">  "agentRun": 37,</span>
+      <span class="hl save">  "used": { "tokens": {…}, "costUsd": 0.31,</span>
+      <span class="hl save">            "turns": 17, "denied": [], "ms": 301000 },</span>
+      <span class="hl save">  "told": "sha256 of what it was told",</span>        <i class="n">9</i>
+      <span class="hl save">  "head": "c7d8e9f",</span>
+      <span class="hl save">  "filesDir": "…/agent-runs/build-1-work"</span>
+      <span class="hl save">}</span>
+    },
+    "answers": [],                                 <i class="n">10</i>
+    "passedGates": [],                             <i class="n">11</i>
+  },
+  "tokens": { "input": …, "output": …,             <i class="n">12</i>
+              "cacheRead": …, "cacheWrite": … },
+  "agentRuns": 2, "costUsd": 0.55, "turns": 31,
+  "minutes": 9.4
+}</pre>
+    <ol>
+      <li><b>Event numbering.</b> Resuming goes on from <code>seq</code>, in the same <code>runId</code>.</li>
+      <li><b>Where it started.</b> Resuming has to be here too, or it would skip work that isn't there. Agents and skills are read from <code>startCommit</code>, so the goal's own commits can't change them.</li>
+      <li><b>Passed steps</b> stay passed, even if the goal file changes them.</li>
+      <li><b>The step it's in.</b> Its <code>startCommit</code> is what reviews compare against. <code>extraRounds</code>: rounds a person added by sending work back on the last one.</li>
+      <li><b>Saved as the work starts.</b> <code>started</code> with stage <code>work</code>: the builder's run began and isn't done.</li>
+      <li><b>Feedback</b>, from the gate that failed last round; <b>summary</b>, the builder's last reply, for the gates.</li>
+      <li><b>Saved before asking.</b> Resuming asks this again.</li>
+      <li><b>The runner's own</b> session data, opaque to the engine: Claude Code's session id. After the answer, the same session is reopened.</li>
+      <li><b>Checks before reopening:</b> if what the agent would be told has changed, or its folder is gone, it starts a new session instead.</li>
+      <li><b>Answers</b> so far in this step, given to later agents in the step.</li>
+      <li><b>Gates that passed</b> this round, and <code>judged</code>, the commit they passed, once there is one: resuming skips them only if the work is still that commit.</li>
+      <li><b>What's been used,</b> so limits count it after resuming. <code>minutes</code> leaves out time spent waiting for a person.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 9. Index -->
+<section>
+  <h2><span class="stage">9</span>Every export <small>engine/src/index.ts</small></h2>
+  <p class="sub">All of it, by the section it belongs to. <i>Inside</i>: no caller uses it today; the engine does itself, or a runner would.</p>
+  <table class="idx">
+    <thead><tr><th>Export</th><th>Signature, or what it is</th><th>Section</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="3">Functions and values</td></tr>
+      <tr><th>parseFile</th><td class="sig2">&lt;T&gt;(text, versions) → FileResult&lt;T&gt;</td><td class="st">1 Write or build</td></tr>
+      <tr><th>partsV1alpha1</th><td class="sig2">{ text, vendorName, gitRef, agent, inlineAgent, instructions, step, guardrails }</td><td class="st">1 Write or build</td></tr>
+      <tr><th>findRepoAgent</th><td class="sig2">(root, name, ref?) → Promise&lt;RepoAgentResult&gt;</td><td class="st">1 Write or build</td></tr>
+      <tr><th>listRepoAgents</th><td class="sig2">(root, ref?) → Promise&lt;{ ok, agents: RepoAgentEntry[] } | { ok: false, errors }&gt;</td><td class="st">1 Write or build</td></tr>
+      <tr><th>supportedRunners</th><td class="sig2">() → string[]</td><td class="st">1 Write or build</td></tr>
+      <tr><th>expandHome</th><td class="sig2">(written: string) → string</td><td class="st">1 Write or build</td></tr>
+      <tr><th>parseGoal</th><td class="sig2">(text) → ParseResult</td><td class="st">2 Parse</td></tr>
+      <tr><th>resolveGoal</th><td class="sig2">(goal, options?) → Promise&lt;ResolveResult&gt;</td><td class="st">3 Resolve</td></tr>
+      <tr><th>loadPlugin</th><td class="sig2">(dir) → Promise&lt;Plugin&gt;</td><td class="st">3 Resolve, <i>inside</i></td></tr>
+      <tr><th>runGoal</th><td class="sig2">(goal, options) → Promise&lt;GoalResult&gt;</td><td class="st">4 Run</td></tr>
+      <tr><th>claudeRunner</th><td class="sig2">(options?: ClaudeOptions) → Runner</td><td class="st">4 Run, <i>inside</i></td></tr>
+      <tr><th>skillFolder</th><td class="sig2">(name) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
+      <tr><th>skillsSection</th><td class="sig2">(agent, skillsDir?) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
+      <tr><th>summarize</th><td class="sig2">(events) → GoalStats | undefined</td><td class="st">6 Show it</td></tr>
+      <tr><th>countedTokens</th><td class="sig2">(tokens) → number</td><td class="st">6 Show it</td></tr>
+      <tr><th>extraRounds</th><td class="sig2">(current, maxRounds) → number</td><td class="st">6 Show it</td></tr>
+      <tr class="grp"><td colspan="3">Types</td></tr>
+      <tr><th>Goal, Workspace, Agent, Tools, Step, Gate, Guardrails</th><td class="sig2">What parseGoal makes</td><td class="st">1 Write or build</td></tr>
+      <tr><th>RepoAgentResult, RepoAgentEntry, VendorAgent</th><td class="sig2">A repo's vendor agents</td><td class="st">1 Write or build</td></tr>
+      <tr><th>FileResult, FileError, ParseResult</th><td class="sig2">Parse results and errors</td><td class="st">1 and 2</td></tr>
+      <tr><th>ResolveOptions, ResolveResult, ResolveError</th><td class="sig2">resolveGoal's options and result</td><td class="st">3 Resolve</td></tr>
+      <tr><th>ResolvedGoal, ResolvedWorkspace, ResolvedAgent, ResolvedSkill</th><td class="sig2">A goal with nothing left to look up</td><td class="st">3 Resolve</td></tr>
+      <tr><th>Plugin</th><td class="sig2">name, dir, files</td><td class="st">3 Resolve, <i>inside</i></td></tr>
+      <tr><th>RunGoalOptions</th><td class="sig2">runGoal's options</td><td class="st">4 Run</td></tr>
+      <tr><th>Runner, RunRequest, RunResult, RunEvent, Tokens, ClaudeOptions</th><td class="sig2">The runner interface: engine-diagram.html</td><td class="st">4 Run</td></tr>
+      <tr><th>GoalEvent</th><td class="sig2">An event</td><td class="st">5 While it runs</td></tr>
+      <tr><th>QuestionRequest, ApprovalRequest, Approval</th><td class="sig2">What answer and approve get and give</td><td class="st">5 While it runs</td></tr>
+      <tr><th>GoalStats, StepStats, RoundStats, AgentStats, Usage</th><td class="sig2">What summarize returns</td><td class="st">6 Show it</td></tr>
+      <tr><th>GoalResult</th><td class="sig2">How it ended</td><td class="st">7 It ends</td></tr>
+      <tr><th>GoalState</th><td class="sig2">What save gets</td><td class="st">8 Resume</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>engine/docs/engine-api.html · 2026-12-22 · how vendors plug in: engine-diagram.html</footer>
+
+</main>
+</body>
+</html>

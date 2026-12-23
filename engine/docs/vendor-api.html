@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The vendor API: what the engine calls</title>
+<style>
+  :root {
+    --ink: #1d2330;
+    --muted: #5d6675;
+    --line: #c9ced8;
+    --paper: #ffffff;
+    --bg: #f4f5f8;
+    --engine: #eef1f7;
+    --goal: #1d2330;
+    --goal-bg: #e9ebf0;
+    --agent: #1f7a4d;
+    --agent-bg: #e6f4ec;
+    --gate: #7a4fb3;
+    --gate-bg: #f1eafa;
+    --cmd: #8a6a12;
+    --cmd-bg: #fbf3dc;
+    --person: #2457b3;
+    --person-bg: #e7eefb;
+    --round: #5d6675;
+    --round-bg: #eef0f3;
+    --bad: #b3412e;
+    --bad-bg: #fbeae6;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  main { width: 1280px; margin: 0 auto; padding: 40px 40px 56px; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  h3 { font-size: 16px; margin: 0 0 8px; }
+  .lede { color: var(--muted); margin: 0 0 28px; max-width: 940px; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px 28px; margin-bottom: 28px; }
+  section > p.sub { color: var(--muted); margin: 0 0 18px; }
+  code, .mono { font-family: var(--mono); font-size: 0.88em; }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+  svg .mono { font-family: var(--mono); }
+  .note { font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+  footer { color: var(--muted); font-size: 12.5px; text-align: center; }
+
+  /* Option table */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { border-top: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  thead th { border-top: 0; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  tbody th { font-family: var(--mono); font-weight: 600; white-space: nowrap; width: 150px; }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .pill.wait { background: var(--person-bg); color: var(--person); }
+  .pill.nowait { background: var(--round-bg); color: var(--round); }
+  .pill.need { background: var(--bad-bg); color: var(--bad); }
+  .pill.opt { background: var(--round-bg); color: var(--muted); }
+
+  /* Timeline */
+  .timeline { display: grid; grid-template-columns: 210px 1fr 380px; column-gap: 0; font-size: 13.5px; }
+  .timeline > .h { font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+  .tl-step { grid-column: 1 / -1; padding: 10px 12px 6px; font-weight: 600; color: var(--muted); font-size: 12.5px; letter-spacing: 0.04em; text-transform: uppercase; border-top: 1px solid var(--line); background: #fafbfc; }
+  .tl-where { padding: 5px 12px; color: var(--muted); font-size: 12.5px; border-right: 1px solid var(--line); }
+  .tl-ev { padding: 4px 12px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .tl-why { padding: 5px 12px; color: var(--muted); font-size: 12.5px; border-left: 1px solid var(--line); }
+  .ev { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid; white-space: nowrap; }
+  .ev.goal { color: var(--goal); background: var(--goal-bg); border-color: #c4c9d3; }
+  .ev.agent { color: var(--agent); background: var(--agent-bg); border-color: #b9dcc8; }
+  .ev.gate { color: var(--gate); background: var(--gate-bg); border-color: #d6c4ee; }
+  .ev.cmd { color: var(--cmd); background: var(--cmd-bg); border-color: #e9d9a6; }
+  .ev.person { color: var(--person); background: var(--person-bg); border-color: #bccdee; }
+  .ev.round { color: var(--round); background: var(--round-bg); border-color: #d3d7de; }
+  .ev.many { border-style: dashed; }
+  .call { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 6px; background: #fff; color: var(--person); border: 2px solid var(--person); font-weight: 600; white-space: nowrap; }
+  .call.save { color: var(--muted); border-color: var(--muted); }
+  .arrow { color: var(--muted); font-size: 12px; }
+
+  /* Event groups */
+  .groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .group { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .group h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .group h3 i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .group dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .group dt { font-family: var(--mono); font-size: 12.5px; }
+  .group dd { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* Result */
+  .result { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .card h3 { margin: 0; padding: 10px 14px; font-size: 15px; background: var(--engine); border-bottom: 1px solid var(--line); }
+  .card dl { margin: 0; padding: 10px 14px 12px; display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; }
+  .card dt { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .card dd { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .status { font-family: var(--mono); font-weight: 700; font-size: 13px; }
+
+  /* Section 6: annotated JSON */
+  .anat { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  pre.json { margin: 0; padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.6; background: #fbfbfc; white-space: pre; overflow: hidden; }
+  pre.json .k { color: #1d2330; }
+  pre.json .c { color: #8a919d; font-style: italic; }
+  .hl { border-radius: 3px; padding: 0 2px; }
+  .hl.stamp { background: #e9ebf0; }
+  .hl.place { background: #fbf3dc; }
+  .hl.run { background: #e6f4ec; }
+  .hl.body { background: #f1eafa; }
+  .hl.save { background: #e7eefb; }
+  .keys { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 0 0 14px; }
+  .keys span { display: inline-flex; align-items: center; gap: 6px; }
+  .keys i { width: 14px; height: 12px; border-radius: 3px; display: inline-block; }
+  .state { display: grid; grid-template-columns: 640px 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .state pre.json { border-right: 1px solid var(--line); }
+  .state ol { margin: 0; padding: 12px 16px 12px 34px; font-size: 13px; color: var(--muted); }
+  .state ol li { margin-bottom: 9px; }
+  .state ol b { color: var(--ink); font-weight: 600; }
+  .n { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 9px; background: var(--person); color: #fff; font-size: 11px; font-weight: 700; font-family: "Segoe UI", system-ui, sans-serif; font-style: normal; }
+
+  /* Sections 7 and 8 */
+  table.api tbody th { width: auto; font-family: inherit; }
+  table.api td.sig { font-family: var(--mono); font-size: 12px; color: var(--ink); width: 330px; }
+  table.api .grp td { background: var(--engine); font-weight: 700; font-size: 13px; color: var(--ink); letter-spacing: 0.02em; padding-top: 10px; }
+  .who { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin: 1px 3px 1px 0; white-space: nowrap; }
+  .who.cli { background: #e9ebf0; color: #1d2330; }
+  .who.board { background: var(--person-bg); color: var(--person); }
+  .who.builder { background: var(--gate-bg); color: var(--gate); }
+  .who.viewer { background: var(--cmd-bg); color: var(--cmd); }
+  .who.engine { background: var(--round-bg); color: var(--muted); font-style: italic; }
+  table.matrix th, table.matrix td { text-align: center; }
+  table.matrix tbody th { text-align: left; font-family: var(--mono); font-size: 12.5px; width: 170px; }
+  table.matrix td.yes { color: var(--agent); font-weight: 700; font-size: 15px; }
+  table.matrix td.how { text-align: left; color: var(--muted); font-size: 12.5px; }
+  /* The lifecycle layout */
+  .stage { display:inline-block; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:13px; background:var(--ink); color:#fff; font-size:13px; font-weight:700; margin-right:10px; vertical-align:2px; }
+  h2 small { font-weight:400; color:var(--muted); font-size:14px; margin-left:8px; font-family:var(--mono); }
+  .sig { font-family:var(--mono); font-size:13.5px; background:var(--engine); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:0 0 18px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .two > .card, .two > div { min-width:0; }
+  .card { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; }
+  .card > h3 { margin:0; padding:10px 14px; font-size:15px; background:var(--engine); border-bottom:1px solid var(--line); }
+  .card > h3 small { font-weight:400; color:var(--muted); font-family:var(--mono); font-size:12px; margin-left:8px; }
+  .card > dl { margin:0; padding:10px 14px 12px; display:grid; grid-template-columns:max-content 1fr; gap:5px 14px; }
+  .card > dl dt { font-family:var(--mono); font-size:13px; white-space:nowrap; }
+  .card > dl dd { margin:0; color:var(--muted); font-size:13.5px; }
+  .card > ol, .card > ul { margin:0; padding:10px 16px 12px 34px; font-size:13.5px; color:var(--muted); }
+  .card > ol li, .card > ul li { margin-bottom:6px; }
+  .card > ol b, .card > ul b { color:var(--ink); font-weight:600; }
+  pre.yaml { margin:0; padding:12px 14px; font-family:var(--mono); font-size:12px; line-height:1.55; background:#fbfbfc; white-space:pre; overflow:hidden; }
+  pre.yaml .c, pre.json .c { color:#8a919d; font-style:italic; }
+  table.idx td, table.idx th { padding:6px 10px; }
+  table.idx tbody th { font-family:var(--mono); font-size:12.5px; width:340px; font-weight:600; white-space:normal; }
+  table.idx td.sig2 { font-family:var(--mono); font-size:12px; }
+  table.idx td.st { white-space:nowrap; width:170px; }
+  table.idx .grp td { background:var(--engine); font-weight:700; font-size:13px; }
+  .status { font-family:var(--mono); font-weight:700; font-size:13px; }
+
+  .half { display:inline-block; font-size:11px; font-weight:700; padding:1px 7px; border-radius:9px; color:#fff; vertical-align:2px; margin-left:8px; letter-spacing:.02em; }
+  .half.v { background:#2457b3; } .half.r { background:#1f7a4d; }
+  pre.code { margin:0 0 18px; padding:14px 16px; font-family:var(--mono); font-size:12.5px; line-height:1.6; background:#fbfbfc; border:1px solid var(--line); border-radius:10px; white-space:pre; overflow:hidden; }
+  pre.code .c { color:#8a919d; font-style:italic; }
+  pre.code .k { color:#7a3fb8; }
+  .fns { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .fn { border:1px solid var(--line); border-radius:10px; background:#fff; overflow:hidden; min-width:0; }
+  .fn > .fsig { font-family:var(--mono); font-size:13px; font-weight:600; padding:10px 14px; background:var(--engine); border-bottom:1px solid var(--line); }
+  .fn > dl { margin:0; padding:10px 14px 12px; display:grid; grid-template-columns:86px 1fr; gap:6px 12px; }
+  .fn > dl dt { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; padding-top:2px; }
+  .fn > dl dd { margin:0; font-size:13.5px; }
+  .fn.wide { grid-column:1 / -1; }
+  .fn > .what { margin:0; padding:10px 14px 0; font-size:14px; }
+  .fn pre.ex { margin:0; padding:6px 10px; font-family:var(--mono); font-size:12px; line-height:1.5; background:#fbfbfc; border:1px solid var(--line); border-radius:6px; white-space:pre-wrap; }
+  table.mem td code, table.mem th code { white-space:nowrap; }
+  table.mem td.ty { font-family:var(--mono); font-size:12.5px; white-space:nowrap; color:#7a3fb8; }
+  .rev { font-family:var(--mono); font-size:12px; padding:2px 8px; border-radius:6px; border:1px dashed #1f7a4d; color:#1f7a4d; background:#f2faf6; white-space:nowrap; }
+  .vcall { font-family:var(--mono); font-size:12px; padding:2px 8px; border-radius:6px; background:#fff; color:#1f7a4d; border:2px solid #1f7a4d; font-weight:600; white-space:nowrap; }
+  .vcall.v { color:#2457b3; border-color:#2457b3; }
+  .res { font-family:var(--mono); font-size:12px; padding:2px 8px; border-radius:6px; background:#1f7a4d; color:#fff; white-space:nowrap; }
+  .res b { font-weight:700; }
+  .res.goal { background:#1d2330; }
+  .ret { font-family:var(--mono); font-size:12px; color:var(--muted); white-space:nowrap; }
+  table.idx .grp td { background:var(--engine); font-weight:700; font-size:13px; }
+  .legend { display:flex; flex-wrap:wrap; gap:16px; font-size:12.5px; color:var(--muted); margin:0 0 12px; align-items:center; }
+  .legend span { display:inline-flex; gap:6px; align-items:center; }
+  ol.check { margin:0; padding-left:22px; font-size:14px; columns:2; column-gap:36px; }
+  ol.check li { margin-bottom:8px; break-inside:avoid; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The vendor API: what the engine calls</h1>
+<p class="lede">
+  The functions a coding agent's vendor implements, and the types they take and return.
+  The engine calls them; the vendor never calls the engine, except to report what its agent
+  is doing. Everything vendor-specific stays behind these two interfaces, Vendor and Runner,
+  so the goal format, events and saved state stay the same whoever runs the agents.
+</p>
+
+<!-- 1. The calls -->
+<section>
+  <h2><span class="stage">1</span>The calls</h2>
+  <p class="sub">The other way round from <code>engine-api.html</code>: there the caller calls the engine; here the engine calls the vendor. A vendor is the code on the right, and these are all the calls it gets.</p>
+  <svg viewBox="0 0 1150 576" width="100%" style="display:block;height:auto" role="img" aria-label="Every call the engine makes to a vendor">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d6675"/></marker></defs>
+    <text x="0" y="30" font-size="16" font-weight="600">The engine</text>
+    <text x="0" y="50" font-size="12" fill="#5d6675">calls</text>
+    <text x="840" y="30" font-size="16" font-weight="600">The vendor</text>
+    <text x="840" y="50" font-size="12" fill="#5d6675">implements, and returns</text>
+
+    <rect x="0" y="66" width="320" height="266" rx="10" fill="#f6f7f9" stroke="#d3d7de"/>
+    <text x="16" y="94" font-size="14" font-weight="600">resolveGoal</text>
+    <text x="16" y="114" font-size="12" fill="#5d6675">reading a goal's instructions,</text>
+    <text x="16" y="132" font-size="12" fill="#5d6675">skills and tools, before anything runs</text>
+    <text x="16" y="194" font-size="14" font-weight="600">findRepoAgent · listRepoAgents</text>
+    <text x="16" y="214" font-size="12" fill="#5d6675">a builder reading a repo's agents</text>
+    <text x="16" y="274" font-size="12" fill="#5d6675">Each agent's runner picks the row:</text>
+    <text x="16" y="292" font-size="12" class="mono">VENDORS.get(agent.runner)</text>
+
+    <rect x="840" y="66" width="310" height="266" rx="10" fill="#e7eefb" stroke="#9db4e0" stroke-width="1.5"/>
+    <text x="856" y="94" font-size="15" font-weight="600" fill="#2457b3">Vendor</text>
+    <text x="856" y="114" font-size="12" fill="#5d6675">a row in the engine's VENDORS table,</text>
+    <text x="856" y="132" font-size="12" fill="#5d6675">under the vendor's name</text>
+    <text x="856" y="160" font-size="12" class="mono">engine/src/vendors.ts</text>
+    <text x="856" y="200" font-size="12" fill="#5d6675">Data, and four functions that</text>
+    <text x="856" y="218" font-size="12" fill="#5d6675">are given text: none of them</text>
+    <text x="856" y="236" font-size="12" fill="#5d6675">reads the disk</text>
+
+    <rect x="0" y="362" width="320" height="196" rx="10" fill="#f6f7f9" stroke="#d3d7de"/>
+    <text x="16" y="390" font-size="14" font-weight="600">runGoal</text>
+    <text x="16" y="410" font-size="12" fill="#5d6675">for every agent run: each step's</text>
+    <text x="16" y="428" font-size="12" fill="#5d6675">work, and each review gate</text>
+    <text x="16" y="468" font-size="12" fill="#5d6675">Each agent's runner picks it:</text>
+    <text x="16" y="486" font-size="12" class="mono">options.runners[agent.runner]</text>
+
+    <rect x="840" y="362" width="310" height="196" rx="10" fill="#e8f4ee" stroke="#a9d3bd" stroke-width="1.5"/>
+    <text x="856" y="390" font-size="15" font-weight="600" fill="#1f7a4d">Runner</text>
+    <text x="856" y="410" font-size="12" fill="#5d6675">an object passed to runGoal,</text>
+    <text x="856" y="428" font-size="12" fill="#5d6675">under the same name</text>
+    <text x="856" y="456" font-size="12" class="mono">engine/src/runner.ts</text>
+    <text x="856" y="486" font-size="12" fill="#5d6675">Runs one agent once. Steps, gates</text>
+    <text x="856" y="504" font-size="12" fill="#5d6675">and limits are the engine's</text>
+    <line x1="334" y1="96" x2="826" y2="96" stroke="#2457b3" stroke-width="1.8" marker-end="url(#ar)"/>
+    <text x="345" y="89" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">skillsDir · instructionsFile</text>
+    <text x="345" y="112" font-size="11.5" fill="#5d6675">read as values</text>
+    <text x="815" y="112" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ string · string</text>
+    <line x1="334" y1="146" x2="826" y2="146" stroke="#2457b3" stroke-width="1.8" marker-end="url(#ar)"/>
+    <text x="345" y="139" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">imports(text)</text>
+    <text x="345" y="162" font-size="11.5" fill="#5d6675">an instructions file's text</text>
+    <text x="815" y="162" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ string[]</text>
+    <line x1="334" y1="196" x2="826" y2="196" stroke="#2457b3" stroke-width="1.8" marker-end="url(#ar)"/>
+    <text x="345" y="189" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">agents.read(text)</text>
+    <text x="345" y="212" font-size="11.5" fill="#5d6675">an agent file's text</text>
+    <text x="815" y="212" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ VendorAgentResult</text>
+    <line x1="334" y1="246" x2="826" y2="246" stroke="#2457b3" stroke-width="1.8" marker-end="url(#ar)"/>
+    <text x="345" y="239" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">checkTools(tools)</text>
+    <text x="345" y="262" font-size="11.5" fill="#5d6675">an agent's Tools</text>
+    <text x="815" y="262" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ void, or throws</text>
+    <line x1="334" y1="296" x2="826" y2="296" stroke="#2457b3" stroke-width="1.8" marker-end="url(#ar)"/>
+    <text x="345" y="289" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">readsFiles(tools)</text>
+    <text x="345" y="312" font-size="11.5" fill="#5d6675">an agent's Tools</text>
+    <text x="815" y="312" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ boolean</text>
+    <line x1="334" y1="416" x2="826" y2="416" stroke="#1f7a4d" stroke-width="1.8" marker-end="url(#ar)"/>
+    <text x="345" y="409" font-size="12.5" class="mono" font-weight="600" fill="#1f7a4d">run(request)</text>
+    <text x="345" y="432" font-size="11.5" fill="#5d6675">RunRequest</text>
+    <text x="815" y="432" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ Promise&lt;RunResult></text>
+    <line x1="826" y1="466" x2="334" y2="466" stroke="#1f7a4d" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+    <text x="580" y="459" font-size="12.5" text-anchor="middle" class="mono" fill="#1f7a4d">onEvent(RunEvent)</text>
+    <text x="580" y="482" font-size="11.5" text-anchor="middle" fill="#5d6675">the runner calls back, any number of times, while run is going</text>
+    <line x1="334" y1="516" x2="826" y2="516" stroke="#1f7a4d" stroke-width="1.8" marker-end="url(#ar)"/>
+    <text x="345" y="509" font-size="12.5" class="mono" font-weight="600" fill="#1f7a4d">forget(session)</text>
+    <text x="345" y="532" font-size="11.5" fill="#5d6675">a kept session, when it's no longer needed</text>
+    <text x="815" y="532" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ Promise&lt;void></text>
+  </svg>
+  <p class="note">One name joins the two halves: the <code>runner</code> an agent gives in a goal file, such as <code>runner: my-vendor</code>. Adding a vendor means writing both. The engine has one built-in runner, used when <code>runGoal</code> isn't given <code>runners</code>.</p>
+</section>
+
+<!-- 2. Vendor -->
+<section>
+  <h2><span class="stage">2</span>Vendor <span class="half v">Vendor</span> <small>engine/src/vendors.ts</small></h2>
+  <p class="sub">What the engine needs to know about a vendor before any agent runs: where its agents look for things in a repo, and which tools its runner can hold an agent to. The examples are for a made-up vendor, <code>my-vendor</code>.</p>
+<pre class="code"><span class="k">interface</span> Vendor {
+  skillsDir: string;                         <span class="c">// from the workspace's root; holds &lt;name&gt;/SKILL.md</span>
+  instructionsFile: string;                  <span class="c">// from the workspace's root, beside AGENTS.md</span>
+  imports(text: string): string[];           <span class="c">// the files an instructions file brings in</span>
+  agents?: {                                 <span class="c">// only for a vendor with agent files</span>
+    dir: string;                             <span class="c">// from the workspace's root; holds &lt;name&gt;&lt;extension&gt;</span>
+    extension: string;
+    read(text: string): VendorAgentResult;
+  };
+  checkTools(tools: Tools): void;            <span class="c">// throws if the runner couldn't enforce them</span>
+  readsFiles(tools: Tools): boolean;         <span class="c">// whether they let the agent read files</span>
+}</pre>
+  <div class="fns">
+    <div class="fn"><div class="fsig">skillsDir: string</div><p class="what">The folder in a repo where this vendor's agents keep skills. A skill is a folder with a <code>SKILL.md</code>, which says what it's for and how to do it, and any files it needs.</p><dl><dt>Read by</dt><dd><code>resolveGoal</code>, to find the skills an agent names, and the ones it can be offered</dd><dt>Example</dt><dd><code>".my-vendor/skills"</code>: the skill <code>api-style</code> is <code>.my-vendor/skills/api-style/SKILL.md</code></dd><dt>Note</dt><dd>Skills are also looked for in the shared <code>.agents/skills</code>, first. A vendor whose own folder is the shared one gives that</dd></dl></div>
+    <div class="fn"><div class="fsig">instructionsFile: string</div><p class="what">The file in a repo where people write instructions for this vendor's agents, such as how to build and test the code. Every agent the vendor runs is given it.</p><dl><dt>Read by</dt><dd><code>resolveGoal</code>, after the shared <code>AGENTS.md</code>, from the commit the work starts from</dd><dt>Example</dt><dd><code>"MY-VENDOR.md"</code>, at the repo's root</dd><dt>Becomes</dt><dd><code>RunRequest.instructions</code>: the repo's for this vendor, then the goal's</dd></dl></div>
+    <div class="fn"><div class="fsig">imports(text: string): string[]</div><p class="what">Some vendors let an instructions file pull in other files, each in its own way of writing it. The engine can't know the syntax, so it asks: which files does this text bring in?</p><dl><dt>Called by</dt><dd><code>resolveGoal</code>, on <code>instructionsFile</code>'s text, and on each file it brings in, up to 5 deep</dd><dt>Gets</dt><dd>An instructions file's text</dd><dt>Returns</dt><dd>The paths, as written: relative to the file's folder. An empty list if it brings in none, or the vendor has no imports</dd><dt>Example</dt><dd><pre class="ex">imports("Follow @docs/style.md when writing code.")
+  → ["docs/style.md"]</pre></dd><dt>Then</dt><dd>The engine reads those files and puts them before the file, and takes the import out of its text. It skips paths that leave the repo, so they can be returned</dd></dl></div>
+    <div class="fn"><div class="fsig">agents.read(text: string): VendorAgentResult</div><p class="what">Some vendors let a repo define its own agents in files. A builder can copy one into a goal, so the engine asks the vendor to read the file into a goal's agent.</p><dl><dt>Called by</dt><dd><code>findRepoAgent</code> and <code>listRepoAgents</code>, for a builder. Never while running</dd><dt>Gets</dt><dd>The text of the file <code>dir/&lt;name&gt;&lt;extension&gt;</code>, such as <code>.my-vendor/agents/reviewer.md</code></dd><dt>Returns</dt><dd><code>{ ok: true, agent: VendorAgent }</code>, or <code>{ ok: false, errors }</code> saying what can't be used. The engine adds the file's name</dd><dt>Example</dt><dd><pre class="ex">→ { ok: true, agent: { model: "big-model",
+    tools: ["read"], instructions: "You review code." } }</pre></dd><dt>Must</dt><dd>Refuse what a goal couldn't give, such as hooks, or a setting the runner can't enforce. Fields that only describe the agent can be ignored</dd></dl></div>
+    <div class="fn"><div class="fsig">checkTools(tools: Tools): void</div><p class="what">A goal gives each agent tools in neutral words: <code>read</code>, <code>edit</code>, <code>shell</code> and so on. The engine asks: can your runner hold an agent to exactly these? If not, the goal mustn't run.</p><dl><dt>Called by</dt><dd><code>resolveGoal</code>, for each agent, before anything runs</dd><dt>Gets</dt><dd>The agent's <code>Tools</code> (section 4)</dd><dt>Returns</dt><dd>Nothing, if it can. <b>Throws</b> an <code>Error</code> saying what it can't, if not; the goal is refused with that message</dd><dt>Example</dt><dd><pre class="ex">checkTools({ read: true, edit: true, shell: ["pnpm test"],
+             search: false, fetch: false, skills: false })
+  → returns, if the runner can allow only "pnpm test"
+  → throws "can't limit shell to commands", if not</pre></dd><dt>Must</dt><dd>Never accept tools and give the agent more. Refusing is safe; loosening isn't</dd></dl></div>
+    <div class="fn"><div class="fsig">readsFiles(tools: Tools): boolean</div><p class="what">An agent uses a skill by reading its <code>SKILL.md</code>, and the files beside it. So the engine asks: with these tools, can the agent read files? If it can't, it can't use skills, and the goal is refused rather than giving it skills it can't open.</p><dl><dt>Called by</dt><dd><code>resolveGoal</code>, for each agent, after <code>checkTools</code> accepted its tools</dd><dt>Gets</dt><dd>The agent's <code>Tools</code></dd><dt>Returns</dt><dd><code>true</code> if the agent can read files with them</dd><dt>Example</dt><dd><pre class="ex">readsFiles({ read: true, … })            → true
+readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>If false</dt><dd>The <code>skills</code> tool is refused, and so are skills with files beside their <code>SKILL.md</code>. A skill that's only a <code>SKILL.md</code> is still given: its text goes in the instructions</dd></dl></div>
+  </div>
+</section>
+
+<!-- 3. Runner -->
+<section>
+  <h2><span class="stage">3</span>Runner <span class="half r">Runner</span> <small>engine/src/runner.ts</small></h2>
+  <p class="sub">How the engine has an agent do something. The engine decides which agent runs, when and with what prompt; the runner only starts the vendor's agent, reports what it does, and says how it ended.</p>
+<pre class="code"><span class="k">interface</span> Runner {
+  run(request: RunRequest): Promise&lt;RunResult&gt;;   <span class="c">// run one agent once</span>
+  forget?(session: unknown): Promise&lt;void&gt;;       <span class="c">// delete a kept session; only for a vendor that keeps them</span>
+}</pre>
+  <div class="fns">
+    <div class="fn wide"><div class="fsig">run(request: RunRequest): Promise&lt;RunResult&gt;</div><p class="what">Runs one agent once, from start to finish: one step's work, or one review. The request says which agent, what it's told, where to work, and the form its final answer must take. The result says how it ended and what it answered.</p><dl><dt>Called by</dt><dd><code>runGoal</code>: once for each step's work and each review, and again to go on after a person answers a question</dd><dt>Gets</dt><dd>A <code>RunRequest</code> (section 4)</dd><dt>Calls back</dt><dd><code>request.onEvent(RunEvent)</code> while the agent works: what it says, the tools it uses, and its tokens</dd><dt>Returns</dt><dd>A <code>RunResult</code> (section 4) when the agent finishes, fails or is stopped. <b>Returns, doesn't throw:</b> a thrown error fails the whole goal</dd><dt>Example</dt><dd><pre class="ex">run({ agent: reviewer, prompt: "Judge the work…", cwd: "/work/tree",
+      answerSchema: verdict, keepSession: true, onEvent, signal })
+  → { status: "done", text: "…", answer: { passed: true, findings: "", question: "" },
+      session: { id: "abc" }, tokens: { … }, denied: [] }</pre></dd><dt>Must</dt><dd>Start the agent in <code>cwd</code> with only its tools; tell it its skills with <code>skillsSection</code>; get its answer in <code>answerSchema</code>'s form; stop on <code>signal</code>, with everything it started</dd></dl></div>
+    <div class="fn wide"><div class="fsig">forget?(session: unknown): Promise&lt;void&gt;</div><p class="what">A vendor that can keep an agent's conversation, so it can be picked up later, may store it somewhere. When the engine no longer needs one, it asks the runner to delete it.</p><dl><dt>Called by</dt><dd><code>runGoal</code>: at once after a run without a question; after a reopened session finishes; and when one can't be reopened</dd><dt>Gets</dt><dd>A <code>session</code> from an earlier <code>RunResult</code></dd><dt>Returns</dt><dd>When it's deleted. Errors are ignored: it's only tidying up</dd><dt>Example</dt><dd><pre class="ex">forget({ id: "abc" })   → the vendor's stored conversation "abc" is deleted</pre></dd><dt>Optional</dt><dd>Leave it out if the vendor can't keep sessions</dd></dl></div>
+  </div>
+</section>
+
+<!-- 4. Types -->
+<section>
+  <h2><span class="stage">4</span>The types</h2>
+  <h3 style="margin-top:22px">RunRequest: what <code>run</code> gets</h3>
+  
+  <table class="mem">
+    <thead><tr><th style="width:150px">Field</th><th style="width:210px">Type</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><th><code>agent</code></th><td class="ty">ResolvedAgent</td><td>The agent: <code>name?</code>, <code>runner</code>, <code>model</code>, its own <code>instructions</code>, neutral <code>tools</code>, <code>skills</code> it's given in full and <code>offeredSkills</code></td></tr>
+      <tr><th><code>instructions</code></th><td class="ty">string[]</td><td>To add after the agent's own: the repo's for this vendor, then the goal's</td></tr>
+      <tr><th><code>prompt</code></th><td class="ty">string</td><td>The task. Reopening a session: its next message, such as a person's answer</td></tr>
+      <tr><th><code>cwd</code></th><td class="ty">string</td><td>The folder to work in: the worktree, or the workspace folder. Absolute</td></tr>
+      <tr><th><code>skillsDir?</code></th><td class="ty">string</td><td>A copy of each skill, offered ones too, at <code>skillFolder(name)</code>. Absolute, outside <code>cwd</code>. Missing if it has none. A runner that can't let the agent read it refuses an agent with skills</td></tr>
+      <tr><th><code>filesDir?</code></th><td class="ty">string</td><td>A folder for the runner's own files for this run, kept for people to look at; <code>skillsDir</code> is in it. <code>runGoal</code> always gives one. Missing: use a temporary folder, and delete it</td></tr>
+      <tr><th><code>answerSchema?</code></th><td class="ty">object</td><td>A JSON schema the agent must finish with: the forms below</td></tr>
+      <tr><th><code>keepSession?</code></th><td class="ty">boolean</td><td>Keep the session, so it can be reopened. <code>runGoal</code> always asks: an agent may ask a question</td></tr>
+      <tr><th><code>session?</code></th><td class="ty">unknown</td><td>Reopen this session, from an earlier <code>RunResult</code></td></tr>
+      <tr><th><code>signal?</code></th><td class="ty">AbortSignal</td><td>Stop the agent and everything it started</td></tr>
+      <tr><th><code>onEvent?</code></th><td class="ty">(RunEvent) =&gt; void</td><td>Call with each event</td></tr>
+    </tbody>
+  </table>
+  <h3 style="margin-top:22px">RunResult: what <code>run</code> returns</h3>
+  
+  <table class="mem">
+    <thead><tr><th style="width:150px">Field</th><th style="width:210px">Type</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><th><code>status</code></th><td class="ty">"done" | "failed" | "stopped"</td><td><code>done</code>: the agent finished. <code>failed</code>: anything else, a crash or an API error. <code>stopped</code>: by <code>signal</code></td></tr>
+      <tr><th><code>text</code></th><td class="ty">string</td><td>The agent's last message</td></tr>
+      <tr><th><code>answer?</code></th><td class="ty">unknown</td><td>Matching <code>answerSchema</code>. Missing if the agent finished without one</td></tr>
+      <tr><th><code>error?</code></th><td class="ty">string</td><td>Why it failed, for a person</td></tr>
+      <tr><th><code>session?</code></th><td class="ty">unknown</td><td>What <code>forget</code> and a later <code>session</code> need: the vendor's own, as plain JSON. It's saved with the goal, so it must still work in another process. Missing if the vendor can't keep sessions</td></tr>
+      <tr><th><code>sessionLost?</code></th><td class="ty">boolean</td><td>It failed because <code>session</code> couldn't be reopened, before doing anything. The engine starts a new session instead</td></tr>
+      <tr><th><code>tokens</code></th><td class="ty">Tokens</td><td>For the whole run</td></tr>
+      <tr><th><code>costUsd?</code></th><td class="ty">number</td><td>An estimate, if the vendor gives one. Never made up</td></tr>
+      <tr><th><code>turns?</code></th><td class="ty">number</td><td>How many times the model was called, if the vendor says</td></tr>
+      <tr><th><code>denied</code></th><td class="ty">string[]</td><td>Tools the agent tried to use and wasn't allowed to</td></tr>
+    </tbody>
+  </table>
+  <div class="two" style="margin-top:22px">
+    <div class="card">
+      <h3>RunEvent <small>passed to onEvent</small></h3>
+      <dl>
+        <dt>{ type: "text", text }</dt><dd>Something the agent said</dd>
+        <dt>{ type: "tool", id, name, input }</dt><dd>A tool call, by the vendor's own name</dd>
+        <dt>{ type: "tool_result", id, ok, text }</dt><dd>Its result; <code>id</code> is the call's</dd>
+        <dt>{ type: "tokens", tokens }</dt><dd>All of the run's tokens so far</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>Tokens</h3>
+      <dl>
+        <dt>input: number</dt><dd>Uncached input</dd>
+        <dt>output: number</dt><dd>Output</dd>
+        <dt>cacheRead: number</dt><dd>Read from a cache; 0 if the vendor hasn't one</dd>
+        <dt>cacheWrite: number</dt><dd>Written to a cache; likewise</dd>
+        <dt>complete: boolean</dt><dd><code>false</code>: the run ended early, so these may be low</dd>
+      </dl>
+    </div>
+  </div>
+  <div class="two" style="margin-top:18px">
+    <div class="card">
+      <h3>Tools <small>what checkTools and readsFiles get, and agent.tools</small></h3>
+      <dl>
+        <dt>read: boolean</dt><dd>Read files</dd>
+        <dt>edit: boolean</dt><dd>Change files</dd>
+        <dt>shell: boolean | string[]</dt><dd>Run any command, or only these</dd>
+        <dt>search: boolean</dt><dd>Search the web</dd>
+        <dt>fetch: boolean | string[]</dt><dd>Read any web page, or only these sites</dd>
+        <dt>skills: boolean</dt><dd>Be offered the repo's skills. Needs <code>read</code></dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>VendorAgent <small>in what agents.read returns</small></h3>
+      <dl>
+        <dt>model: string</dt><dd>As the vendor names it</dd>
+        <dt>tools: unknown[]</dt><dd>Neutral, as a goal writes them: <code>read</code>, <code>{ shell: [...] }</code></dd>
+        <dt>skills?: string[]</dt><dd>Skill names</dd>
+        <dt>instructions: string</dt><dd>The agent's own</dd>
+      </dl>
+      <ul style="padding-top:0"><li><code>VendorAgentResult</code> is <code>{ ok: true, agent }</code> or <code>{ ok: false, errors: string[] }</code>.</li></ul>
+    </div>
+  </div>
+  <h3 style="margin-top:22px">The forms in <code>answerSchema</code></h3>
+  <div class="two">
+    <div class="card">
+      <h3>Working: a step's agent</h3>
+<pre class="json">{
+  "reply":    "Your whole final reply: what you did, or the answer",
+  "question": ""   <span class="c">// empty, unless it needs a person to go on</span>
+}</pre>
+      <ul style="padding-top:0"><li>Without an <code>answer</code>, <code>text</code> is taken as the reply.</li></ul>
+    </div>
+    <div class="card">
+      <h3>Reviewing: a review gate's agent</h3>
+<pre class="json">{
+  "passed":   false,
+  "findings": "What has to change: file, line and problem, worst first",
+  "question": ""
+}</pre>
+      <ul style="padding-top:0"><li>Without <code>passed</code>, the goal fails: "the reviewer gave no verdict".</li></ul>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Events -->
+<section>
+  <h2><span class="stage">5</span>Where a runner's events and results go</h2>
+  <p class="sub">The engine wraps each <code>RunEvent</code> as an <code>agent</code> event, and turns the <code>RunResult</code> into <code>agent_finished</code>, or <code>agent_paused</code> if the agent asked a question. These are the events in <code>engine-api.html</code>'s section 5.</p>
+  <div class="two">
+    <div class="card">
+      <h3>The runner calls <small>onEvent(RunEvent)</small></h3>
+<pre class="json">{
+  "type": "tokens",
+  "tokens": { "input": 18240, "output": 2310,
+    "cacheRead": 96500, "cacheWrite": 4100,
+    "complete": false }
+}</pre>
+    </div>
+    <div class="card">
+      <h3>The caller gets <small>onEvent(GoalEvent)</small></h3>
+<pre class="json">{
+  "runId": "5f0c2a91-…", "seq": 42, "at": "…",
+  "type": "agent",
+  "step": "build", "round": 1,
+  "agentRun": 37, "agent": "builder", "role": "work",
+  "event": { "type": "tokens", "tokens": { … } }
+}</pre>
+    </div>
+  </div>
+  <div class="two" style="margin-top:18px">
+    <div class="card">
+      <h3>What the engine does with each</h3>
+      <dl>
+        <dt>text · tool · tool_result</dt><dd>Passes them on, for people. It decides nothing from them</dd>
+        <dt>tokens</dt><dd>Passes them on, adding a reopened session's earlier tokens; checks <code>maxTokens</code>, and stops the run with <code>signal</code> if it's reached</dd>
+        <dt>RunResult</dt><dd>Adds its tokens, cost and turns to the goal's; emits <code>agent_finished</code> with its fields, less <code>text</code>, <code>answer</code> and <code>session</code></dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>A runner that can't send tokens while it runs</h3>
+      <ul>
+        <li>Still works: the limit is checked after the run, from <code>RunResult.tokens</code>. One run can then go past it.</li>
+        <li>Each <code>tokens</code> event is the run's total so far, so a later one replaces an earlier one.</li>
+        <li>Anything else the vendor reports can be left out: only these four kinds exist.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">Where each part of a <code>RunResult</code> goes</h3>
+  <table class="mem">
+    <thead><tr><th style="width:190px">RunResult</th><th style="width:330px">What the engine does with it</th><th>Where the caller sees it</th></tr></thead>
+    <tbody>
+      <tr><th><code>status: "done"</code></th><td>Reads <code>answer</code></td><td><code>agent_finished.status</code></td></tr>
+      <tr><th><code>status: "failed"</code> · <code>error</code></th><td>Ends the goal</td><td><code>GoalResult</code>: <code>failed</code>, message <i>the agent "builder" failed: &lt;error&gt;</i></td></tr>
+      <tr><th><code>status: "stopped"</code></th><td>Ends the goal as its <code>signal</code> said</td><td><code>GoalResult</code>: <code>stopped</code>, or <code>limit</code></td></tr>
+      <tr><th><code>answer.reply</code>, or <code>text</code></th><td>The work's reply: given to the reviewers, and to the next round with their findings</td><td><code>agent_finished.reply</code>; the approval's summary; <code>GoalResult.summary</code></td></tr>
+      <tr><th><code>answer.question</code></th><td>Keeps the session, and asks a person</td><td><code>agent_paused</code>, <code>question_asked</code>, and <code>answer(QuestionRequest)</code></td></tr>
+      <tr><th><code>answer.passed</code> · <code>findings</code></th><td>The review's verdict; findings go to the next round</td><td><code>gate_finished</code></td></tr>
+      <tr><th><code>session</code></th><td>With a question: kept. Otherwise: <code>forget</code> at once</td><td>The GoalState's <code>current.question.session.data</code></td></tr>
+      <tr><th><code>sessionLost</code></th><td>Forgets it, and runs the agent again in a new session</td><td>Nothing: the goal goes on</td></tr>
+      <tr><th><code>tokens</code> · <code>costUsd</code> · <code>turns</code></th><td>Added to the goal's totals, which the limits check. A reopened session's runs are added together</td><td><code>agent_finished</code>; the GoalState; <code>GoalResult.tokens</code>, <code>costUsd</code>, <code>turns</code>; <code>summarize</code>'s stats</td></tr>
+      <tr><th><code>denied</code></th><td>Kept with the agent run</td><td><code>agent_finished.denied</code></td></tr>
+    </tbody>
+  </table>
+  <p class="note">So <code>RunResult</code> never reaches the caller as it is: the engine turns it into events while the goal runs, and into the <code>GoalResult</code> that <code>runGoal</code> returns at the end.</p>
+</section>
+
+<!-- 6. One agent run -->
+<section>
+  <h2><span class="stage">6</span>One goal, call by call</h2>
+  <p class="sub">An example: one step with a builder and a reviewer. The builder asks a question; later the goal is resumed in another process.</p>
+  <div class="legend">
+    <span><span class="vcall v">checkTools()</span> the engine calls the Vendor</span>
+    <span><span class="vcall">run()</span> the engine calls the Runner</span>
+    <span><span class="rev">tokens</span> the runner calls back</span>
+    <span><span class="ret">→ true</span> what a Vendor call returns</span>
+    <span><span class="res"><b>RunResult</b> { … }</span> what <code>run()</code> returns</span>
+    <span><span class="ev agent">agent_started</span> what the caller gets</span>
+  </div>
+  <div class="timeline">
+    <div class="h">Where it is</div><div class="h">Calls, in order</div><div class="h">What's happening</div>
+
+    <div class="tl-step">Building the goal, optional</div>
+    <div class="tl-where">a builder</div>
+    <div class="tl-ev"><span class="vcall v">agents.read(text)</span><span class="ret">→ { ok, agent }</span></div>
+    <div class="tl-why">A repo's agent file, copied into the goal as a goal's agent</div>
+
+    <div class="tl-step">Resolving</div>
+    <div class="tl-where">instructions</div>
+    <div class="tl-ev"><span class="vcall v">instructionsFile</span><span class="vcall v">imports(text)</span><span class="ret">→ paths</span></div>
+    <div class="tl-why">Once per vendor, whatever number of agents use it</div>
+    <div class="tl-where">skills</div>
+    <div class="tl-ev"><span class="vcall v">skillsDir</span></div>
+    <div class="tl-why">Where its agents' skills are, beside the shared folder</div>
+    <div class="tl-where">each agent</div>
+    <div class="tl-ev"><span class="vcall v">checkTools(tools)</span><span class="vcall v">readsFiles(tools)</span><span class="ret">→ true</span></div>
+    <div class="tl-why">A throw here refuses the goal before anything runs</div>
+
+    <div class="tl-step">Running: the builder</div>
+    <div class="tl-where">builder</div>
+    <div class="tl-ev"><span class="ev agent">agent_started</span><span class="vcall">run({ prompt, keepSession: true, answerSchema: work })</span></div>
+    <div class="tl-why">A new <code>filesDir</code>, with fresh copies of its skills</div>
+    <div class="tl-where">while it works</div>
+    <div class="tl-ev"><span class="rev">text</span><span class="rev">tool</span><span class="rev">tool_result</span><span class="rev">tokens</span><span class="ev agent many">agent</span></div>
+    <div class="tl-why">Each one passed on as an <code>agent</code> event; the token limit checked on each <code>tokens</code></div>
+    <div class="tl-where">it asks</div>
+    <div class="tl-ev"><span class="res"><b>RunResult</b> { status: "done", answer.question, session }</span><span class="ev agent">agent_paused</span></div>
+    <div class="tl-why">Its <code>RunResult</code> has a question and a session: the session is kept, saved with the goal, and a person is asked</div>
+    <div class="tl-where">it goes on</div>
+    <div class="tl-ev"><span class="ev agent">agent_resumed</span><span class="vcall">run({ session, prompt: answer })</span><span class="rev">…</span><span class="res"><b>RunResult</b> { "done", answer.reply, session }</span><span class="ev agent">agent_finished</span><span class="vcall">forget(session)</span></div>
+    <div class="tl-why">The same session and <code>filesDir</code>: it remembers what it was doing. Deleted once it's finished</div>
+
+    <div class="tl-step">Running: the review gate</div>
+    <div class="tl-where">reviewer</div>
+    <div class="tl-ev"><span class="ev agent">agent_started</span><span class="vcall">run({ answerSchema: verdict })</span><span class="rev">…</span><span class="res"><b>RunResult</b> { "done", answer.passed, session }</span><span class="ev agent">agent_finished</span><span class="vcall">forget(session)</span></div>
+    <div class="tl-why">No question, so its session is deleted at once: it was only kept in case</div>
+
+    <div class="tl-step">If it's stopped</div>
+    <div class="tl-where">any run</div>
+    <div class="tl-ev"><span class="ret">signal aborts</span><span class="res"><b>RunResult</b> { "stopped", tokens.complete: false }</span><span class="ev agent">agent_finished</span></div>
+    <div class="tl-why">The caller's abort, or a limit. The runner stops the agent and what it started, and returns what it saw</div>
+
+    <div class="tl-step">Resumed later, in another process, while a question was open</div>
+    <div class="tl-where">reopening</div>
+    <div class="tl-ev"><span class="vcall">run({ session })</span><span class="res"><b>RunResult</b> { "failed", sessionLost: true }</span><span class="vcall">forget(session)</span><span class="vcall">run({ prompt })</span></div>
+    <div class="tl-why">The saved session couldn't be reopened: a new one, with the question and answer in its prompt. The goal goes on</div>
+    <div class="tl-where">no sessions</div>
+    <div class="tl-ev"><span class="vcall">run()</span><span class="res"><b>RunResult</b> { "done", answer.question, no session }</span><span class="vcall">run({ prompt })</span></div>
+    <div class="tl-why">A vendor that can't keep them: the agent runs again, new, with the answer. It loses its thinking, not its files</div>
+
+    <div class="tl-step">The goal ends</div>
+    <div class="tl-where">runGoal returns</div>
+    <div class="tl-ev"><span class="ev goal">goal_finished</span><span class="res goal"><b>GoalResult</b> { status, summary, tokens, costUsd?, turns?, … }</span></div>
+    <div class="tl-why">Built from every <code>RunResult</code>: the summed tokens, cost and turns, the last reply as <code>summary</code>, and a failed run's <code>error</code> as <code>message</code></div>
+  </div>
+</section>
+
+<!-- 7. Rules -->
+<section>
+  <h2><span class="stage">7</span>The rules, and adding a vendor</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Enforcing</h3>
+      <ul>
+        <li><b>Refuse what it can't enforce:</b> in <code>checkTools</code>, and in <code>run</code> too. Never give an agent more than its tools.</li>
+        <li><b>Only the neutral tools.</b> A goal never names a vendor's tools; the runner translates <code>read</code>, <code>edit</code>, <code>shell</code>, <code>search</code> and <code>fetch</code>.</li>
+        <li><b>Nothing outside a goal's tools:</b> no hooks, plugin code or MCP servers from the repo or the person's own settings.</li>
+        <li><b>Report what was refused</b> in <code>denied</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Reporting</h3>
+      <ul>
+        <li><b>Return, don't throw:</b> <code>failed</code> with an <code>error</code>.</li>
+        <li><b>Stop on <code>signal</code></b>, and everything the agent started, then return <code>stopped</code>.</li>
+        <li><b>Optional means optional:</b> <code>costUsd</code>, <code>turns</code>, <code>session</code>, <code>forget</code>, <code>tokens</code> events. Leave out what the vendor doesn't give.</li>
+        <li><b>Tokens may be late, never missing,</b> with <code>complete: false</code> if the run was cut short.</li>
+        <li><b>Leave git alone.</b> The engine commits.</li>
+      </ul>
+    </div>
+  </div>
+  <h3 style="margin-top:22px">Adding a vendor</h3>
+  <ol class="check">
+    <li><b>Pick its name,</b> the <code>runner</code> a goal will give.</li>
+    <li><b>Add a row to <code>VENDORS</code>:</b> <code>skillsDir</code>, <code>instructionsFile</code>, <code>imports</code>.</li>
+    <li><b><code>checkTools</code> and <code>readsFiles</code>,</b> refusing every tool it can't enforce exactly.</li>
+    <li><b><code>agents</code>,</b> if it has agent files.</li>
+    <li><b>A <code>Runner</code></b> whose <code>run</code> starts the agent in <code>cwd</code> with its tools, instructions, <code>skillsSection</code> and the prompt.</li>
+    <li><b>The answer</b> in <code>answerSchema</code>'s form.</li>
+    <li><b>Its output as <code>RunEvent</code>s,</b> with <code>tokens</code> while it runs if it can.</li>
+    <li><b>Stop on <code>signal</code>.</b></li>
+    <li><b>A full <code>RunResult</code>:</b> status, text, answer, tokens, denied, and what it can of the rest.</li>
+    <li><b>Sessions,</b> if it can: kept, reopened in a new process, <code>sessionLost</code>, <code>forget</code>.</li>
+    <li><b>Make it a default</b> in <code>runGoal</code>'s runners, beside the built-in one.</li>
+    <li><b>Test it</b> with a fake of the vendor's program; write down what was learned in <code>other-vendors.md</code>.</li>
+  </ol>
+  <h3 style="margin-top:22px">Helpers a runner uses <small style="font-family:var(--mono);font-weight:400;color:var(--muted)">exported by the engine</small></h3>
+  <table class="mem">
+    <thead><tr><th style="width:330px">Helper</th><th>What it's for</th></tr></thead>
+    <tbody>
+      <tr><th><code>skillsSection(agent, skillsDir) → string</code></th><td>What to tell an agent about its skills: those it's given in full, and for each it's offered, what it's for and where its <code>SKILL.md</code> is. Empty when it has none</td></tr>
+      <tr><th><code>skillFolder(name) → string</code></th><td>Where a skill is in <code>skillsDir</code>: <code>backend:api-style</code> is in <code>backend/api-style</code></td></tr>
+      <tr><th><code>countedTokens(tokens) → number</code></th><td>What counts toward <code>maxTokens</code>: input + output + cacheWrite</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 8. Every export -->
+<section>
+  <h2><span class="stage">8</span>Every export a vendor touches <small>engine/src/index.ts</small></h2>
+  <p class="sub">What <code>@telos/engine</code> exports for vendors and runners, and what it keeps inside.</p>
+  <table class="mem idx">
+    <thead><tr><th style="width:260px">Export</th><th style="width:150px">Kind</th><th>What it's for</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="3">The runner interface: section 3</td></tr>
+      <tr><th><code>Runner</code></th><td class="ty">type</td><td>What a runner implements: <code>run</code>, and <code>forget</code> if it keeps sessions</td></tr>
+      <tr><th><code>RunRequest</code></th><td class="ty">type</td><td>What <code>run</code> gets: section 4</td></tr>
+      <tr><th><code>RunResult</code></th><td class="ty">type</td><td>What <code>run</code> returns: section 4</td></tr>
+      <tr><th><code>RunEvent</code></th><td class="ty">type</td><td>What <code>onEvent</code> is called with: section 4</td></tr>
+      <tr><th><code>Tokens</code></th><td class="ty">type</td><td>In <code>RunResult</code> and <code>tokens</code> events: section 4</td></tr>
+      <tr class="grp"><td colspan="3">What a runner is given</td></tr>
+      <tr><th><code>ResolvedAgent</code></th><td class="ty">type</td><td><code>RunRequest.agent</code>: the agent, with its skills read</td></tr>
+      <tr><th><code>ResolvedSkill</code></th><td class="ty">type</td><td>A skill: name, description, and its files</td></tr>
+      <tr><th><code>Tools</code></th><td class="ty">type</td><td>An agent's neutral tools, which a runner translates: section 4</td></tr>
+      <tr class="grp"><td colspan="3">Helpers for a runner: section 7</td></tr>
+      <tr><th><code>skillsSection(agent, skillsDir)</code></th><td class="ty">function</td><td>What to tell an agent about its skills</td></tr>
+      <tr><th><code>skillFolder(name)</code></th><td class="ty">function</td><td>Where a skill is in <code>skillsDir</code></td></tr>
+      <tr><th><code>countedTokens(tokens)</code></th><td class="ty">function</td><td>What counts toward <code>maxTokens</code></td></tr>
+      <tr class="grp"><td colspan="3">Vendors the engine has</td></tr>
+      <tr><th><code>claudeRunner(options?)</code></th><td class="ty">function</td><td>The built-in runner: what <code>runGoal</code> uses when it isn't given <code>runners</code></td></tr>
+      <tr><th><code>ClaudeOptions</code></th><td class="ty">type</td><td>The built-in runner's options</td></tr>
+      <tr><th><code>supportedRunners()</code></th><td class="ty">function</td><td>The names in <code>VENDORS</code>, for a builder to offer</td></tr>
+      <tr><th><code>VendorAgent</code></th><td class="ty">type</td><td>A repo's agent, read by a vendor: section 4</td></tr>
+      <tr class="grp"><td colspan="3">Not exported: inside the engine</td></tr>
+      <tr><th><code>Vendor · VENDORS</code></th><td class="ty">type · table</td><td>The Vendor interface, and the table of one row per vendor. A new vendor's row is added in <code>engine/src/vendors.ts</code>, not passed in</td></tr>
+      <tr><th><code>VendorAgentResult</code></th><td class="ty">type</td><td>What <code>agents.read</code> returns</td></tr>
+      <tr><th><code>AGENTS.md · .agents/skills</code></th><td class="ty">constants</td><td>The shared instructions file and skills folder, read for every vendor beside its own</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>engine/docs/vendor-api.html · 2026-12-22 · the caller's side: engine-api.html</footer>
+
+</main>
+</body>
+</html>
