@@ -97,9 +97,10 @@ Different where people see it:
    The board looks the same for both: it saves every `tokens` event, but sends new
    stats, and so moves its meter, only when a run pauses or finishes
    (`board/src/server.ts`).
-2. **Cost.** Copilot counts premium requests, not dollars, so `costUsd` is missing
-   and the board and CLI show no cost, as they already allow. Reopening a session
-   costs a premium request more.
+2. **Cost.** Nothing, if the runner reads it from the session log, where Copilot
+   writes what each model call cost: see "Copilot CLI, tried". Like Claude Code's,
+   it's an estimate, not the bill: plans include some credits, and some annual plans
+   still bill premium requests, of which reopening a session costs one more.
 3. **The repo's instructions.** A Copilot agent gets `AGENTS.md` and
    `.github/copilot-instructions.md`, not `CLAUDE.md`. Instructions for both belong
    in `AGENTS.md`.
@@ -180,6 +181,21 @@ What held:
   the call's outcome and duration, and `assistant.message` only `outputTokens`. The
   log is Copilot's own file, not a documented output, so it may change; and a reopened
   session's log has the earlier runs' records too, so only the new ones count.
+- **Cost for each model call** is in the same `session.usage_record` (read
+  2026-12-23, in the log of a run of three calls), so a runner needs no prices of its
+  own. `copilotUsage.totalNanoAiu` is the call's cost, and `tokenDetails` the rates it
+  was worked out from. The three added up to the total in `session.shutdown`.
+  - `costUsd` is this run's `totalNanoAiu` added up, divided by 1e11: 1e9 is one AI
+    credit, and GitHub's pricing page says a credit is $0.01. Its SDK docs use the 1e9
+    in an example, but say to confirm it. The log's rates for `gpt-6-luna` in dollars
+    matched a published price list ($0.10 input, $0.50 output for a million tokens).
+  - The record's `cost` isn't money: it's the premium request multiplier, 1.0 on
+    every call.
+  - Leave `costUsd` out if a record has no total or its `aiCreditsStatus` isn't
+    `complete`: no cost is better than one that's too low.
+  - Not confirmed, from the docs of another tool (copilot-session-usage): compacting a
+    long session is charged in a record of its own, `session.compaction_complete`; and
+    auto mode has a 30% discount, though this run, in auto mode, showed full rates.
 - **Turns.** Each model call prints `model.call_finished` (and `assistant.turn_start`
   and `assistant.turn_end`), live; two runs of three calls printed three of each, and
   the usage file's `requests.count` was 3. A runner can count them for `turns`: only
