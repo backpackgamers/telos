@@ -42,7 +42,7 @@ would follow the same rules as Claude Code's.
 ## Where things are
 
 | | Claude Code | Codex | Copilot CLI |
-|---|---|---|---|
+|---|---|---|---|---|
 | Agents (read when a goal is built) | `.claude/agents/*.md` | `.codex/agents/*.toml` | Not confirmed |
 | Skills | `.claude/skills/` | `.agents/skills/` | `.github/skills/`, `.claude/skills/` or `.agents/skills/` |
 
@@ -55,20 +55,66 @@ Cursor and Gemini CLI reportedly do, from blog posts on 2026-12-19: not confirme
 
 What each runner would give for each tool, from the tries below. A runner gives
 exactly what's asked, never more: where it can't, it refuses. Claude Code's is
-built; Copilot's is the next to build; Codex's is for reference.
+built; Copilot's is the next to build; Codex's and OpenCode's are for reference. Antigravity CLI
+isn't here: on Windows it couldn't enforce any of them (see "Antigravity CLI, tried").
 
-| | Claude Code (`claude-runner.ts`) | Copilot CLI | Codex |
-|---|---|---|---|
-| Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | A permission profile with the network off, `windows.sandbox="mxc"` on Windows, `AGENTS.md` and its skills off |
-| Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | In the profile, as `"read"` |
-| `read` | `Read`, `Glob`, `Grep` | `view`, `grep`, `glob` (reading the workspace needs no approval) | Refuse: there's no tool for reading but the shell |
-| `edit` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off: no use without `read` |
-| `shell` | `Bash` | `powershell` or `bash`, and `--allow-tool=shell` | The workspace in the profile, the network off |
-| `shell: [...]` | `Bash(git diff*)` | `powershell` or `bash`, and `--allow-tool=shell(git diff)`; refuse a pattern that doesn't translate, such as one with `*` in the middle | Refuse: rules let commands out of the sandbox, not keep others in |
-| `search` | `WebSearch` | `web_search`; refuse if Copilot has none (it reports an unknown tool) | Only with unrestricted `fetch`: `web_search="live"` |
-| `fetch` | `WebFetch` | `web_fetch`, and perhaps `--allow-all-urls`: not tried | Only with `search`: the same tool |
-| `fetch: [...]` | `WebFetch(domain:hono.dev)` | `web_fetch`, and `--allow-url=hono.dev` | Refuse: the profile's domains don't cover its web tool |
-| `skills` | In the agent's instructions | In the agent's prompt | In its instructions (`developer_instructions`: not tried) |
+| | Claude Code (`claude-runner.ts`) | Copilot CLI | Codex | OpenCode |
+|---|---|---|---|---|
+| Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | A permission profile with the network off, `windows.sandbox="mxc"` on Windows, `AGENTS.md` and its skills off | `OPENCODE_CONFIG_CONTENT` with `"*": "deny"` (denied tools are gone), `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS` |
+| Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | In the profile, as `"read"` | `external_directory`: `"<folder>/**": "allow"`, else `"deny"` |
+| `read` | `Read`, `Glob`, `Grep` | `view`, `grep`, `glob` (reading the workspace needs no approval) | Refuse: there's no tool for reading but the shell | `read`, `glob`, `grep`, `list` |
+| `edit` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off: no use without `read` | `edit` (its tool is `apply_patch`) |
+| `shell` | `Bash` | `powershell` or `bash`, and `--allow-tool=shell` | The workspace in the profile, the network off | `bash: "allow"` |
+| `shell: [...]` | `Bash(git diff*)` | `powershell` or `bash`, and `--allow-tool=shell(git diff)`; refuse a pattern that doesn't translate, such as one with `*` in the middle | Refuse: rules let commands out of the sandbox, not keep others in | `bash: {"*": "deny", "git diff*": "allow"}` |
+| `search` | `WebSearch` | `web_search`; refuse if Copilot has none (it reports an unknown tool) | Only with unrestricted `fetch`: `web_search="live"` | Not tried: no tool without `OPENCODE_ENABLE_EXA` |
+| `fetch` | `WebFetch` | `web_fetch`, and perhaps `--allow-all-urls`: not tried | Only with `search`: the same tool | `webfetch: "allow"` |
+| `fetch: [...]` | `WebFetch(domain:hono.dev)` | `web_fetch`, and `--allow-url=hono.dev` | Refuse: the profile's domains don't cover its web tool | Refuse: `webfetch` takes no sites |
+| `skills` | In the agent's instructions | In the agent's prompt | In its instructions (`developer_instructions`: not tried) | In the agent's prompt |
+
+## Copilot beside Claude Code, for the CLI and the board
+
+What a Copilot runner, as planned from the tries below, would change for someone
+using telos. Most of it stays in the runner.
+
+The same: the goal file but for `runner` and `model`; steps, rounds, gates and
+worktrees, which are telos's; questions to a person, and going on after the answer
+in the same session; denied tools; turns.
+
+Different, but only in the runner: reviews and questions come by a last line, not
+`--json-schema` (a Copilot reviewer may more often give no verdict); the agent's
+instructions and skills go in the prompt, not a file; sessions are always kept, and
+`forget` deletes them.
+
+Different where people see it:
+
+1. **The token limit.** Claude Code reports tokens as it goes, so the board's meter
+   climbs during a run and `runGoal` stops an agent when it reaches `maxTokens`
+   (`run-goal.ts`, on each `tokens` event). Copilot writes them only when a run ends
+   (`--usage-output-file`), so the meter waits and one run can go over the limit
+   before it's checked. Whether its `session.usage_checkpoint` events carry tokens:
+   not tried.
+2. **Cost.** Copilot counts premium requests, not dollars, so `costUsd` is missing
+   and the board and CLI show no cost, as they already allow. Reopening a session
+   costs a premium request more.
+3. **The repo's instructions.** A Copilot agent gets `AGENTS.md` and
+   `.github/copilot-instructions.md`, not `CLAUDE.md`. Instructions for both belong
+   in `AGENTS.md`.
+4. **The repo's skills and agents.** Copilot's skills are in `.github/skills`, with
+   `.agents/skills` shared. Its agent files aren't read (optional); agents from the
+   library work for both.
+5. **The shell.** On Windows, Copilot's is PowerShell, where Claude Code's is Git
+   Bash, so instructions and skills that assume bash (`grep`, `cat`, `&&`) may not
+   work. Check gates are telos's, so they don't change.
+6. **Tool names in events** are the vendor's: `Read` and `Bash`, or `view` and
+   `powershell`.
+7. **Refusals when a goal is checked.** Copilot refuses `search` if it has no
+   `web_search`, and a shell pattern that doesn't translate, such as one with `*` in
+   the middle.
+8. **The prompt's length.** About 30,000 characters on Windows, the agent's
+   instructions and skills included: a run over it fails, where Claude Code's
+   wouldn't.
+9. **Model names** are Copilot's (`claude-sonnet-5.5`, where Claude Code has
+   `claude-sonnet-5-5`). A wrong one fails at once, with nothing used.
 
 ## Copilot CLI, tried
 
@@ -231,6 +277,106 @@ What a runner must refuse or work around:
   that calls `exec_command`, `apply_patch` and others, plus `wait` and
   `request_user_input`. Events still name the inner tools.
 
+## OpenCode, tried
+
+Real runs of OpenCode 1.19.6 on Windows, 2026-12-22, signed in with a ChatGPT
+subscription (`opencode providers login -p openai`; its browser login didn't open a
+browser, and the headless one hung after succeeding, though it had saved the login).
+A runner could look like this:
+
+```
+OPENCODE_CONFIG_CONTENT='{"small_model":"<model>","permission":{"*":"deny",…}}'
+OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_CLAUDE_CODE=1
+OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_DISABLE_AUTOUPDATE=1
+opencode run --format json -m <provider/model> [-s <session>] <prompt>
+```
+
+What held:
+
+- **Tools.** With `"*": "deny"`, a tool not allowed isn't there at all: the agent
+  had only what was allowed (`bash`, `glob`, `grep`, `read`; `apply_patch` with
+  `edit`; `webfetch`). Permissions: `read`, `glob`, `grep`, `list`, `edit`, `bash`,
+  `webfetch`, `external_directory` and others, each `allow`, `ask` or `deny`.
+- **Shell lists.** `bash: {"*": "deny", "git *": "allow"}`: `git --version` ran;
+  `node --version`, a chained `git --version; Get-Content …`, `ls`, and writing by
+  `python -c` were denied. Stricter than Claude Code and Copilot, which run read-only
+  commands off the list.
+- **Files.** Reading and writing outside the workspace were denied
+  (`external_directory`); `"<folder>/**": "allow"` there let it read the skills
+  folder.
+- **Headless "ask"** is rejected ("permission requested: … auto-rejecting"). `--auto`
+  would approve it instead: never pass it.
+- **Denials** come back to the agent, which goes on. In the output, a denied call
+  is a `tool_use` whose `state.status` is `error`.
+- **Instructions.** With the switches above, the agent got neither `AGENTS.md` nor
+  `CLAUDE.md`; without them it followed `AGENTS.md`. Which switch does it: not tried.
+- **Sessions.** `-s <id>` reopened one, which remembered it. `opencode session
+  delete <id>` deletes one.
+- **Output.** `--format json` writes one JSON object a line: `step_start`, `text`
+  (`part.text`), `tool_use` (`part.tool`, `part.state` with `status`, `input`,
+  `output` or `error`), `step_finish` (`part.tokens`: `input`, `output`, `reasoning`,
+  `cache.read`, `cache.write`; and `cost`, 0 on a subscription), and `error`.
+
+What a runner must refuse or work around:
+
+- **`fetch: [...]`.** `webfetch` takes only `allow`, `ask` or `deny`: a list of sites
+  is refused as invalid config.
+- **`answerSchema`.** No flag for one: a last line, as for Copilot.
+- **`search`.** No search tool appeared; it seems to need `OPENCODE_ENABLE_EXA`. Not
+  tried.
+- **Errors are vague in JSON:** a model the account can't use gave only "Unexpected
+  server error"; `--print-logs` showed why. With a ChatGPT login, `gpt-5.4-mini`
+  isn't allowed, and the session-title model (`small_model`) must be one that is.
+- **`OPENCODE_DISABLE_DEFAULT_PLUGINS`** turns off the plugin that gives the
+  ChatGPT login: then no OpenAI model is found.
+- **The person's own config** (`~/.config/opencode`) was not kept out; perhaps
+  `OPENCODE_CONFIG_DIR`. Not tried. Nor was a GitHub Copilot login.
+
+## Antigravity CLI, tried
+
+Google's `agy` (not the older Gemini CLI). Real runs of 1.6.2 on Windows,
+2026-12-22, headless (`agy -p … --output-format stream-json`), with permissions
+given for one run by `--settings '{…}'`, which wasn't saved.
+
+What held:
+
+- **Answers in a JSON schema:** `--json-schema` (a string or a file), returned as
+  `structured_output` in the last line, `result`. The model took a turn more for it.
+- **Output:** `init` (`conversation_id`, `model`, every tool in `tools`,
+  `permission_mode`), then `step_update`s (`step_type` `agent_response` with
+  `text_delta`, or `tool` with `tool_info.parameters`, `output` or `error`), then
+  `result` with `status`, `response`, `usage` (input, output, thinking and cache read
+  tokens), `num_turns` and `denied_actions`.
+- **Explicit deny rules:** `deny: ["write_file(*)"]` stopped writing in the workspace.
+- **Models by name:** `agy models` lists them; `--model` took one.
+
+What failed, so a runner can't be built on it yet:
+
+- **The default (`toolPermission: "request-review"`, as `init` reported) approves in
+  headless runs what would ask.** With only `command(git)` allowed, `node --version`
+  ran, and files outside the workspace were read by `read_file` and by the shell.
+  Perhaps because `agentMode` defaults to `auto`; setting it to `"default"` was
+  refused ("unrecognized value"), and `--mode` takes only `accept-edits`, `auto` or
+  `plan`. Not tried: those.
+- **`toolPermission: "strict"` denies what would ask, but also every allowed
+  command,** with and without `--sandbox`: `command(git)`, `command(regex:git( .*)?)`
+  and `command(git --version)` all failed for `git --version`. The docs say commands
+  in PowerShell must match the whole line; even that didn't. Known on Windows: issue
+  565 in google-antigravity/antigravity-cli.
+- **A denial ends the run,** with an empty `response` and `status: "SUCCESS"`: the
+  agent can't go on without the tool, as it can with Claude Code and Copilot.
+- **An allowlist is `"strict"` with allow rules:** what no rule lists asks, and
+  headless denies that. (Deny beats ask beats allow, so a `deny` or `ask` rule for
+  `command(*)` would block the allowed ones too.) It's the setup above, which the
+  Windows bug breaks.
+- **62 tools, and no way found to take any away:** a browser, image generation,
+  subagents, scheduling, a plugin marketplace. Only permissions limit them.
+- **`GEMINI.md` was loaded** (`AGENTS.md` wasn't). Not tried: turning it off.
+
+Not tried, since the above settles it: reopening a conversation (`--conversation`),
+the sandbox's network limit, and whether `search_web` can be turned off. Try again
+on a later version, or on macOS or Linux.
+
 ## Web tools
 
 Telos has `search` (search the web) and `fetch` (read pages, optionally only on listed
@@ -238,7 +384,7 @@ sites), because two of the three vendors split them that way. From search summar
 2026-12-17, not yet checked against the vendors' docs:
 
 | | `search` | `fetch` | Limit to sites |
-|---|---|---|---|
+|---|---|---|---|---|
 | Claude Code | `WebSearch` | `WebFetch` | Fetching only (`WebFetch(domain:…)`) |
 | Copilot CLI | `web_search` (none in 1.0.129: see above) | `web_fetch` | Fetching (`--allow-url`, which also covers `curl` and `wget`; `web_fetch` tried) |
 | Codex | `web_search` | The same tool (`open_page`) | None: `tools.web_search.allowed_domains` filters search results only (tried) |
