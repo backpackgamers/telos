@@ -206,10 +206,10 @@ What held:
     every call.
   - A record with no total, or whose `aiCreditsStatus` isn't `complete`, is an error:
     see "How a runner should read usage".
-  - Compacting a long session is charged too (`copilot help limits`). Not confirmed,
-    from the docs of another tool (copilot-session-usage): that's in a record of its
-    own, `session.compaction_complete`; and
-    auto mode has a 30% discount, though this run, in auto mode, showed full rates.
+  - Compacting a long session is charged too, in a record of its own: see "Compaction"
+    under "How a runner should read usage".
+  - Not confirmed, from the docs of another tool (copilot-session-usage): auto mode has
+    a 30% discount, though this run, in auto mode, showed full rates.
 - **Turns.** Each model call prints `model.call_finished` (and `assistant.turn_start`
   and `assistant.turn_end`), live; two runs of three calls printed three of each, and
   the usage file's `requests.count` was 3. A runner can count them for `turns`: only
@@ -317,10 +317,14 @@ log against the two documented outputs:
    too. GitHub doesn't charge for them, and `isByok` in stdout's `model.call_final_result`
    tells them apart, if they should be allowed one day. Allow any other status only once
    it's known to be harmless.
-4. **The usage file has the final numbers.** For a reopened session, take away what the
-   earlier runs used, kept in `session`. If they differ from the log's, the log was
-   misread: `RunResult` has nowhere to put a warning yet.
-5. **A killed run writes no usage file,** and the call it was in may never be recorded.
+4. **Count compactions too,** from `session.compaction_complete`: they have no
+   `session.usage_record`. The same checks apply to one whose `success` is true.
+5. **The usage file has the final numbers:** its top-level `tokenDetails` and
+   `totalNanoAiu`, not `modelMetrics`, whose tokens leave compactions out. For a
+   reopened session, take away what the earlier runs used, kept in `session`. If they
+   differ from the log's, the log was misread: `RunResult` has nowhere to put a warning
+   yet.
+6. **A killed run writes no usage file,** and the call it was in may never be recorded.
    Report what the log has, with `tokens.complete: false`, as Claude Code's runner does.
 
 **A failed call gets no record** (tried 2026-12-23, 1.0.129), and the usage file doesn't
@@ -337,8 +341,32 @@ count it. stdout has `model.call_failure` and a `model.call_finished` with `outc
   what it used. Whether it's charged isn't known. So a run with failed calls can count
   a little low, and the usage file can't show it.
 
-Not tried: how compaction shows in these numbers, and how late records are on a slow or
-synced disk, or with several runs at once.
+**Compaction** (tried 2026-12-23, 1.0.129, Sonnet 5.5: one started by the threshold, one
+by `-p "/compact"` on a reopened session, one cancelled):
+
+- **Its tokens and cost are in `session.compaction_complete`,** in
+  `data.compactionTokensUsed`: `inputTokens`, `outputTokens`, `cacheReadTokens`,
+  `cacheWriteTokens`, `aiCreditsStatus` and `copilotUsage`, as in a usage record. It's on
+  stdout too, live. It has no `accounting.sequence`, and the records' numbers go on as if
+  it weren't there, so a runner that reopens a session can't skip old ones by number: it
+  can take them from stdout, or count from where the log ended before.
+- **Nothing else shows it.** There's no `model.call_finished`, so one record for each
+  successful call still holds, and it isn't in the usage file's `requests.count`.
+- **The records and compactions together** came to exactly the usage file's
+  `totalNanoAiu` and top-level `tokenDetails`, for all four kinds of token. In
+  `modelMetrics`, `totalNanoAiu` has the compaction but `usage` doesn't.
+- **The two cost** $0.013 and $0.015, to summarize about 17,000 and 38,000 tokens, most
+  read from the cache.
+- **A cancelled one's tokens are lost.** It runs in the background, and one still going
+  when the run ended was cancelled: `success` false, `outcome` `cancelled`, no
+  `compactionTokensUsed`, only in the log, and not in the usage file. So that's no error.
+  Whether it's charged isn't known.
+- It starts at 80% of the context, and at 95% the agent waits for it. To try it in a
+  small session, set `COPILOT_BACKGROUND_COMPACTION_THRESHOLD` (0.07 was 14,000 tokens) and
+  `COPILOT_BUFFER_EXHAUSTION_THRESHOLD`.
+
+Not tried: a compaction that fails, and how late records are on a slow or synced disk, or
+with several runs at once.
 
 What a runner must refuse or work around:
 
