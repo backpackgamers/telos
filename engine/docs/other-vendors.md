@@ -163,7 +163,8 @@ What held:
   and last `result` with `exitCode`. Its usage there is premium requests only, counted
   from the session's start when it's reopened.
 - **Tokens.** `--usage-output-file` writes input, output, cache read and cache write
-  tokens when it ends.
+  tokens when it ends, and the cost, `totalNanoAiu`: all for the whole session when it's
+  reopened. Unlike the session log it's a documented output, so it can check the log's.
 - **The output is live** (tried 2026-12-22, a run with two reads and three model
   calls): each line is written as it happens, as the model streams
   (`assistant.reasoning_delta`, `assistant.message_delta`, `assistant.tool_call_delta`)
@@ -223,9 +224,9 @@ From another account's log, `events.jsonl` of a `-p` run of three calls with
 - **The same records in both versions:** `session.usage_record`, `assistant.turn_start`,
   `tool.execution_complete` and `session.shutdown` had the fields described here.
 - **Only this run's records.** Each has `accounting.sequence`, 1, 2, 3, and
-  `session.shutdown` has the last one in `usageAccountingWatermarks`. A runner could
-  keep the last it counted in its `session`, and count from there when it reopens it.
-  Not tried: that the numbers go on in a reopened session.
+  `session.shutdown` has the last one in `usageAccountingWatermarks`. The numbers go on
+  in a reopened session (tried 2026-12-23: 1 to 5, then 6 to 8), so a runner can keep
+  the last it counted in its `session`, and count from there when it reopens it.
 - **Hooks run in `-p`,** and can deny a tool call or add to what the agent is told. The
   run had hooks on the prompt, tool calls, permissions and the end, each taking 0.4 to
   1.1 seconds. They come from `~/.copilot/hooks`, `.github/hooks`, plugins, and
@@ -240,9 +241,8 @@ From another account's log, `events.jsonl` of a `-p` run of three calls with
   `--no-custom-instructions`.
 - **Its own system prompt stays,** and pulls against an agent's instructions: answer in
   100 words or less; don't stop to ask questions; make no markdown files for planning or
-  notes unless asked; add a `Co-authored-by: Copilot` line to commits. So the prompt must
-  say plainly that a question may end the run, and how long a review or a document
-  should be. Not tried: how well that holds.
+  notes unless asked; add a `Co-authored-by: Copilot` line to commits. Telos's prompts
+  won all the same: see "Telos's prompts, tried on Copilot".
 - **Text can be empty:** both `assistant.message`s that called tools had `content: ""`.
   Only the last had the answer.
 - **Tool names** with this model: `powershell`, `view`, `create`, `edit`, `grep` and
@@ -255,6 +255,26 @@ From another account's log, `events.jsonl` of a `-p` run of three calls with
   later, as after a slow answer to a question, probably pays for that again.
 - **A limit of its own:** `--max-ai-credits`, at least 30 ($0.30), checked between calls
   and counted over the whole session. Not `maxTokens`, but it could back it up.
+
+Telos's prompts, tried on Copilot (2026-12-23, a Pro plan, Windows): 18 runs with the
+engine's own words for work and reviews, and the answer asked for as a last line of JSON
+matching its schema. 12 were on 1.0.129 and 6 on 1.0.126; 15 with `claude-sonnet-5.5` and
+3 with `gpt-6-luna`, each picked by name.
+
+- **It stops to ask.** Given a task that needed a fact only a person has, 6 of 6 put the
+  question in `question` and changed no files, though the system prompt says not to stop
+  for questions. Reopened with the answer, the session finished the task.
+- **It writes long reviews.** Of three files with 12 planted bugs, Sonnet found all 12 in
+  9 of 9 runs, Luna in one of two (the other missed two). The 100-word rule comes and
+  goes: no 1.0.129 session had it, and four of the six on 1.0.126 did, all reviews. Those
+  were as thorough.
+- **The answer could be read** in 18 of 18: valid JSON on the last line.
+- **Ask for only the JSON.** Asked to end its reply with it, Sonnet wrote a full review
+  and then a shorter copy in the JSON, the only part telos passes on: about 230 to 290
+  words, for $0.036 to $0.043. Told that its final reply must be only the JSON, with
+  nothing before or after, and that it's all anyone sees, it put 476 to 699 words there,
+  examples and fixes included, for $0.029 to $0.032.
+- **Not tried:** writing a long document, a session of many turns, and other models.
 
 From another orchestrator built on Copilot CLI (1.0.119 to 1.0.129, Windows), as
 its own agent described it on 2026-12-22:
@@ -291,15 +311,14 @@ What a runner must refuse or work around:
 - **`search`.** There is no `web_search`: "Unknown tool name in the tool allowlist".
   Perhaps the plan, perhaps the version.
 - **`answerSchema`.** No flag for one. `--decision boolean|choice` answers once,
-  without tools: not a review. A last line, as above, would do.
+  without tools: not a review. A last line does it, as above.
 - **Tool names depend on the model.** Its shell is `powershell` on Windows (and
   presumably `bash` elsewhere). With `mai-code-2-flash`, editing is `apply_patch` and
   searching `rg`; with another model they were `create`, `edit` and `grep`. Give
   them all.
-- **Models.** `--model` refused every name tried, `mai-code-2-flash` too, which auto
+- **Models.** On a plan with only auto mode, `--model` refused every name tried, `mai-code-2-flash` too, which auto
   chose: the log said none could be picked. Only `auto`, which telos can't name as an
-  agent's model, worked. It's the plan: another account's run used
-  `claude-sonnet-5.5` by name.
+  agent's model, worked. On a Pro plan, and on another account, names worked.
 - **A model it can't use** fails at once: `session.error` "Model … is not available",
   exit code 1, and nothing used.
 
