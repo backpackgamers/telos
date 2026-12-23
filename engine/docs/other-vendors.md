@@ -92,6 +92,8 @@ Different where people see it:
    `tokens` event). Copilot writes them only when a run ends
    (`--usage-output-file`), so one run can go over the limit before it's checked
    after the run. Its `assistant.message` events carry `outputTokens`, but not input.
+   But its session log has each call's tokens as soon as the call ends, so a runner
+   that reads it can check the limit mid-run too: see "Copilot CLI, tried".
    The board looks the same for both: it saves every `tokens` event, but sends new
    stats, and so moves its meter, only when a run pauses or finishes
    (`board/src/server.ts`).
@@ -149,7 +151,9 @@ What held:
   tool the agent saw none.
 - **Sessions.** `-p --resume=<id>` reopened one, which remembered it, with new tools.
   Every session is kept in `~/.copilot/session-state/<id>` (and `session-store.db`):
-  no flag keeps one from being saved, so `forget` must delete it.
+  no flag keeps one from being saved, so `forget` must delete it. There's no command
+  to (`copilot sessions` only lists and imports): deleting its folder takes it out of
+  `copilot sessions list`, though `session-store.db` still has rows naming it.
 - **Output.** `--output-format json` writes one JSON object a line: `session.start`
   (its `sessionId`), `assistant.message` (its text, and `toolRequests`),
   `tool.execution_start`, `tool.execution_complete` (`success`, and `result` or
@@ -158,6 +162,24 @@ What held:
   from the session's start when it's reopened.
 - **Tokens.** `--usage-output-file` writes input, output, cache read and cache write
   tokens when it ends.
+- **The output is live** (tried 2026-12-22, a run with two reads and three model
+  calls): each line is written as it happens, as the model streams
+  (`assistant.reasoning_delta`, `assistant.message_delta`, `assistant.tool_call_delta`)
+  and as tools start and finish. A runner can send `text`, `tool` and `tool_result`
+  while the agent works, as Claude Code's does.
+- **Tokens for each model call** are in the session's own log,
+  `~/.copilot/session-state/<id>/events.jsonl`: a `session.usage_record` after each
+  call, with `inputTokens` (cache reads included), `outputTokens`, `cacheReadTokens`,
+  `cacheWriteTokens`, and `copilotUsage.tokenDetails` with uncached input alone. The
+  three calls' uncached inputs added up to the usage file's input.
+- **That log is written during the run** (tried again the same day, watching it every
+  50 ms): each call's `session.usage_record` was there 0.03 to 0.17 seconds after the
+  call's `model.call_finished` on stdout. So a runner can read it as it grows and send
+  a `tokens` event after each call, as Claude Code's does, and stop a run at
+  `maxTokens`. stdout itself never has input tokens: `model.call_finished` holds only
+  the call's outcome and duration, and `assistant.message` only `outputTokens`. The
+  log is Copilot's own file, not a documented output, so it may change; and a reopened
+  session's log has the earlier runs' records too, so only the new ones count.
 
 From another orchestrator built on Copilot CLI (1.0.119 to 1.0.129, Windows), as
 its own agent described it on 2026-12-22:
