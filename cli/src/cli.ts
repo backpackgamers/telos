@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { checkSetup, expandHome, parseGoal, resolveGoal, runGoal, startProblems, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner, type Setup } from "@telos/engine";
+import { checkSetup, checkStart, expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner, type Setup } from "@telos/engine";
 import { build } from "./build.ts";
 import { buildErrorText, configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
@@ -183,7 +183,8 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
 
   print(describe(goal));
   if (command === "check") {
-    const problems = await startProblems(goal, terminal.runners);
+    const { problems, warnings } = await checkStart(goal, terminal.runners);
+    for (const warning of warnings) print(`! ${clean(warning)}`);
     if (problems.length > 0) return mistake(`\nThe goal is right, but it can't start here:\n${problems.map((p) => `- ${clean(p)}`).join("\n")}\nSee telos doctor`);
     print(`\n${paint("green", `The goal is ready to ${resume ? "resume" : "run"}.`)}`);
     return PASSED;
@@ -281,7 +282,7 @@ function setupText({ git, runners, ok }: Setup, paint: ReturnType<typeof painter
     const said = [version, ...who].filter(Boolean).join(" · ");
     return `${mark} ${name.padEnd(width)}  ${clean(said)}${problem ? `${said ? "\n" + " ".repeat(width + 4) : ""}${clean(problem)}` : ""}`;
   });
-  const models = Object.entries(runners).flatMap(([name, status]) => (status.models ? [`Models for ${name}: ${clean(status.models.join(", "))}`] : []));
+  const models = Object.entries(runners).flatMap(([name, status]) => (status.models ? [`Models for ${name}: ${clean(status.models.join(", "))}${status.moreModels ? ", and maybe others" : ""}`] : []));
   const verdict = ok ? paint("green", "Ready to run goals.") : paint("red", git.state === "ready" ? "No vendor is ready, so goals can't run." : "Git isn't ready, so goals can't commit their work.");
   return [...lines, ...(models.length > 0 ? ["", ...models] : []), "", verdict].join("\n");
 }

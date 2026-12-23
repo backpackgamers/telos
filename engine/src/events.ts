@@ -43,6 +43,8 @@ interface GateRun extends Place {
 export type EventBody =
   /** The first event, and again each time the run is resumed. `path` is the goal's workspace. */
   | { type: "goal_started"; goal: string; path: string; resumed: boolean }
+  /** Something to look at that doesn't stop the goal, such as a model's name its vendor doesn't list. */
+  | { type: "warning"; message: string }
   /** `path` is where the work happens: the worktree, if there is one. */
   | { type: "workspace_ready"; path: string; branch?: string }
   | ({ type: "round_started"; maxRounds: number } & Place)

@@ -53,6 +53,8 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
       case "agent_resumed":
         if (event.name) names.set(event.agent, event.name);
         return;
+      case "warning":
+        return print(`! ${clean(event.message)}`);
       case "workspace_ready":
         folder = event.path;
         return print(`\nWorking in ${folder}`);

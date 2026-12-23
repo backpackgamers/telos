@@ -698,11 +698,15 @@ reviews. Two things to know:
   So telos gives them itself: every agent gets `AGENTS.md` and its vendor's
   `instructionsFile`, and, with the `skills` tool, the repo's skills. Codex loads
   `AGENTS.md` by itself: its runner must stop that, or its agents would get it twice.
-- **Every runner is checked before the first step** (`startProblems` in `src/setup.ts`), since a
+- **Every runner is checked before the first step** (`checkStart` in `src/setup.ts`), since a
   signed-out CLI would otherwise fail at the review, after the build has spent its tokens.
   A runner's optional `status()` says whether it's installed, signed in and on a plan, and
   which models it has, without calling a model. One that can't tell says `unknown`, which
   stops nothing.
+- **Claude Code's models** (`src/claude-status.ts`, tried 2026-12-23, 2.1.357) come as its SDK's
+  do: an `initialize` control request on `--input-format=stream-json`, in under a second and
+  without calling a model. The list isn't complete: `claude-haiku-4-5` and `claude-sonnet-4-6`
+  weren't on it, and ran. So `moreModels` is set, and a name that's not on it is only a warning.
 
 ## MCP
 

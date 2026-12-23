@@ -7,6 +7,10 @@ if (args[0] === "--version" || args[0] === "auth") {
   console.log(args[0] === "auth" ? process.env.FAKE_STATUS : "2.1.0 (Claude Code)");
   process.exit(args[0] === "auth" ? 1 : 0);
 }
+if (args.includes("--input-format=stream-json")) {
+  console.log(JSON.stringify({ type: "control_response", response: { response: { models: [{ value: "opus", resolvedModel: "claude-opus-9" }, { value: "claude-opus-8", resolvedModel: "claude-opus-8" }] } } }));
+  await new Promise(() => setInterval(() => {}, 1000)); // open until it's stopped, as the real one
+}
 const prompt = readFileSync(0, "utf8");
 const session_id = args.find((a) => a.startsWith("--resume="))?.split("=")[1] ?? "11111111-2222-4333-8444-555555555555";
 const send = (message) => console.log(JSON.stringify({ ...message, session_id }));

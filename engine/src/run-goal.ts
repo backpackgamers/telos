@@ -9,7 +9,7 @@ import type { Gate, Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { countedTokens, skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
-import { builtInRunners, startProblems } from "./setup.ts";
+import { builtInRunners, checkStart } from "./setup.ts";
 import { extraRounds, type GoalState, type Session, type StepState } from "./state.ts";
 import { Worktree } from "@telos/git";
 
@@ -211,9 +211,10 @@ class GoalRun {
       if (this.#goal.resume) await this.#save();
       this.#emit({ type: "goal_started", goal: this.#goal.name, path: this.#goal.workspace.path, resumed: this.#goal.resume !== undefined });
       // Before any tokens are spent: a reviewer that can't run would only fail after the work.
-      const problems = await startProblems(this.#goal, this.#runners);
+      const { problems, warnings } = await checkStart(this.#goal, this.#runners);
       this.#stop.signal.throwIfAborted();
       if (problems.length > 0) throw new End("failed", `It can't start here:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
+      for (const message of warnings) this.#emit({ type: "warning", message });
       await this.#open();
       for (const step of this.#goal.steps) {
         if (this.#state.passedSteps.includes(step.id)) continue;

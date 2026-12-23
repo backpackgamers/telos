@@ -294,6 +294,8 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
   };
   const canResume = !live && goal.status !== "passed";
   const started = goal.events[0]?.at;
+  // Each start checks again, so only the last one's.
+  const warnings = goal.events.slice(goal.events.findLastIndex((e) => e.type === "goal_started")).flatMap((e) => (e.type === "warning" ? [e.message] : []));
 
   return (
     <>
@@ -331,6 +333,14 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
         {tab === "loop" && (
           <>
             <Waiting goal={goal} />
+            {warnings.length > 0 && (
+              <section className="notice stack tight">
+                <strong>Worth checking</strong>
+                {warnings.map((message) => (
+                  <p key={message}>{message}</p>
+                ))}
+              </section>
+            )}
             {/* For reading once: in the tab, so it scrolls away, after anything waiting for you. */}
             <div className="row small muted wrap">
               {goal.loop && <span>↻ {goal.loop}</span>}

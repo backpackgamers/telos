@@ -35,7 +35,7 @@ import {
   checkSetup,
   resolveGoal,
   runGoal,
-  startProblems,
+  checkStart,
   summarize,
   supportedRunners,
   type Approval,
@@ -557,8 +557,8 @@ export class Board {
       const checked = await this.#resolve(built.text, built.goalDir, undefined);
       if (!checked.ok) return checked;
       // The engine checks this too, but by then its agents can't be changed.
-      const missing = await startProblems(checked.goal, this.#options.runners);
-      if (missing.length > 0) return { ok: false as const, errors: missing };
+      const { problems } = await checkStart(checked.goal, this.#options.runners);
+      if (problems.length > 0) return { ok: false as const, errors: problems };
       store.setBuilt(id, { name: built.name, goalDir: built.goalDir, goalText: built.text });
       return checked;
     }

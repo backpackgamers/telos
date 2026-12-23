@@ -46,12 +46,12 @@ export function Doctor({ setup, error, reload }: { setup: Setup | undefined; err
           <Row name="git" state={setup.git.state} version={setup.git.version} problem={setup.git.state === "ready" ? undefined : setup.git.problem}>
             {setup.git.state === "ready" && `Commits as ${setup.git.name} <${setup.git.email}>`}
           </Row>
-          {Object.entries(setup.runners).map(([name, { state, version, problem, account, plan, models }]) => (
+          {Object.entries(setup.runners).map(([name, { state, version, problem, account, plan, models, moreModels }]) => (
             <Row key={name} name={name} state={state} version={version} problem={problem}>
               {[account, plan && `${plan} plan`].filter(Boolean).join(" · ")}
               {models && (
                 <details>
-                  <summary>{models.length} models agents can use</summary>
+                  <summary>{models.length} models agents can use{moreModels && ", and maybe others"}</summary>
                   <span className="mono">{models.join(", ")}</span>
                 </details>
               )}

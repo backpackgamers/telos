@@ -18,7 +18,7 @@ export {
 export type * from "./runner.ts";
 export { countedTokens, skillFolder, skillsSection } from "./runner.ts";
 export { runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type RunGoalOptions } from "./run-goal.ts";
-export { checkSetup, startProblems, type Setup } from "./setup.ts";
+export { checkSetup, checkStart, type Setup } from "./setup.ts";
 export type { GitSetup } from "@telos/git";
 export { extraRounds, type GoalState } from "./state.ts";
 export { summarize, type AgentStats, type GoalStats, type RoundStats, type StepStats, type Usage } from "./summarize.ts";

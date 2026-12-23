@@ -27,10 +27,10 @@ export async function checkSetup(runners: Record<string, Runner> = builtInRunner
 }
 
 /**
- * Why the goal can't start here, if it can't: what git, and the vendors its agents run on,
- * are missing. What a vendor couldn't tell is no reason.
+ * Whether the goal can start here. `problems` are why not: what git, and the vendors its
+ * agents run on, are missing. What a vendor couldn't tell is no reason. `warnings` don't stop it.
  */
-export async function startProblems(goal: ResolvedGoal, runners: Record<string, Runner> = builtInRunners()): Promise<string[]> {
+export async function checkStart(goal: ResolvedGoal, runners: Record<string, Runner> = builtInRunners()): Promise<{ problems: string[]; warnings: string[] }> {
   const agents = Object.entries(goal.agents);
   const used = [...new Set(agents.map(([, agent]) => agent.runner))].filter((name) => Object.hasOwn(runners, name));
   // Without a worktree, nothing is committed.
@@ -39,15 +39,18 @@ export async function startProblems(goal: ResolvedGoal, runners: Record<string, 
     ...used.map((name) => statusOf(runners[name]!)),
   ]);
   const problems = git && git.state !== "ready" ? [git.problem] : [];
+  const warnings: string[] = [];
   used.forEach((name, i) => {
-    const { state, problem, models, account } = statuses[i]!;
+    const { state, problem, models, moreModels, account } = statuses[i]!;
     if (state !== "ready") return void (state !== "unknown" && problems.push(problem ?? `${name} isn't ready`));
     if (!models) return;
     for (const [key, { runner, model }] of agents) {
-      if (runner === name && !models.includes(model)) problems.push(`agents.${key}: ${name} doesn't have the model "${model}"${account ? ` for ${account}` : ""}. It has ${models.join(", ")}`);
+      if (runner !== name || models.includes(model)) continue;
+      if (moreModels) warnings.push(`agents.${key}: "${model}" isn't one of the models ${name} lists. It may still work, but check its spelling`);
+      else problems.push(`agents.${key}: ${name} doesn't have the model "${model}"${account ? ` for ${account}` : ""}. It has ${models.join(", ")}`);
     }
   });
-  return problems;
+  return { problems, warnings };
 }
 
 async function statusOf(runner: Runner): Promise<RunnerStatus> {

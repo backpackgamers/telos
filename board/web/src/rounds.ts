@@ -200,6 +200,9 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
       case "workspace_ready":
         add(event, "muted", `The workspace is ready: ${event.path}${event.branch ? `, on ${event.branch}` : ""}`);
         break;
+      case "warning":
+        add(event, "waiting", event.message);
+        break;
       case "round_started":
         add(event, "muted", `Round ${event.round} of ${event.maxRounds} of ${event.step}`);
         break;

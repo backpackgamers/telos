@@ -24,6 +24,8 @@ export interface RunnerStatus {
   plan?: string;
   /** The ones the account can use, as agents name them, if the vendor says. */
   models?: string[];
+  /** Others may work too: `models` isn't all of them. */
+  moreModels?: boolean;
 }
 
 export interface RunRequest {

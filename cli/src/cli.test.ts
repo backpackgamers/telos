@@ -137,6 +137,11 @@ it("says whether git and the vendors are ready, and checks a goal's before it ru
   const checked = await run(["check", "goals/demo.yaml"], { runners: runners("signed_out") });
   expect(checked.code).toBe(2);
   expect(checked.output).toContain("it can't start here:\n- Sign in.");
+  // A name that isn't on a list that's incomplete only warns.
+  const unsure = { "claude-code": { run: run_, status: async () => ({ state: "ready" as const, models: ["opus"], moreModels: true }) } };
+  const warned = await run(["check", "goals/demo.yaml"], { runners: unsure });
+  expect(warned.code).toBe(0);
+  expect(warned.output).toContain('! agents.coder: "haiku" isn\'t one of the models');
   // Running it says so too. Nothing was made, so it's just run again.
   const failed = await run(["run", "goals/demo.yaml"], { runners: runners("signed_out") });
   expect(failed.output).toContain("- Sign in.");

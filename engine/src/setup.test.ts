@@ -5,10 +5,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claudeRunner } from "./claude-runner.ts";
 import { copilotRunner } from "./copilot-runner.ts";
+import type { GoalEvent } from "./events.ts";
 import type { ResolvedAgent, ResolvedGoal } from "./resolve-goal.ts";
 import { runGoal } from "./run-goal.ts";
 import type { Runner, RunnerStatus } from "./runner.ts";
-import { checkSetup, startProblems } from "./setup.ts";
+import { checkSetup, checkStart } from "./setup.ts";
 
 let root: string;
 const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
@@ -20,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
-  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  for (const dir of [root, `${root}-trees`]) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 const fake = (file: string): [string, string] => [process.execPath, path.join(import.meta.dirname, file)];
@@ -36,7 +37,7 @@ describe("Claude Code's status", () => {
     expect(await claudeRunner({ command: missing }).status!()).toMatchObject({ state: "not_installed", problem: expect.any(String) });
     expect(await status({ loggedIn: false, apiProvider: "firstParty" })).toMatchObject({ state: "signed_out", version: "2.1.0", problem: expect.stringContaining("claude auth login") });
     expect(await status({ loggedIn: true, email: "a@b.c", subscriptionType: "free" })).toMatchObject({ state: "no_plan", account: "a@b.c" });
-    expect(await status({ loggedIn: true, email: "a@b.c", subscriptionType: "pro" })).toEqual({ state: "ready", version: "2.1.0", account: "a@b.c", plan: "pro" });
+    expect(await status({ loggedIn: true, email: "a@b.c", subscriptionType: "pro" })).toEqual({ state: "ready", version: "2.1.0", account: "a@b.c", plan: "pro", models: ["opus", "claude-opus-8", "claude-opus-9"], moreModels: true });
   });
 
   it("is unknown when it doesn't say, as an older one or a cloud provider's", async () => {
@@ -113,8 +114,22 @@ describe("a goal that can't run here", () => {
 
   it("names a model the account doesn't have, and lets what isn't known pass", async () => {
     const small = runner({ state: "ready", account: "ada", models: ["x", "y"] });
-    expect(await startProblems(goal(), { good: good(), bad: small, unused: runner({ state: "signed_out", problem: "no" }) })).toEqual(['agents.reviewer: bad doesn\'t have the model "m" for ada. It has x, y']);
-    expect(await startProblems(goal(), { good: good(), bad: runner({ state: "unknown", problem: "?" }) })).toEqual([]);
+    expect(await checkStart(goal(), { good: good(), bad: small, unused: runner({ state: "signed_out", problem: "no" }) })).toEqual({ problems: ['agents.reviewer: bad doesn\'t have the model "m" for ada. It has x, y'], warnings: [] });
+    expect(await checkStart(goal(), { good: good(), bad: runner({ state: "unknown", problem: "?" }) })).toEqual({ problems: [], warnings: [] });
+  });
+
+  it("only warns about a model when the vendor doesn't list them all", async () => {
+    const some = runner({ state: "ready", models: ["x"], moreModels: true });
+    some.run.mockResolvedValue({ status: "failed", text: "", error: "no such model", tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, complete: true }, denied: [] });
+    git("commit", "-q", "--allow-empty", "-m", "first");
+    const events: GoalEvent[] = [];
+    const only = goal();
+    await runGoal(
+      { ...only, workspace: { ...only.workspace, startCommit: "main" } as ResolvedGoal["workspace"], agents: { coder: { ...agent("some"), model: "typo" } }, steps: [{ id: "s", agent: "coder", prompt: "p", gates: [] }] },
+      { worktreesDir: path.join(path.dirname(root), `${path.basename(root)}-trees`), agentRunsDir: path.join(root, "runs"), runners: { some }, onEvent: (e) => void events.push(e) },
+    );
+    expect(events.filter((e) => e.type === "warning")).toEqual([expect.objectContaining({ message: expect.stringContaining('agents.coder: "typo" isn\'t one of the models some lists') })]);
+    expect(some.run).toHaveBeenCalled(); // it went on
   });
 
   it("needs a name and email for commits, if it commits", async () => {
@@ -123,7 +138,7 @@ describe("a goal that can't run here", () => {
     git("config", "user.useConfigOnly", "true"); // no guessing from the computer's name
     git("config", "--unset", "user.email");
     const runners = { good: good(), bad: good() };
-    expect(await startProblems(goal(), runners)).toEqual([expect.stringContaining("git has no name and email")]);
-    expect(await startProblems({ ...goal(), workspace: { path: root, isolation: "none" } as ResolvedGoal["workspace"] }, runners)).toEqual([]);
+    expect(await checkStart(goal(), runners)).toMatchObject({ problems: [expect.stringContaining("git has no name and email")] });
+    expect(await checkStart({ ...goal(), workspace: { path: root, isolation: "none" } as ResolvedGoal["workspace"] }, runners)).toMatchObject({ problems: [] });
   });
 });
