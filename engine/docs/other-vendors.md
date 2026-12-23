@@ -87,12 +87,14 @@ instructions and skills go in the prompt, not a file; sessions are always kept, 
 
 Different where people see it:
 
-1. **The token limit.** Claude Code reports tokens as it goes, so the board's meter
-   climbs during a run and `runGoal` stops an agent when it reaches `maxTokens`
-   (`run-goal.ts`, on each `tokens` event). Copilot writes them only when a run ends
-   (`--usage-output-file`), so the meter waits and one run can go over the limit
-   before it's checked. Whether its `session.usage_checkpoint` events carry tokens:
-   not tried.
+1. **The token limit.** Claude Code reports tokens after each model call, and
+   `runGoal` stops an agent as soon as they reach `maxTokens` (`run-goal.ts`, on each
+   `tokens` event). Copilot writes them only when a run ends
+   (`--usage-output-file`), so one run can go over the limit before it's checked
+   after the run. Its `assistant.message` events carry `outputTokens`, but not input.
+   The board looks the same for both: it saves every `tokens` event, but sends new
+   stats, and so moves its meter, only when a run pauses or finishes
+   (`board/src/server.ts`).
 2. **Cost.** Copilot counts premium requests, not dollars, so `costUsd` is missing
    and the board and CLI show no cost, as they already allow. Reopening a session
    costs a premium request more.
