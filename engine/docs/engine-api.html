@@ -230,7 +230,7 @@
     <path d="M1131,180 V392 H470 V182" fill="none" stroke="#2457b3" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#m0b)"/>
     <text x="482" y="384" font-size="12" fill="#2457b3">with the GoalState that save kept</text>
   </svg>
-  <p class="note">"The caller" is any program using the engine. telos has two, the <code>telos</code> CLI and the board; they appear here only as examples. How vendors plug in under <code>runGoal</code>: <code>engine-diagram.html</code>.</p>
+  <p class="note">"The caller" is any program using the engine. telos has two, the <code>telos</code> CLI and the board; they appear here only as examples. How vendors plug in under <code>runGoal</code>: <a href="vendor-api.html"><code>vendor-api.html</code></a>.</p>
 </section>
 
 <!-- 1. Write or build -->
@@ -411,7 +411,7 @@ guardrails:
         <li><b>Passes the runner's events on,</b> wrapped as <code>agent</code> events, and gets a <code>RunResult</code> back.</li>
         <li><b>An agent can ask a person:</b> its session is kept, <code>answer</code> is called, and the same session is reopened with the answer.</li>
       </ol>
-      <ul style="padding-top:0"><li>The runner side, <code>Runner</code>, <code>RunRequest</code>, <code>RunResult</code>, <code>RunEvent</code> and <code>Tokens</code>, is in <code>engine-diagram.html</code>.</li></ul>
+      <ul style="padding-top:0"><li>The runner side, <code>Runner</code>, <code>RunRequest</code>, <code>RunResult</code>, <code>RunEvent</code> and <code>Tokens</code>, is in <a href="vendor-api.html"><code>vendor-api.html</code></a>.</li></ul>
     </div>
   </div>
   <h3 style="margin-top:22px">One goal, event by event</h3>
@@ -789,7 +789,7 @@ const result = await runGoal(resolved.goal, {
       <tr><th>ResolvedGoal, ResolvedWorkspace, ResolvedAgent, ResolvedSkill</th><td class="sig2">A goal with nothing left to look up</td><td class="st">3 Resolve</td></tr>
       <tr><th>Plugin</th><td class="sig2">name, dir, files</td><td class="st">3 Resolve, <i>inside</i></td></tr>
       <tr><th>RunGoalOptions</th><td class="sig2">runGoal's options</td><td class="st">4 Run</td></tr>
-      <tr><th>Runner, RunRequest, RunResult, RunEvent, Tokens, ClaudeOptions</th><td class="sig2">The runner interface: engine-diagram.html</td><td class="st">4 Run</td></tr>
+      <tr><th>Runner, RunRequest, RunResult, RunEvent, Tokens, ClaudeOptions</th><td class="sig2">The runner interface: <a href="vendor-api.html">vendor-api.html</a></td><td class="st">4 Run</td></tr>
       <tr><th>GoalEvent</th><td class="sig2">An event</td><td class="st">5 While it runs</td></tr>
       <tr><th>QuestionRequest, ApprovalRequest, Approval</th><td class="sig2">What answer and approve get and give</td><td class="st">5 While it runs</td></tr>
       <tr><th>GoalStats, StepStats, RoundStats, AgentStats, Usage</th><td class="sig2">What summarize returns</td><td class="st">6 Show it</td></tr>
@@ -799,7 +799,7 @@ const result = await runGoal(resolved.goal, {
   </table>
 </section>
 
-<footer>engine/docs/engine-api.html · 2026-12-22 · how vendors plug in: engine-diagram.html</footer>
+<footer>engine/docs/engine-api.html · 2026-12-22 · how vendors plug in: <a href="vendor-api.html">vendor-api.html</a></footer>
 
 </main>
 </body>
