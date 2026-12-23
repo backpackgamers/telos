@@ -2,7 +2,7 @@
 // on. Switching changes both, since goals branch from one and are merged in the other.
 import { parseFile } from "@telos/engine";
 import { branchChanges, branchesOf, commitsOnlyOn, defaultBranch, deleteBranch, isMainBranch, mainBranchFor, pushBranch, pushSquashed, switchBranch, type BranchChanges } from "@telos/git";
-import { isScalar, parseDocument, stringify } from "yaml";
+import { editProject } from "./project-edit.ts";
 import { repoOf } from "./repo-of.ts";
 import { PROJECT, type ProjectFile } from "./sources.ts";
 
@@ -114,11 +114,7 @@ function baseOf({ text, dir }: ProjectText): { ok: true; data: ProjectFile; root
 
 /** The project's file with this `base`. The rest of it, comments included, stays as it was. */
 function setBase(text: string, base: string): { ok: true; text: string } | { ok: false; errors: string[] } {
-  const node = parseDocument(text).getIn(["workspace", "base"], true);
-  if (!isScalar(node) || !node.range) return { ok: false, errors: ["the project file's base isn't written as plain text: change it there"] };
-  // Quoted when YAML would read it as something else, such as a branch named 123.
-  const written = /^[\w./-]+$/.test(base) ? stringify(base, { lineWidth: 0 }).trim() : JSON.stringify(base);
-  const changed = text.slice(0, node.range[0]) + written + text.slice(node.range[1]);
+  const changed = editProject(text, "workspace", "base", base);
   const parsed = parseFile(changed, PROJECT);
   return parsed.ok ? { ok: true, text: changed } : { ok: false, errors: parsed.errors.map((e) => `${e.path}: ${e.message}`) };
 }

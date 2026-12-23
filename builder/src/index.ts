@@ -3,4 +3,5 @@ export * from "./build-goal.ts";
 export * from "./config.ts";
 export * from "./library.ts";
 export * from "./limits.ts";
+export { editProject, projectSections, type ProjectSection } from "./project-edit.ts";
 export type { AgentFile, LoopFile, ProjectFile, TeamFile } from "./sources.ts";

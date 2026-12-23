@@ -84,6 +84,9 @@ settings. It starts from the repo's default branch unless you choose another. **
 switch** checks it out in the project folder and sets `base` in the
 project file, so new goals start from it and merge into it. **Push branch** there pushes it with the goals
 merged so far, as one commit if you choose. It isn't offered for the remote's default branch, such as `main`.
+Its other settings are forms over its Project file, which is below them as YAML: one draft,
+saved together. A form changes only its own value in the text.
+
 The project's settings list its branches, except goals' own. **Changes** shows what one has
 that the main branch doesn't, and **Delete** deletes it on this computer, not on the remote.
 It asks again if commits would be lost, and says how to bring the branch back.

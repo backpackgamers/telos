@@ -1,26 +1,38 @@
-// A project's settings: its name, its branch, and its Project file as YAML. They're used by goals
-// that haven't started: a goal that has keeps the goal file it was built with.
-import { useEffect, useState } from "react";
-import { send, useBranches, type GoalSummary, type ProjectSummary } from "./api.ts";
-import { BranchList } from "./BranchList.tsx";
+// A project's settings. Its branches; and its name and Project file, as forms and as YAML:
+// two views of one draft, saved together. They're used by goals that haven't started: a goal
+// that has keeps the goal file it was built with.
+import { useState } from "react";
+import { editProject, projectSections, type ProjectSection } from "@telos/builder/project-edit";
+import { send, useFetched, type GoalSummary, type ProjectSummary } from "./api.ts";
+import { BranchPanel } from "./BranchPanel.tsx";
 import { problemText } from "./LibraryPage.tsx";
 import { go } from "./router.ts";
-import { Errors, Pushed } from "./ui.tsx";
+import { Errors, Tabs } from "./ui.tsx";
+
+type Tab = "branches" | ProjectSection;
+type Values = Record<string, unknown>;
+type Edit = (key: string, value: string | number | boolean | undefined) => void;
 
 export function ProjectPage({ project, goals, reload }: { project: ProjectSummary; goals: GoalSummary[]; reload: () => Promise<void> }) {
   const [name, setName] = useState(project.name);
   const [yaml, setYaml] = useState(project.yaml);
   const [errors, setErrors] = useState<string[]>();
   const [saved, setSaved] = useState(false);
+  const read = projectSections(yaml);
+  // A folder that isn't a repo has no branches, and a file with mistakes has to be fixed first.
+  const [tab, setTab] = useState<Tab>(project.problems.length === 0 && read.ok && read.sections.workspace["isolation"] === "worktree" ? "branches" : "workspace");
   const changed = name !== project.name || yaml !== project.yaml;
   const running = goals.filter((g) => g.projectId === project.id && (g.status === "running" || g.status === "waiting"));
 
+  const write = (text: string) => (setYaml(text), setSaved(false));
+  const edit = (section: ProjectSection): Edit => (key, value) => write(editProject(yaml, section, key, value));
   const save = async () => {
     const done = await send("PATCH", `/api/projects/${project.id}`, { name, yaml });
     setErrors(done.ok ? undefined : done.errors);
     setSaved(done.ok);
     if (done.ok) await reload();
   };
+  const undo = () => (setName(project.name), setYaml(project.yaml), setErrors(undefined));
   const remove = async () => {
     const count = goals.filter((g) => g.projectId === project.id).length;
     if (!confirm(`Remove "${project.name}" from the board, with its ${count} goals? Its folder, branches and worktrees stay.`)) return;
@@ -37,173 +49,200 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
           <h1>{project.name}</h1>
           <span className="muted small">The project's settings, for goals that haven't started</span>
         </div>
-        <BranchPanel project={project} unsaved={yaml !== project.yaml} switched={async (text) => (setYaml(text), setSaved(false), await reload())} />
-        <section className="panel">
-          <div className="body stack loose">
-            <label className="field">
-              <span>Name</span>
-              <input className="input" value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} />
-            </label>
-            <label className="field">
-              <span>Project file</span>
-              <textarea className="input code" spellCheck={false} value={yaml} onChange={(e) => (setYaml(e.target.value), setSaved(false))} />
-              <span className="hint">
-                Where goals work, its <code>vars</code>, and the limits for each goal. Tokens, not cost, since not every runner reports cost. Set <code>requireFeatureBranch</code> to true to keep goals from starting from main.
-              </span>
-            </label>
-            {project.problems.length > 0 && !errors && (
-              <div className="notice error stack tight">
-                <strong>As it's saved, it has mistakes</strong>
-                <Errors errors={project.problems.map(problemText)} />
-              </div>
-            )}
-            <Errors errors={errors} />
-            <div className="spread">
-              <button className="btn danger" onClick={remove} disabled={running.length > 0} title={running.length > 0 ? "Stop its running goals first" : undefined}>
-                Remove project
-              </button>
-              <div className="row">
-                {saved && !changed && <span className="hint">✓ Saved</span>}
-                <button className="btn primary confirm" onClick={save} disabled={!changed}>
-                  Save
+        <Tabs<Tab>
+          tabs={[["branches", "Branches"], ["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"]]}
+          value={tab}
+          onChange={setTab}
+        />
+        {tab === "branches" ? (
+          <BranchPanel project={project} unsaved={yaml !== project.yaml} switched={async (text) => (write(text), await reload())} />
+        ) : (
+          <section className="panel">
+            <div className="body stack loose">
+              {tab === "workspace" && (
+                <label className="field">
+                  <span>Name</span>
+                  <input className="input" value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} />
+                </label>
+              )}
+              {!read.ok ? (
+                <div className="notice error small">{read.error}. Fix it below to use the form.</div>
+              ) : tab === "workspace" ? (
+                <Workspace folder={project.folder} values={read.sections.workspace} edit={edit("workspace")} toBranches={() => setTab("branches")} replace={(change) => write(change(yaml))} />
+              ) : tab === "guardrails" ? (
+                <Guardrails values={read.sections.guardrails} edit={edit("guardrails")} />
+              ) : (
+                <Vars values={read.sections.vars} edit={edit("vars")} />
+              )}
+              <label className="field">
+                <span>Project file</span>
+                <textarea className="input code" spellCheck={false} value={yaml} onChange={(e) => write(e.target.value)} />
+                <span className="hint">
+                  The same settings as text, with those that have no form: <code>instructions</code> and <code>plugins</code>.
+                </span>
+              </label>
+              {project.problems.length > 0 && !errors && (
+                <div className="notice error stack tight">
+                  <strong>As it's saved, it has mistakes</strong>
+                  <Errors errors={project.problems.map(problemText)} />
+                </div>
+              )}
+              <Errors errors={errors} />
+              <div className="spread">
+                <button className="btn danger" onClick={remove} disabled={running.length > 0} title={running.length > 0 ? "Stop its running goals first" : undefined}>
+                  Remove project
                 </button>
+                <div className="row">
+                  {saved && !changed && <span className="hint">✓ Saved</span>}
+                  {changed && (
+                    <button className="btn" onClick={undo}>
+                      Undo changes
+                    </button>
+                  )}
+                  <button className="btn primary confirm" onClick={save} disabled={!changed}>
+                    Save
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
       </div>
     </main>
   );
 }
 
-/** The branch new goals start from: pushing it, and switching to another, the folder and the project file together. */
-function BranchPanel({ project, unsaved, switched }: { project: ProjectSummary; unsaved: boolean; switched: (yaml: string) => Promise<void> }) {
-  const found = useBranches(project.id);
-  const [name, setName] = useState("");
-  const [chosen, setChosen] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<string[]>();
-  const [pushing, setPushing] = useState<{ squash: boolean; message: string }>();
-  const [pushed, setPushed] = useState<{ text: string; link?: string }>();
-  const { reload } = found;
-  // Saving the project file may have changed its base.
-  useEffect(() => void reload(), [project.yaml, reload]);
-  // A folder that isn't a repo has no branches, and a file with mistakes says so below.
-  if (!found.data?.ok) return null;
-  const { base, current, branches, defaultBranch, canPush, blocked } = found.data;
-  // Unless you choose, where features usually start, not the one the folder happens to be on.
-  const from = [chosen, defaultBranch, current].find((b) => b !== undefined && branches.includes(b));
-  const branch = name.trim();
-
-  const change = async (to: string, create: boolean) => {
-    setBusy(true);
-    setPushed(undefined);
-    setPushing(undefined);
-    const done = await send<{ yaml: string }>("POST", `/api/projects/${project.id}/branch`, { branch: to, create, ...(create && from !== undefined && { from }) });
-    setErrors(done.ok ? undefined : done.errors);
-    if (done.ok) {
-      setName("");
-      setChosen(undefined);
-      await switched(done.yaml);
-    }
-    await reload();
-    setBusy(false);
+function Workspace({ folder, values, edit, toBranches, replace }: { folder: string; values: Values; edit: Edit; toBranches: () => void; replace: (change: (yaml: string) => string) => void }) {
+  const found = useFetched<{ kind: string; branch?: string }>(`/api/folder?path=${encodeURIComponent(folder)}`);
+  // To go back to, if worktrees are turned off and on again.
+  const [before, setBefore] = useState<string>();
+  const worktree = values["isolation"] === "worktree";
+  const base = shown(values["base"]);
+  const start = before ?? found.data?.branch;
+  const change = (on: boolean) => {
+    if (!on) setBefore(base || undefined);
+    replace((yaml) => editProject(editProject(yaml, "workspace", "isolation", on ? "worktree" : "none"), "workspace", "base", on ? start : undefined));
   };
-  const push = async () => {
-    if (!pushing) return;
-    setBusy(true);
-    setPushed(undefined);
-    const done = await send<{ branch: string; remote: string; link?: string }>("POST", `/api/projects/${project.id}/push`, pushing.squash ? { squash: pushing.message } : {});
-    setErrors(done.ok ? undefined : done.errors);
-    if (done.ok) setPushing(undefined);
-    if (done.ok) setPushed({ text: `Pushed ${done.branch} to ${done.remote}${pushing.squash ? " as one commit" : ""}.`, ...(done.link && { link: done.link }) });
-    setBusy(false);
-  };
-
   return (
-    <section className="panel">
-      <header className="spread">
-        <h3>
-          Goals start from <span className="mono">{base}</span>
-        </h3>
-        {canPush && (
-          <button className="btn small" onClick={() => (setPushing({ squash: false, message: "" }), setPushed(undefined), setErrors(undefined))} disabled={busy || unsaved || !!pushing} title={`Push ${base}, with the goals merged into it, for one pull request`}>
-            Push branch
-          </button>
-        )}
-      </header>
-      {pushing && (
-        <form className="body stack" onSubmit={(e) => (e.preventDefault(), void push())}>
-          <label className="row small">
-            <input type="checkbox" checked={pushing.squash} onChange={(e) => setPushing({ ...pushing, squash: e.target.checked })} />
-            <span>As one commit (squash)</span>
-          </label>
-          {pushing.squash && (
-            <label className="field">
-              <span>Commit message</span>
-              <input className="input" autoFocus value={pushing.message} onChange={(e) => setPushing({ ...pushing, message: e.target.value })} placeholder="What the feature does" />
-              <span className="hint">
-                {base} keeps all its commits here. Push it this way each time: what's new goes up as one more commit.
-              </span>
-            </label>
-          )}
-          <Errors errors={errors} />
-          <div className="row">
-            <button className="btn primary confirm" disabled={busy || (pushing.squash && !pushing.message.trim())}>
-              Push {base}
-            </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => (setPushing(undefined), setErrors(undefined))}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-      {!pushing && (
-        <form className="body stack" onSubmit={(e) => (e.preventDefault(), void change(branch, true))}>
-          {pushed && <Pushed text={pushed.text} link={pushed.link} />}
-          {blocked && <div className="notice small">Goals can't start: this project's guardrails require a feature branch, and {base} isn't one.</div>}
-          {current !== base && (
-            <div className="notice small spread">
-              <span>
-                The project folder is {current ? <>on <span className="mono">{current}</span></> : "not on a branch"}, so goals can't be merged into {base} yet.
-              </span>
-              {current && (
-                <button type="button" className="btn small" disabled={busy || unsaved} onClick={() => change(current, false)}>
-                  Use {current}
-                </button>
-              )}
-            </div>
-          )}
-          <div className="row wrap" style={{ alignItems: "end" }}>
-            <label className="field" style={{ flex: "1 1 260px" }}>
-              <span>New branch</span>
-              <input className="input mono" placeholder="my-feature" spellCheck={false} value={name} onChange={(e) => (setName(e.target.value), setErrors(undefined))} />
-            </label>
-            {from !== undefined && (
-              <label className="field" style={{ flex: "0 1 220px" }}>
-                <span>From</span>
-                <select className="input mono" value={from} onChange={(e) => setChosen(e.target.value)}>
-                  {branches.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <button className="btn primary confirm" disabled={busy || unsaved || !branch}>
-              Create and switch
-            </button>
-          </div>
-          <Errors errors={errors} />
+    <>
+      <div className="field stack tight">
+        <span className="small">
+          <b>Folder</b>
+        </span>
+        <span className="mono small">{shown(values["path"]) || folder}</span>
+        <span className="hint">For another folder, add another project.</span>
+      </div>
+      <label className="check-row">
+        <input type="checkbox" checked={worktree} disabled={!worktree && start === undefined} onChange={(e) => change(e.target.checked)} />
+        <span className="stack tight">
+          <span>A worktree for each goal</span>
           <span className="hint">
-            {unsaved
-              ? "Save the project file first."
-              : `Checks the branch out in the project folder, and sets base in the project file. Nothing is fetched, so git pull first if a new branch needs the latest. Goals that have started keep the base they have.`}
+            {worktree || start !== undefined
+              ? "Each goal works on its own branch, in its own copy of the repo. Without it, goals work in the folder as it is."
+              : "Goals work in the folder as it is. Worktrees need a git repo that's on a branch."}
           </span>
-          <BranchList projectId={project.id} found={found.data} disabled={busy || unsaved} onSwitch={(to) => void change(to, false)} reload={reload} />
-        </form>
+        </span>
+      </label>
+      {worktree && (
+        <span className="small">
+          Goals start from <span className="mono">{base || "no branch"}</span>.{" "}
+          <button type="button" className="btn small" onClick={toBranches}>
+            Change it in Branches
+          </button>
+        </span>
       )}
-    </section>
+      <TextField label="Setup command" value={values["setup"]} onChange={(text) => edit("setup", text || undefined)} placeholder="pnpm install" hint="Optional. Runs before a goal's first step, such as to install what the project needs." />
+    </>
   );
 }
+
+function Guardrails({ values, edit }: { values: Values; edit: Edit }) {
+  return (
+    <>
+      <div className="row wrap" style={{ alignItems: "start" }}>
+        <NumberField label="Rounds" value={values["maxRounds"]} onChange={(n) => edit("maxRounds", n)} hint="For each step" />
+        <NumberField label="Tokens" value={values["maxTokens"]} onChange={(n) => edit("maxTokens", n)} hint="For the whole goal. Cached ones don't count" />
+        <NumberField label="Minutes" value={values["maxMinutes"]} onChange={(n) => edit("maxMinutes", n)} hint="For the whole goal. Waiting for you doesn't count" />
+      </div>
+      <label className="check-row">
+        <input type="checkbox" checked={values["requireFeatureBranch"] === true} onChange={(e) => edit("requireFeatureBranch", e.target.checked)} />
+        <span className="stack tight">
+          <span>Require a feature branch</span>
+          <span className="hint">Goals won't start from main, master or the repo's default branch.</span>
+        </span>
+      </label>
+    </>
+  );
+}
+
+function Vars({ values, edit }: { values: Values; edit: Edit }) {
+  const [name, setName] = useState("");
+  const [value, setValue] = useState("");
+  const key = name.trim();
+  const taken = Object.hasOwn(values, key);
+  const add = () => {
+    edit(key, value);
+    setName("");
+    setValue("");
+  };
+  return (
+    <div className="stack">
+      <span className="hint">
+        Loops and agents use these by name, such as <code>{"${test}"}</code> for the command that tests the project.
+      </span>
+      {Object.entries(values).map(([key, value]) => (
+        <div className="row" key={key} style={{ alignItems: "end" }}>
+          <TextField label={key} mono value={value} onChange={(text) => edit(key, text)} />
+          <button type="button" className="btn danger" aria-label={`Remove ${key}`} onClick={() => edit(key, undefined)}>
+            Remove
+          </button>
+        </div>
+      ))}
+      <form className="row wrap" style={{ alignItems: "end" }} onSubmit={(e) => (e.preventDefault(), add())}>
+        <label className="field" style={{ flex: "0 1 200px" }}>
+          <span>New var</span>
+          <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} placeholder="lint" spellCheck={false} />
+        </label>
+        <label className="field" style={{ flex: "1 1 260px" }}>
+          <span>Value</span>
+          <input className="input mono" value={value} onChange={(e) => setValue(e.target.value)} placeholder="pnpm lint" spellCheck={false} />
+        </label>
+        <button className="btn" disabled={!key || !value.trim() || taken}>
+          Add
+        </button>
+      </form>
+      {taken && <span className="hint">There's a var named {key} already.</span>}
+    </div>
+  );
+}
+
+/** One line of text. More is for the YAML, where its lines can be seen. */
+function TextField({ label, value, onChange, placeholder, hint, mono }: { label: string; value: unknown; onChange: (text: string) => void; placeholder?: string; hint?: string; mono?: boolean }) {
+  const text = shown(value);
+  const long = text.trimEnd().includes("\n");
+  return (
+    <label className="field" style={{ flex: 1 }}>
+      <span className={mono ? "mono" : undefined}>{label}</span>
+      <input className="input mono" value={text} readOnly={long} spellCheck={false} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {(long || hint) && <span className="hint">{long ? "It has several lines: change it in the project file." : hint}</span>}
+    </label>
+  );
+}
+
+/** A whole number of at least 1. What's typed on the way there, such as nothing, stays out of the YAML. */
+function NumberField({ label, value, onChange, hint }: { label: string; value: unknown; onChange: (n: number) => void; hint: string }) {
+  const [typed, setTyped] = useState<string>();
+  const change = (text: string) => {
+    setTyped(text);
+    if (/^[1-9]\d*$/.test(text)) onChange(Number(text));
+  };
+  return (
+    <label className="field" style={{ flex: "1 1 180px" }}>
+      <span>{label}</span>
+      <input className="input" inputMode="numeric" value={typed ?? shown(value)} onChange={(e) => change(e.target.value.trim())} onBlur={() => setTyped(undefined)} />
+      <span className="hint">{hint}</span>
+    </label>
+  );
+}
+
+const shown = (value: unknown) => (value === undefined || value === null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value));

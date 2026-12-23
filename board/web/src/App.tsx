@@ -61,7 +61,7 @@ export function App() {
         <Doctor setup={setup.data} error={setup.error} reload={setup.reload} />
       </SettingsPage>
     );
-  else if (current && sub === "settings") screen = <ProjectPage project={current} goals={goals} reload={projects.reload} />;
+  else if (current && sub === "settings") screen = <ProjectPage key={current.id} project={current} goals={goals} reload={projects.reload} />;
   else if (current) screen = <BoardPage project={current} goals={goals.filter((g) => g.projectId === current.id)} openId={sub === "g" ? subId : undefined} library={library} />;
   else screen = <main className="page" />;
 

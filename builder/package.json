@@ -5,7 +5,10 @@
   "license": "MIT",
   "description": "Builds a goal file from a project, agents and a loop.",
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./project-edit": "./src/project-edit.ts"
+  },
   "scripts": {
     "typecheck": "tsc",
     "test": "vitest run --dir src --testTimeout 15000",
