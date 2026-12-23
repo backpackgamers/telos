@@ -1,12 +1,11 @@
 // The board's API, and hooks that keep what it says up to date. The page decides
 // nothing: what a goal is doing, and what's wrong with a file, come from the server.
 import { useCallback, useEffect, useState } from "react";
-import type { GoalStats } from "@telos/engine";
-import type { RepoAgentEntry } from "@telos/engine";
+import type { GoalStats, RepoAgentEntry, Setup } from "@telos/engine";
 import type { GoalDetail, GoalSummary, LibraryView, ProjectSummary, RoleChoice, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
-export type { GoalEvent, GoalStats, RepoAgentEntry, Step } from "@telos/engine";
+export type { GoalEvent, GoalStats, RepoAgentEntry, RunnerStatus, Setup, Step } from "@telos/engine";
 export type { AgentFile, Library, LibraryFile, LibraryLoop, Problem } from "@telos/builder";
 
 /** What a change gives back: done, or why not. */
@@ -47,6 +46,8 @@ export function useFetched<T>(url: string): { data: T | undefined; error: string
 
 export const useProjects = () => useFetched<ProjectSummary[]>("/api/projects");
 export const useLibrary = () => useFetched<LibraryView>("/api/library");
+/** Whether this computer can run goals. Takes a second or so. */
+export const useSetup = () => useFetched<Setup>("/api/setup");
 /** The vendor agents in a project's repo, which a role can choose. */
 export const useRepoAgents = (projectId: string) => useFetched<RepoAgents>(`/api/projects/${projectId}/agents`);
 export type RepoAgents = { ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: string[] };

@@ -76,6 +76,18 @@ describe("goals", () => {
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ["build-approve.yaml  isn't there"] });
   });
 
+  it("can't start where their vendor isn't ready, and can still be changed", async () => {
+    const signedOut = new TestBoard({ ...fakeRunner(), status: async () => ({ state: "signed_out", problem: "Sign in." }) });
+    try {
+      const { id } = await signedOut.goal();
+      expect(await signedOut.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ["Sign in."] });
+      expect(await signedOut.board.goal(id)).toMatchObject({ column: "ready", status: "new", startErrors: ["Sign in."] });
+      expect(await signedOut.board.updateGoal(id, { title: "Other" })).toEqual({ ok: true });
+    } finally {
+      await signedOut.close();
+    }
+  });
+
   it("can't start until they have what they need, and say why on the card", async () => {
     const { projectId } = await t.goal();
     const added = await t.board.addGoal({ projectId, title: "Second", objective: "x", loop: "build-approve" });

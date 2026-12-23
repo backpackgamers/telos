@@ -5,6 +5,17 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import path from "node:path";
 
 const args = process.argv.slice(2);
+if (args.includes("--headless")) {
+  // Its answers, by method, are the test's.
+  const answers = JSON.parse(process.env.FAKE_STATUS);
+  process.stdin.setEncoding("utf8").on("data", (text) => {
+    for (const { id, method } of text.split(/Content-Length: \d+\r\n\r\n/).filter(Boolean).map((part) => JSON.parse(part))) {
+      const message = JSON.stringify({ jsonrpc: "2.0", id, ...(answers[method] ? { result: answers[method] } : { error: { message: "Not authenticated" } }) });
+      process.stdout.write(`Content-Length: ${Buffer.byteLength(message)}\r\n\r\n${message}`);
+    }
+  });
+  await new Promise(() => {});
+}
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const prompt = readFileSync(0, "utf8");
 const [, todo, value] = /^DO (\S+) ?(.*)$/m.exec(prompt) ?? [];

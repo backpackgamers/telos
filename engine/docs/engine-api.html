@@ -298,6 +298,8 @@ guardrails:
           <dt>findRepoAgent(root, name, ref?)</dt><dd>A repo's own vendor agent, such as <code>.claude/agents/&lt;name&gt;.md</code> or <code>.github/agents/&lt;name&gt;.agent.md</code>, as a neutral <code>VendorAgent</code> to copy into a goal</dd>
           <dt>listRepoAgents(root, ref?)</dt><dd>All of them, each usable or why not: <code>RepoAgentEntry[]</code></dd>
           <dt>supportedRunners()</dt><dd>The runners telos has: <code>["claude-code", "copilot"]</code></dd>
+          <dt>checkSetup(runners?)</dt><dd>Whether git and each vendor are installed, signed in and on a plan, and as whom. Uses no tokens</dd>
+          <dt>startProblems(goal, runners?)</dt><dd>Why a resolved goal can't start on this computer, if it can't. <code>runGoal</code> checks it too</dd>
           <dt>expandHome(path)</dt><dd><code>~</code> at the start → the home folder</dd>
         </dl>
       </div>
@@ -769,6 +771,8 @@ const result = await runGoal(resolved.goal, {
       <tr><th>partsV1alpha1</th><td class="sig2">{ text, vendorName, gitRef, agent, inlineAgent, instructions, step, guardrails }</td><td class="st">1 Write or build</td></tr>
       <tr><th>findRepoAgent</th><td class="sig2">(root, name, ref?) → Promise&lt;RepoAgentResult&gt;</td><td class="st">1 Write or build</td></tr>
       <tr><th>listRepoAgents</th><td class="sig2">(root, ref?) → Promise&lt;{ ok, agents: RepoAgentEntry[] } | { ok: false, errors }&gt;</td><td class="st">1 Write or build</td></tr>
+      <tr><th>checkSetup</th><td class="sig2">(runners?) → Promise&lt;Setup&gt;</td><td class="st">1 Write or build</td></tr>
+      <tr><th>startProblems</th><td class="sig2">(goal, runners?) → Promise&lt;string[]&gt;</td><td class="st">4 Run, <i>before</i></td></tr>
       <tr><th>supportedRunners</th><td class="sig2">() → string[]</td><td class="st">1 Write or build</td></tr>
       <tr><th>expandHome</th><td class="sig2">(written: string) → string</td><td class="st">1 Write or build</td></tr>
       <tr><th>parseGoal</th><td class="sig2">(text) → ParseResult</td><td class="st">2 Parse</td></tr>

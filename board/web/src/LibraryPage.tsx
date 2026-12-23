@@ -1,4 +1,4 @@
-// The library: agents, one to a file, and loops, edited as YAML. It's files, shared
+// The library, a tab of the settings: agents, one to a file, and loops, edited as YAML. It's files, shared
 // with `telos build`, so what's here is read again each time the page asks. Whether a
 // file is right is the builder's to say.
 import { useEffect, useState } from "react";
@@ -25,61 +25,56 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
   const adding = name === "+new";
 
   return (
-    <main className="page">
-      <div className="page-inner">
-        <div className="spread">
-          <div className="row">
-            <h1>Library</h1>
-            <nav className="subnav" aria-label="Library">
-              {(["agents", "loops"] as const).map((k) => (
-                <a key={k} href={href("library", k)} aria-current={kind === k ? "page" : undefined}>
-                  {k[0]!.toUpperCase() + k.slice(1)}
-                </a>
-              ))}
-            </nav>
-          </div>
-          {data && <code className="small muted">{data.dir}</code>}
-        </div>
-        {data && <StarterSet library={data} reload={library.reload} />}
-        <div className={`split${name ? " has-detail" : ""}`}>
-          <div className="stack">
-            <div className="row">
-              <input className="input grow" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
-              <a className="btn" href={href("library", kind, "+new")}>
-                + {kind === "agents" ? "Agent" : "Loop"}
-              </a>
-            </div>
-            <div className="list">
-              {shown.map((item) => (
-                <a key={item.name} href={href("library", kind, item.name)} className={item.name === name ? "on" : undefined}>
-                  <span className="row">
-                    <b>{item.name}</b>
-                    {item.problems.length > 0 && (
-                      <Status tone="error" plain>
-                        ✕
-                      </Status>
-                    )}
-                  </span>
-                  {item.problems.length > 0 ? (
-                    <span className="sub" style={{ color: "var(--status-error-text)" }}>
-                      {problemText(item.problems[0]!)}
-                    </span>
-                  ) : (
-                    item.sub && <span className="sub">{item.sub}</span>
-                  )}
-                </a>
-              ))}
-              {data && items.length === 0 && <p className="empty">None yet.</p>}
-            </div>
-            <p className="hint">Skills aren't kept here: an agent uses its project repo's skills, and those of the plugins the project lists.</p>
-          </div>
-          {data && (adding || (name && items.some((i) => i.name === name))) && (
-            <FileEditor key={`${kind}/${name}`} kind={kind} file={adding ? undefined : findFile(data, kind, name!)} template={data.templates[kind]} goals={goals} reload={library.reload} />
-          )}
-          {data && name && !adding && !items.some((i) => i.name === name) && <p className="muted">The library has no {kind === "agents" ? "agent" : "loop"} "{name}".</p>}
-        </div>
+    <>
+      <div className="spread">
+        <nav className="subnav" aria-label="Library">
+          {(["agents", "loops"] as const).map((k) => (
+            <a key={k} href={href("library", k)} aria-current={kind === k ? "page" : undefined}>
+              {k[0]!.toUpperCase() + k.slice(1)}
+            </a>
+          ))}
+        </nav>
+        {data && <code className="small muted">{data.dir}</code>}
       </div>
-    </main>
+      {data && <StarterSet library={data} reload={library.reload} />}
+      <div className={`split${name ? " has-detail" : ""}`}>
+        <div className="stack">
+          <div className="row">
+            <input className="input grow" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <a className="btn" href={href("library", kind, "+new")}>
+              + {kind === "agents" ? "Agent" : "Loop"}
+            </a>
+          </div>
+          <div className="list">
+            {shown.map((item) => (
+              <a key={item.name} href={href("library", kind, item.name)} className={item.name === name ? "on" : undefined}>
+                <span className="row">
+                  <b>{item.name}</b>
+                  {item.problems.length > 0 && (
+                    <Status tone="error" plain>
+                      ✕
+                    </Status>
+                  )}
+                </span>
+                {item.problems.length > 0 ? (
+                  <span className="sub" style={{ color: "var(--status-error-text)" }}>
+                    {problemText(item.problems[0]!)}
+                  </span>
+                ) : (
+                  item.sub && <span className="sub">{item.sub}</span>
+                )}
+              </a>
+            ))}
+            {data && items.length === 0 && <p className="empty">None yet.</p>}
+          </div>
+          <p className="hint">Skills aren't kept here: an agent uses its project repo's skills, and those of the plugins the project lists.</p>
+        </div>
+        {data && (adding || (name && items.some((i) => i.name === name))) && (
+          <FileEditor key={`${kind}/${name}`} kind={kind} file={adding ? undefined : findFile(data, kind, name!)} template={data.templates[kind]} goals={goals} reload={library.reload} />
+        )}
+        {data && name && !adding && !items.some((i) => i.name === name) && <p className="muted">The library has no {kind === "agents" ? "agent" : "loop"} "{name}".</p>}
+      </div>
+    </>
   );
 }
 

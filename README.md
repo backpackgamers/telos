@@ -21,7 +21,8 @@ steps whose gates (a check, a review, or your approval) send work back until it 
 ## Set up
 
 You need Node.js 24 or later, pnpm, Git, and the CLI of each vendor your agents use, logged
-in: Claude Code (`runner: claude-code`) or GitHub Copilot CLI (`runner: copilot`).
+in: Claude Code (`runner: claude-code`) or GitHub Copilot CLI (`runner: copilot`). Git needs
+a name and email for commits. `telos doctor` checks all of it, without using tokens.
 
 ```sh
 git clone https://github.com/backpackgamers/telos.git

@@ -32,8 +32,10 @@ import {
   countedTokens,
   extraRounds,
   parseGoal,
+  checkSetup,
   resolveGoal,
   runGoal,
+  startProblems,
   summarize,
   supportedRunners,
   type Approval,
@@ -42,6 +44,7 @@ import {
   type GoalStats,
   type Guardrails,
   type Runner,
+  type Setup,
   type Step,
 } from "@telos/engine";
 import { branchChanges, hasBranch, inspectFolder, mergeBranch, type BranchChanges } from "@telos/git";
@@ -230,6 +233,11 @@ export class Board {
     } catch (err) {
       return { ok: false, errors: [messageOf(err)] };
     }
+  }
+
+  /** Whether this computer can run goals: git, and each vendor. */
+  setup(): Promise<Setup> {
+    return checkSetup(this.#options.runners);
   }
 
   /** The runners agents can name here. */
@@ -548,6 +556,9 @@ export class Board {
       // Checked before it's kept, so a fix to the project or the library still reaches it.
       const checked = await this.#resolve(built.text, built.goalDir, undefined);
       if (!checked.ok) return checked;
+      // The engine checks this too, but by then its agents can't be changed.
+      const missing = await startProblems(checked.goal, this.#options.runners);
+      if (missing.length > 0) return { ok: false as const, errors: missing };
       store.setBuilt(id, { name: built.name, goalDir: built.goalDir, goalText: built.text });
       return checked;
     }

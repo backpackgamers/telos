@@ -94,6 +94,9 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
   const param = id ?? "";
 
   switch (route) {
+    case "GET /setup":
+      return send(res, 200, await board.setup());
+
     // ---------- Projects ----------
     case "GET /folder":
       return send(res, 200, await board.inspect(url.searchParams.get("path") ?? ""));

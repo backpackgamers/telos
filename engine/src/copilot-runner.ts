@@ -8,6 +8,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import { commandProblem } from "./command-list.ts";
+import { copilotStatus } from "./copilot-status.ts";
 import { copilotTools, SEARCH, type CopilotTools } from "./copilot-tools.ts";
 import { minus, NOTHING, plus, readUsageFile, UsageLog, type Used } from "./copilot-usage.ts";
 import { killTree, OWN_GROUP } from "./process.ts";
@@ -53,6 +54,16 @@ export function copilotRunner({
   recordWaitMs = 10_000,
 }: CopilotOptions = {}): Runner {
   return {
+    async status() {
+      const home = path.join(await mkdtemp(path.join(tmpdir(), TEMP)), HOME);
+      try {
+        await prepareHome(home, configDir);
+        return await copilotStatus([...(command ?? findCopilot())], environment(home));
+      } finally {
+        await removeHome(home);
+      }
+    },
+
     async forget(session) {
       if (isSession(session) && existsSync(sessionDir(session))) await removeHome(session.home);
     },
@@ -67,7 +78,7 @@ export function copilotRunner({
       const session: CopilotSession = { id: earlier?.id ?? randomUUID(), home, used: earlier?.used ?? NOTHING };
       let kept = false;
       try {
-        await prepareHome(home, configDir, tools);
+        await prepareHome(home, configDir, tools.commands);
         const input = promptFor(request, tools, earlier !== undefined);
         // For people to look at, as the instructions of other vendors' agents are.
         if (request.filesDir && !earlier) await writeFile(path.join(request.filesDir, "instructions.md"), instructionsFor(request, tools));
@@ -96,7 +107,7 @@ async function removeHome(home: string): Promise<void> {
 }
 
 /** What Copilot finds in its folder: settings of telos's own, and what it needs to reach GitHub as the person. */
-async function prepareHome(home: string, configDir: string, { commands }: CopilotTools): Promise<void> {
+async function prepareHome(home: string, configDir: string, commands?: string[]): Promise<void> {
   await mkdir(home, { recursive: true });
   const { proxyUrl } = await readJson(path.join(configDir, "settings.json"));
   // Telos makes the commits, in the person's name.

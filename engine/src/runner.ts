@@ -8,6 +8,22 @@ export interface Runner {
   run(request: RunRequest): Promise<RunResult>;
   /** Deletes a session that was kept. For vendors that can reopen one. */
   forget?(session: unknown): Promise<void>;
+  /** Whether it can run agents on this computer, without calling a model. For vendors that can say. */
+  status?(): Promise<RunnerStatus>;
+}
+
+export interface RunnerStatus {
+  /** The first of these that's wrong. `unknown`: it couldn't be found out, so it may work. */
+  state: "not_installed" | "signed_out" | "no_plan" | "unknown" | "ready";
+  /** What's wrong and how to fix it, for a person. Missing if it's ready. */
+  problem?: string;
+  version?: string;
+  /** Who it's signed in as. */
+  account?: string;
+  /** As people know it, such as `pro`. */
+  plan?: string;
+  /** The ones the account can use, as agents name them, if the vendor says. */
+  models?: string[];
 }
 
 export interface RunRequest {

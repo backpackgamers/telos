@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner } from "@telos/engine";
+import { checkSetup, expandHome, parseGoal, resolveGoal, runGoal, startProblems, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner, type Setup } from "@telos/engine";
 import { build } from "./build.ts";
 import { buildErrorText, configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
@@ -35,6 +35,8 @@ const HELP = `telos: build and run goals, described in YAML files.
   telos resume <file>   Go on with a goal that stopped. Reads the file again, so you
                         can change it first; steps that passed stay passed
   telos check <file>    Check the goal, its agents and its skills, without running it
+  telos doctor          Check that git, Claude Code and Copilot are installed, signed
+                        in and have a plan that can run agents. Uses no tokens
   telos build <name>    Make a goal, <name>.yaml, in this folder
   telos config          Show your settings, from ~/.telos/config.yaml
   telos config library <folder>
@@ -110,8 +112,8 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     print(HELP);
     return values.help ? PASSED : MISTAKE;
   }
-  if (!["run", "resume", "check", "build", "config"].includes(command)) return mistake(`unknown command "${command}"\nSee telos --help`);
-  const others = command === "build" ? RUN_OPTIONS : command === "config" ? [...RUN_OPTIONS, ...BUILD_OPTIONS] : BUILD_OPTIONS;
+  if (!["run", "resume", "check", "build", "config", "doctor"].includes(command)) return mistake(`unknown command "${command}"\nSee telos --help`);
+  const others = command === "build" ? RUN_OPTIONS : command === "config" || command === "doctor" ? [...RUN_OPTIONS, ...BUILD_OPTIONS] : BUILD_OPTIONS;
   const misplaced = parsed.tokens.find((t) => t.kind === "option" && others.includes(t.name));
   if (misplaced?.kind === "option") return mistake(`--${misplaced.name} isn't for telos ${command}\nSee telos --help`);
 
@@ -126,6 +128,12 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     if (!built.ok) return mistake(built.message);
     print(`${paint("green", `Built ${built.file}`)}\n  Check it:  telos check ${built.file}\n  Run it:    telos run ${built.file}`);
     return PASSED;
+  }
+  if (command === "doctor") {
+    if (file) return mistake("telos doctor takes nothing after it");
+    const setup = await checkSetup(terminal.runners);
+    print(setupText(setup, paint));
+    return setup.ok ? PASSED : NOT_PASSED;
   }
   if (command === "config") return configure(file, rest, terminal, mistake);
   if (!file || rest.length > 0) return mistake(`give one goal file: telos ${command} <file>`);
@@ -175,6 +183,8 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
 
   print(describe(goal));
   if (command === "check") {
+    const problems = await startProblems(goal, terminal.runners);
+    if (problems.length > 0) return mistake(`\nThe goal is right, but it can't start here:\n${problems.map((p) => `- ${clean(p)}`).join("\n")}\nSee telos doctor`);
     print(`\n${paint("green", `The goal is ready to ${resume ? "resume" : "run"}.`)}`);
     return PASSED;
   }
@@ -257,6 +267,23 @@ function describe(goal: ResolvedGoal): string {
   }
   lines.push(`  at most ${guardrails.maxRounds} round${guardrails.maxRounds === 1 ? "" : "s"} per step, ${guardrails.maxTokens.toLocaleString("en-US")} uncached tokens and ${guardrails.maxMinutes} minutes`);
   return lines.join("\n");
+}
+
+/** A line for git and each vendor, and what to do about one that isn't ready. */
+function setupText({ git, runners, ok }: Setup, paint: ReturnType<typeof painter>): string {
+  const rows = [
+    { ...git, name: "git", who: git.state === "ready" ? [`${git.name} <${git.email}>`] : [] },
+    ...Object.entries(runners).map(([name, status]) => ({ name, ...status, who: [status.account, status.plan && `${status.plan} plan`] })),
+  ];
+  const width = Math.max(...rows.map((row) => row.name.length));
+  const lines = rows.map(({ name, state, version, problem, who }) => {
+    const mark = state === "ready" ? paint("green", "✓") : state === "unknown" ? "?" : paint("red", "✗");
+    const said = [version, ...who].filter(Boolean).join(" · ");
+    return `${mark} ${name.padEnd(width)}  ${clean(said)}${problem ? `${said ? "\n" + " ".repeat(width + 4) : ""}${clean(problem)}` : ""}`;
+  });
+  const models = Object.entries(runners).flatMap(([name, status]) => (status.models ? [`Models for ${name}: ${clean(status.models.join(", "))}`] : []));
+  const verdict = ok ? paint("green", "Ready to run goals.") : paint("red", git.state === "ready" ? "No vendor is ready, so goals can't run." : "Git isn't ready, so goals can't commit their work.");
+  return [...lines, ...(models.length > 0 ? ["", ...models] : []), "", verdict].join("\n");
 }
 
 async function approve(request: ApprovalRequest, print: Terminal["print"], ask: NonNullable<Terminal["ask"]>): Promise<Approval> {

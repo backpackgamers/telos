@@ -71,6 +71,10 @@ async function read(url: string, until: (data: Record<string, unknown>) => boole
 
 const statusIs = (status: string) => (data: Record<string, unknown>) => data["type"] === "goal" && (data["goal"] as { status: string }).status === status;
 
+it("says whether git and the vendors are ready", async () => {
+  expect(await json(fetch(`${base}/api/setup`))).toMatchObject({ git: { state: expect.any(String) }, runners: { "claude-code": { state: "unknown" } }, ok: false });
+});
+
 it("runs a goal from the page, and streams it", async () => {
   const { projectId, id } = await makeGoal();
   expect(await json(fetch(`${base}/api/goals?project=${projectId}`))).toMatchObject([{ id, title: "Make it work", column: "backlog", status: "new", problems: [] }]);

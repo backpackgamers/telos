@@ -506,7 +506,11 @@ textarea.input.code { min-height: 320px; }
 .over-board { cursor: default; }
 .goal-card[draggable="true"] { cursor: grab; }
 .column.drop-here { outline: 2px dashed var(--primary); outline-offset: -2px; }
-.picker { position: relative; }
+.picker { position: relative; min-width: 0; }
+/* A long path is cut short, not the name. */
+.project-picker { max-width: 100%; white-space: nowrap; }
+.project-picker .path { overflow: hidden; text-overflow: ellipsis; }
+.app-header > a, .app-header > .status { flex: none; }
 .picker-menu {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 280px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px;

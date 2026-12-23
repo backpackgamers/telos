@@ -21,7 +21,7 @@ export const COLUMNS: [Column, string, Tone][] = [
 
 const ICONS = {
   board: <path d="M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z" />,
-  library: <path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 3 15.5-3.5 1z" />,
+  folder: <path d="M3 6h6l2 2h10v11H3z" />,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
   chevron: <path d="m6 9 6 6 6-6" />,
 };

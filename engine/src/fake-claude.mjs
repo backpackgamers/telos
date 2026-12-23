@@ -3,6 +3,10 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
+if (args[0] === "--version" || args[0] === "auth") {
+  console.log(args[0] === "auth" ? process.env.FAKE_STATUS : "2.1.0 (Claude Code)");
+  process.exit(args[0] === "auth" ? 1 : 0);
+}
 const prompt = readFileSync(0, "utf8");
 const session_id = args.find((a) => a.startsWith("--resume="))?.split("=")[1] ?? "11111111-2222-4333-8444-555555555555";
 const send = (message) => console.log(JSON.stringify({ ...message, session_id }));

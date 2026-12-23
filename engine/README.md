@@ -8,6 +8,8 @@ The goal format is shown in [`docs/templates/goal.yaml`](../docs/templates/goal.
 | `parseGoal(text)` | Built | Only the text | Checks the format. |
 | `resolveGoal(goal, options)` | Built | The disk | Finds the workspace, agents, skills and plugins. Changes nothing. |
 | `claudeRunner().run(request)` | Built | The worktree | Runs one agent once, with Claude Code. |
+| `checkSetup()` | Built | Git and the CLIs | Says whether git and each vendor are installed, signed in and on a plan. Uses no tokens. |
+| `startProblems(goal)` | Built | Git and the CLIs | Says why a goal can't start here. `runGoal` checks this first. |
 | `copilotRunner().run(request)` | Built | The worktree | Runs one agent once, with GitHub Copilot CLI. |
 | `runGoal(resolved, options)` | Built | The resolved goal | Runs the steps and gates, in one worktree. |
 

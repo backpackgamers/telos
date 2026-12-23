@@ -27,6 +27,11 @@ library don't reach it. Its column follows from what it does: In Progress, Needs
 question, an approval, a limit it ran out of, or a failure), Complete, or Stopped (you
 stopped it).
 
+**Settings** has the library, and Doctor: git and each vendor, whether it's installed, who
+it's signed in as, its plan, and what to do if one isn't ready, as `telos doctor` says. The
+header says so when no goal can run. A goal whose vendors, models or git aren't ready
+stays in Ready and says why, so its agents can still be changed.
+
 ## How it's built
 
 - **`src/board.ts`, `Board`:** projects, the library and goals. What a file means is

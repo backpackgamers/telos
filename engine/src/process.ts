@@ -54,3 +54,33 @@ export function runCommand(
     child.on("close", (code) => end(code));
   });
 }
+
+/** How long a program may take to say how it's set up. */
+const ASK_MS = 15_000;
+
+/**
+ * Runs a program for what it prints, until it ends, `until` says that's enough, or it takes
+ * too long. `started` is false if it isn't there.
+ */
+export function askProgram(
+  [program = "", ...args]: string[],
+  { env = process.env, input, until }: { env?: NodeJS.ProcessEnv; /** Its stdin stays open after it. */ input?: string; until?: (output: string) => boolean } = {},
+): Promise<{ started: boolean; output: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(program, args, { ...OWN_GROUP, env, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"] });
+    let output = "";
+    let started = true;
+    const timer = setTimeout(() => killTree(child), ASK_MS);
+    child.stdout?.setEncoding("utf8").on("data", (text: string) => {
+      output += text;
+      if (until?.(output)) killTree(child);
+    });
+    child.stdin?.on("error", () => {}); // it ended by itself
+    child.stdin?.write(input);
+    child.on("error", () => (started = false));
+    child.on("close", () => {
+      clearTimeout(timer);
+      resolve({ started, output });
+    });
+  });
+}

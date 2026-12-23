@@ -396,6 +396,14 @@ virus scanner might:
 
 Not tried: a server on a real network, and a folder that OneDrive or the like syncs.
 
+Its status (`src/copilot-status.ts`, tried 2026-12-23, 1.0.129): there's no command for it, so
+telos asks as Copilot's SDK does, with JSON-RPC to `copilot --headless --stdio`, flags its help
+doesn't list. `auth.getStatus` has the login and where it's from, `account.getCurrentAuth` the
+plan by GitHub's own name (`individual` is Pro, unless `access_type_sku` says free or student), and `models.list` the models. It takes about a second, and works in a private
+`COPILOT_HOME`, so it says whether agents can sign in. The list depends on the plan: Pro had no
+Claude Opus. `--model` takes only those ids, exactly: not `GPT-6-Luna` for `gpt-6-luna`. A
+`COPILOT_GITHUB_TOKEN` that isn't real was passed over for `gh`'s login.
+
 Agent files, tried with a fake model (2026-12-23, 1.0.129): `read` gave `view`; `search`, or
 `Grep`, gave `grep` and `glob`; `edit` or `Write` gave `create` and `edit`; `shell` or
 `execute` gave PowerShell. `shell(git diff)` gave nothing: there are no rules in agent files.
@@ -690,9 +698,11 @@ reviews. Two things to know:
   So telos gives them itself: every agent gets `AGENTS.md` and its vendor's
   `instructionsFile`, and, with the `skills` tool, the repo's skills. Codex loads
   `AGENTS.md` by itself: its runner must stop that, or its agents would get it twice.
-- **Not built: checking every runner can start before the first step.** `runGoal` checks only that
-  each agent's runner is registered. A missing or signed-out CLI would otherwise fail
-  at the review, after the build has spent its tokens.
+- **Every runner is checked before the first step** (`startProblems` in `src/setup.ts`), since a
+  signed-out CLI would otherwise fail at the review, after the build has spent its tokens.
+  A runner's optional `status()` says whether it's installed, signed in and on a plan, and
+  which models it has, without calling a model. One that can't tell says `unknown`, which
+  stops nothing.
 
 ## MCP
 

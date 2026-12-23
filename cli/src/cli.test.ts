@@ -120,6 +120,30 @@ it("adds up agent runs, turns and the estimated cost, also after resuming", asyn
   expect(second.output).toContain("\n2 agent runs · 4 turns · est. cost $0.01\n");
 });
 
+it("says whether git and the vendors are ready, and checks a goal's before it runs", async () => {
+  const run_ = async () => ({ status: "done" as const, text: "", tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, complete: true }, denied: [] });
+  const runners = (state: "ready" | "signed_out"): Record<string, Runner> => ({
+    "claude-code": { run: run_, status: async () => (state === "ready" ? { state, version: "2.1", account: "ada@example.com", plan: "pro", models: ["haiku"] } : { state, problem: "Sign in." }) },
+    other: { run: run_, status: async () => ({ state: "not_installed", problem: "Not here." }) },
+  });
+  const ready = await run(["doctor"], { runners: runners("ready") });
+  expect(ready.output).toMatch(/^[✓✗] git  /);
+  expect(ready.output).toContain("✓ claude-code  2.1 · ada@example.com · pro plan");
+  expect(ready.output).toContain("✗ other        Not here.");
+  const out = await run(["doctor"], { runners: runners("signed_out") });
+  expect(out.code).toBe(1);
+
+  expect((await run(["check", "goals/demo.yaml"], { runners: runners("ready") })).code).toBe(0);
+  const checked = await run(["check", "goals/demo.yaml"], { runners: runners("signed_out") });
+  expect(checked.code).toBe(2);
+  expect(checked.output).toContain("it can't start here:\n- Sign in.");
+  // Running it says so too. Nothing was made, so it's just run again.
+  const failed = await run(["run", "goals/demo.yaml"], { runners: runners("signed_out") });
+  expect(failed.output).toContain("- Sign in.");
+  const again = await run(["run", "goals/demo.yaml"], { answers: ["y"] });
+  expect(again.code, again.output).toBe(0);
+});
+
 it("names an agent as the goal does", async () => {
   write("goals/demo.yaml", GOAL.replace("  coder:\n", "  coder:\n    name: engineer\n"));
   const checked = await run(["check", "goals/demo.yaml"]);

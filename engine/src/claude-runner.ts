@@ -4,6 +4,7 @@ import { mkdtemp, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { claudeStatus } from "./claude-status.ts";
 import { claudeTools } from "./claude-tools.ts";
 import { killTree, OWN_GROUP } from "./process.ts";
 import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
@@ -30,6 +31,8 @@ export function claudeRunner({
   configDir = process.env["CLAUDE_CONFIG_DIR"] ?? path.join(homedir(), ".claude"),
 }: ClaudeOptions = {}): Runner {
   return {
+    status: () => claudeStatus(command),
+
     async forget(session) {
       if (!isSession(session)) return;
       const projects = path.join(configDir, "projects");

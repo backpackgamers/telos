@@ -4,13 +4,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { claudeRunner } from "./claude-runner.ts";
-import { copilotRunner } from "./copilot-runner.ts";
 import type { EventBody, GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { countedTokens, skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
+import { builtInRunners, startProblems } from "./setup.ts";
 import { extraRounds, type GoalState, type Session, type StepState } from "./state.ts";
 import { Worktree } from "@telos/git";
 
@@ -134,7 +133,7 @@ export async function runGoal(goal: ResolvedGoal, options: RunGoalOptions): Prom
   if (workspace.isolation === "worktree" && !(worktreesDir && path.isAbsolute(worktreesDir))) {
     throw new Error("worktreesDir is needed, as an absolute path");
   }
-  const runners = options.runners ?? { "claude-code": claudeRunner(), copilot: copilotRunner() };
+  const runners = options.runners ?? builtInRunners();
   for (const { runner } of Object.values(goal.agents)) {
     if (!Object.hasOwn(runners, runner)) throw new Error(`there's no runner "${runner}"`);
   }
@@ -211,6 +210,10 @@ class GoalRun {
       // First, so that resuming it once more can't reuse this one's event numbers.
       if (this.#goal.resume) await this.#save();
       this.#emit({ type: "goal_started", goal: this.#goal.name, path: this.#goal.workspace.path, resumed: this.#goal.resume !== undefined });
+      // Before any tokens are spent: a reviewer that can't run would only fail after the work.
+      const problems = await startProblems(this.#goal, this.#runners);
+      this.#stop.signal.throwIfAborted();
+      if (problems.length > 0) throw new End("failed", `It can't start here:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
       await this.#open();
       for (const step of this.#goal.steps) {
         if (this.#state.passedSteps.includes(step.id)) continue;
