@@ -47,4 +47,5 @@ files people wrote.
 - **JSON that's saved** (progress, events, outcomes): old ones must still be read, so new fields
   are optional or have a default. Only if progress can't be, raise `goalState`'s `version`:
   people then have to start those goals again.
-- **A new step to get telos ready** after a pull goes in `cli/src/update.ts` too.
+- **A new step to get telos ready** after a pull goes in `cli/src/update.ts`, and in
+  `scripts/setup.mjs` for new installs.

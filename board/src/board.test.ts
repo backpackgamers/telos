@@ -388,6 +388,21 @@ describe("the library", () => {
     expect(readFileSync(t.at("config/library/agents/coder.yaml"), "utf8")).toContain("\nrunner: claude-code\n");
     expect(existsSync(t.at("config/config.yaml"))).toBe(false);
   });
+
+  it("starts with agents for the vendor that's ready, with models it has", async () => {
+    const out = { ...fakeRunner(), status: async () => ({ state: "not_installed" as const, problem: "Not here." }) };
+    const ready = { ...fakeRunner(), status: async () => ({ state: "ready" as const, models: ["auto", "claude-sonnet-5"] }) };
+    const other = new TestBoard(out, { copilot: ready });
+    try {
+      await other.board.deleteLibraryFile("agents", "coder");
+      await other.board.addStarterSet();
+      const agents = (await other.board.library()).agents.map((a) => [a.name, a.data?.runner, a.data?.model]);
+      expect(agents).toEqual([["coder", "copilot", "claude-sonnet-5"], ["reviewer", "copilot", "auto"]]);
+      expect((await other.board.library()).templates.agents).toContain("runner: copilot\nmodel: claude-sonnet-5\n");
+    } finally {
+      await other.close();
+    }
+  });
 });
 
 it("puts each goal in a column from where it was put and what it does", () => {

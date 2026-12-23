@@ -51,10 +51,10 @@ export class TestBoard {
   board: Board;
   readonly #runners: Record<string, Runner>;
 
-  constructor(runner: Runner = fakeRunner()) {
+  constructor(runner: Runner = fakeRunner(), others: Record<string, Runner> = {}) {
     makeRepo(this.at("app"));
     for (const [file, text] of Object.entries(LIBRARY)) this.write(path.join("config/library", file), text);
-    this.#runners = { "claude-code": runner };
+    this.#runners = { "claude-code": runner, ...others };
     this.board = this.newBoard();
   }
 

@@ -4,6 +4,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "setup": "node scripts/setup.mjs",
     "check": "pnpm --recursive run check",
     "test:real": "pnpm --filter @telos/engine test:real"
   },

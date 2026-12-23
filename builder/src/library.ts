@@ -141,19 +141,23 @@ function nameProblem(name: string): Problem | undefined {
 const fileOf = (dir: string, kind: LibraryKind, name: string) => path.join(dir, kind, `${name}.yaml`);
 
 /**
- * Models for the starter set, by runner. Each runner names its own, so this is the one
- * place a new runner needs adding to.
+ * Models for the starter set, by runner, best first. Each runner names its own, so this is
+ * the one place a new runner needs adding to. A plan may not have them all: the last is for
+ * one that has none of the others.
  */
-const STARTER_MODELS: Record<string, { coder: string; reviewer: string }> = {
-  "claude-code": { coder: "claude-sonnet-5-5", reviewer: "claude-opus-5-5" },
-  copilot: { coder: "claude-sonnet-5.5", reviewer: "claude-sonnet-5.6" },
+const STARTER_MODELS: Record<string, { coder: string[]; reviewer: string[] }> = {
+  "claude-code": { coder: ["claude-sonnet-5-5"], reviewer: ["claude-opus-5-5"] },
+  copilot: { coder: ["claude-sonnet-5.5", "claude-sonnet-5", "auto"], reviewer: ["claude-opus-5.5", "claude-sonnet-5.6", "claude-sonnet-5.5", "auto"] },
 };
+
+/** The first that's in `has`, or the best when that isn't known. */
+const pick = (models: string[], has: string[] | undefined) => (has ? (models.find((m) => has.includes(m)) ?? models.at(-1)!) : models[0]!);
 
 /** Runners the starter set has models for. */
 export const starterRunners = Object.keys(STARTER_MODELS);
 
-/** A coder and a reviewer, and a loop for them, to change as you like. */
-export function starterSet(runner: string): { agents: Record<string, string>; loops: Record<string, string> } {
+/** A coder and a reviewer, and a loop for them, to change as you like. `has`: every model the runner has here, if that's known. */
+export function starterSet(runner: string, has?: string[]): { agents: Record<string, string>; loops: Record<string, string> } {
   const models = STARTER_MODELS[runner];
   if (!models) throw new Error(`there's no starter set for the runner "${runner}"; there is for ${starterRunners.join(", ")}`);
   return {
@@ -161,7 +165,7 @@ export function starterSet(runner: string): { agents: Record<string, string>; lo
       coder: `apiVersion: goals/v1alpha1
 kind: Agent
 runner: ${runner}
-model: ${models.coder}
+model: ${pick(models.coder, has)}
 tools:
   - read
   - edit
@@ -176,7 +180,7 @@ instructions: |
       reviewer: `apiVersion: goals/v1alpha1
 kind: Agent
 runner: ${runner}
-model: ${models.reviewer}
+model: ${pick(models.reviewer, has)}
 tools:
   - read
   - shell: ["git diff*", "git log*", "git show*"]
@@ -213,12 +217,12 @@ export function newTeam(agents: Record<string, string>): string {
 }
 
 /** What a new file in the library starts as: an agent for `runner`, or a loop. */
-export function libraryTemplates(runner: string): Record<LibraryKind, string> {
+export function libraryTemplates(runner: string, has?: string[]): Record<LibraryKind, string> {
   return {
     agents: `apiVersion: goals/v1alpha1
 kind: Agent
 runner: ${runner}
-model: ${STARTER_MODELS[runner]?.coder ?? "the-model"}
+model: ${STARTER_MODELS[runner] ? pick(STARTER_MODELS[runner].coder, has) : "the-model"}
 tools: [read, edit]
 instructions: You are ... # or the path of a Markdown file
 `,
@@ -235,8 +239,8 @@ steps:
 }
 
 /** Adds the starter set's files that the library doesn't have. Returns the ones it added, as `<kind>/<name>`. */
-export async function addStarterSet(dir: string, runner: string): Promise<string[]> {
-  const set = starterSet(runner);
+export async function addStarterSet(dir: string, runner: string, has?: string[]): Promise<string[]> {
+  const set = starterSet(runner, has);
   const added: string[] = [];
   for (const kind of ["agents", "loops"] as const) {
     await mkdir(path.join(dir, kind), { recursive: true });

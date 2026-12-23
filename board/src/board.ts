@@ -188,6 +188,8 @@ const ALL = "*";
 
 export class Board {
   readonly #options: BoardOptions;
+  /** What `setup` last found. */
+  #checked: Setup | undefined;
   readonly #active = new Map<string, Active>();
   readonly #listeners = new Map<string, Set<(update: Update) => void>>();
   #merging: Promise<unknown> = Promise.resolve();
@@ -204,7 +206,7 @@ export class Board {
   /** Reads it again: it's files, which can change outside the board. */
   async library(): Promise<LibraryView> {
     const library = await readLibrary(await this.#libraryDir());
-    return { ...library, templates: libraryTemplates(this.#runners()[0]!) };
+    return { ...library, templates: libraryTemplates(...this.#starter(this.#checked)) };
   }
 
   /** Saves an agent or loop. With `oldName`, it was renamed: the old file goes. */
@@ -223,12 +225,9 @@ export class Board {
 
   /** Adds a coder, a reviewer and a loop for them, where the library doesn't have them. */
   async addStarterSet(): Promise<{ ok: true; added: string[] } | { ok: false; errors: string[] }> {
-    // Each agent names its runner: the starter set's are for the one there is.
-    const runners = this.#runners();
-    const runner = runners.find((r) => starterRunners.includes(r));
-    if (!runner) return { ok: false, errors: [`there's no starter set for ${runners.join(", ")}`] };
     try {
-      const added = await addStarterSet(await this.#libraryDir(), runner);
+      // Checked now: you may have just signed in.
+      const added = await addStarterSet(await this.#libraryDir(), ...this.#starter(await this.setup()));
       return { ok: true, added };
     } catch (err) {
       return { ok: false, errors: [messageOf(err)] };
@@ -236,8 +235,16 @@ export class Board {
   }
 
   /** Whether this computer can run goals: git, and each vendor. */
-  setup(): Promise<Setup> {
-    return checkSetup(this.#options.runners);
+  async setup(): Promise<Setup> {
+    return (this.#checked = await checkSetup(this.#options.runners));
+  }
+
+  /** The runner for new agents, the first that's ready, and every model it has here, if it says. */
+  #starter(setup: Setup | undefined): [runner: string, models?: string[]] {
+    const runners = this.#runners().filter((r) => starterRunners.includes(r));
+    const runner = runners.find((r) => setup?.runners[r]?.state === "ready") ?? runners[0] ?? this.#runners()[0]!;
+    const { models, moreModels } = setup?.runners[runner] ?? {};
+    return models && !moreModels ? [runner, models] : [runner];
   }
 
   /** The runners agents can name here. */

@@ -62,6 +62,14 @@ it("has a starter set that builds a goal", async () => {
   expect(goal && goal.ok && goal.goal.agents["coder"]?.tools.shell).toEqual(["pnpm test", "git diff*", "git status*"]);
 });
 
+it("has models that the plan has, in the starter set and for new agents", () => {
+  const models = (has?: string[]) => Object.values(starterSet("copilot", has).agents).map((text) => /^model: (.*)$/m.exec(text)![1]);
+  expect(models(["auto", "claude-sonnet-5.5", "claude-sonnet-5.6"])).toEqual(["claude-sonnet-5.5", "claude-sonnet-5.6"]);
+  expect(models(["auto", "something-else"])).toEqual(["auto", "auto"]);
+  expect(models()).toEqual(["claude-sonnet-5.5", "claude-opus-5.5"]);
+  expect(libraryTemplates("copilot", ["claude-sonnet-5"]).agents).toContain("model: claude-sonnet-5\n");
+});
+
 it("keeps what's there when the starter set is added again", async () => {
   write("agents/coder.yaml", "mine");
   expect(await addStarterSet(dir, "claude-code")).toEqual(["agents/reviewer", "loops/build-and-review"]);

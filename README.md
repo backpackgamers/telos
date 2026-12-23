@@ -20,20 +20,19 @@ steps whose gates (a check, a review, or your approval) send work back until it 
 
 ## Set up
 
-You need Node.js 24 or later, pnpm, Git, and the CLI of each vendor your agents use, logged
+You need Node.js 24 or later, Git, and the CLI of each vendor your agents use, logged
 in: Claude Code (`runner: claude-code`) or GitHub Copilot CLI (`runner: copilot`). Git needs
 a name and email for commits. `telos doctor` checks all of it, without using tokens.
 
 ```sh
 git clone https://github.com/backpackgamers/telos.git
 cd telos
-pnpm install
-npm install -g ./cli
+npm run setup
 ```
 
-The last command lets you use `telos` from any folder. It links to this folder, so keep
-the folder, and run the command again if you move it. To uninstall, run
-`npm uninstall -g @telos/cli`.
+That installs what telos needs, with pnpm if you don't have it, and the `telos` command, which
+works from any folder. It links to this folder, so keep the folder, and run it again if you
+move it. To uninstall, run `npm uninstall -g @telos/cli`.
 
 **To update,** stop the board and run `telos update`. It pulls the newest telos, installs what
 it needs, builds the board's page and runs `telos doctor`. What's yours in `~/.telos` stays:
