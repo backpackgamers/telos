@@ -306,9 +306,13 @@ log against the two documented outputs:
 
 1. **stdout says when to look.** After each `model.call_finished` whose `outcome` is
    `success`, expect one new `session.usage_record`, and none after an `error`. The
-   log's last line may be half written: read it again once it's whole.
-2. **No record within a few seconds is an error,** and stops the run: the runner can't
+   log's last line may be half written: read it again once it's whole. The record can
+   also be seen just before the event.
+2. **No record within about 10 seconds is an error,** and stops the run: the runner can't
    enforce the limit, so it must not go on. The same if a record has no token counts.
+   Records are normally there in under 0.2 seconds, but another program that locks the
+   log delays them: see "How late records are". Once Copilot has exited, read the log
+   one last time and don't wait.
 3. **Missing or incomplete cost is an error too,** at whichever call it happens, the
    last included. `costUsd` is optional for vendors that have no cost, but Copilot has
    it, in the same record as the tokens, so without it those can't be trusted either.
@@ -318,7 +322,8 @@ log against the two documented outputs:
    tells them apart, if they should be allowed one day. Allow any other status only once
    it's known to be harmless.
 4. **Count compactions too,** from `session.compaction_complete`: they have no
-   `session.usage_record`. The same checks apply to one whose `success` is true.
+   `session.usage_record`. Count any that has `compactionTokensUsed`, failed ones too.
+   One whose `success` is true must have it, and the same checks apply.
 5. **The usage file has the final numbers:** its top-level `tokenDetails` and
    `totalNanoAiu`, not `modelMetrics`, whose tokens leave compactions out. For a
    reopened session, take away what the earlier runs used, kept in `session`. If they
@@ -365,8 +370,35 @@ by `-p "/compact"` on a reopened session, one cancelled):
   small session, set `COPILOT_BACKGROUND_COMPACTION_THRESHOLD` (0.07 was 14,000 tokens) and
   `COPILOT_BUFFER_EXHAUSTION_THRESHOLD`.
 
-Not tried: a compaction that fails, and how late records are on a slow or synced disk, or
-with several runs at once.
+- **A failed one doesn't fail the run** (tried with a fake model server). The agent
+  carried on, and a later turn tried to compact again. A 500 or a cut answer was tried 6
+  times each time, over 5 to 16 seconds; a 400 once. `success` is false and `outcome`
+  `failed`, on stdout and in the log. No `compactionTokensUsed` if no answer came; an
+  empty answer has it, so those tokens count. Only `-p "/compact"` itself ended with exit
+  code 1.
+
+**How late records are** (tried 2026-12-23, 1.0.129, with a fake model server, 16 calls a
+run): from `model.call_finished` on stdout to the record being in the log, which looks to
+be written about every 0.1 seconds.
+
+| | Calls | Median | Longest |
+|---|---|---|---|
+| 1 run | 16 | 0.12 s | 0.15 s |
+| 4 at once | 64 | 0.13 s | 0.14 s |
+| 10 at once | 160 | 0.12 s | 0.15 s |
+| Log on a network share of the same computer, 1 and 4 runs | 80 | 0.14 to 0.15 s | 0.16 s |
+| Disk kept busy by other writes, 1 and 4 runs | 80 | 0.12 to 0.15 s | 0.15 s |
+
+None was missing. **Another program locking the log is what delays them,** as a sync or
+virus scanner might:
+
+- Locked for 2 seconds, records came up to 3.2 seconds late, but all of them, in order.
+  Copilot kept working, and printed a `session.error` with `errorType` `persistence`. So
+  that one isn't a failed run, but it's the reason to give if no record comes.
+- Locked until after the end, no record was written, and the exit code was 1 though the
+  agent had finished. The usage file still had every call.
+
+Not tried: a server on a real network, and a folder that OneDrive or the like syncs.
 
 What a runner must refuse or work around:
 
