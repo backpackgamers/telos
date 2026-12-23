@@ -47,7 +47,7 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
               <span>Project file</span>
               <textarea className="input code" spellCheck={false} value={yaml} onChange={(e) => (setYaml(e.target.value), setSaved(false))} />
               <span className="hint">
-                Where goals work, its <code>vars</code>, and the limits for each goal. Tokens, not cost, since not every runner reports cost.
+                Where goals work, its <code>vars</code>, and the limits for each goal. Tokens, not cost, since not every runner reports cost. Set <code>requireFeatureBranch</code> to true to keep goals from starting from main.
               </span>
             </label>
             {project.problems.length > 0 && !errors && (
@@ -88,7 +88,7 @@ function BranchPanel({ project, unsaved, switched }: { project: ProjectSummary; 
   useEffect(() => void reload(), [project.yaml, reload]);
   // A folder that isn't a repo has no branches, and a file with mistakes says so below.
   if (!found.data?.ok) return null;
-  const { base, current, branches, defaultBranch, canPush } = found.data;
+  const { base, current, branches, defaultBranch, canPush, blocked } = found.data;
   // Unless you choose, where features usually start, not the one the folder happens to be on.
   const from = [chosen, defaultBranch, current].find((b) => b !== undefined && branches.includes(b));
   const branch = name.trim();
@@ -132,6 +132,7 @@ function BranchPanel({ project, unsaved, switched }: { project: ProjectSummary; 
       </header>
       <form className="body stack" onSubmit={(e) => (e.preventDefault(), void change(branch, true))}>
         {pushed && <Pushed text={pushed.text} link={pushed.link} />}
+        {blocked && <div className="notice small">Goals can't start: this project's guardrails require a feature branch, and {base} isn't one.</div>}
         {current !== base && (
           <div className="notice small spread">
             <span>

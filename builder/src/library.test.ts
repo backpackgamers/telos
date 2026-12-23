@@ -127,7 +127,7 @@ it("starts new files and projects that are right as they are", () => {
   expect(checkLibraryFile("loops", templates.loops)).toEqual([]);
   expect(templates.agents).toContain("model: claude-sonnet-5-5");
   expect(newProject({ folder: "/code/app", base: "main", test: " pnpm test " })).toBe(
-    "apiVersion: goals/v1alpha1\nkind: Project\nworkspace:\n  path: /code/app\n  isolation: worktree\n  base: main\nguardrails:\n  maxRounds: 3\n  maxTokens: 400000\n  maxMinutes: 60\nvars:\n  test: pnpm test\n",
+    "apiVersion: goals/v1alpha1\nkind: Project\nworkspace:\n  path: /code/app\n  isolation: worktree\n  base: main\nguardrails:\n  maxRounds: 3\n  maxTokens: 400000\n  maxMinutes: 60\n  requireFeatureBranch: false\nvars:\n  test: pnpm test\n",
   );
   expect(checkProject(newProject({ folder: "/code/app", base: "main" }))).toEqual([]);
   expect(checkProject(newProject({ folder: "/notes" }))).toEqual([]);

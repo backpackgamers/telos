@@ -38,7 +38,7 @@ it("switches the folder and the file together, and keeps the rest of the file", 
   git("branch", "-D", "y");
   // The folder is on it already, so only the file changes.
   expect(await switchProject({ text: TEXT, dir }, "feature/x", { create: false })).toMatchObject({ ok: true });
-  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], canPush: true });
+  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], canPush: true, blocked: false });
 });
 
 it("writes any branch's name so it's read back the same", async () => {
@@ -71,4 +71,12 @@ it("pushes its base for a pull request, but not the remote's default branch", as
   expect(await projectBranches(feature)).toMatchObject({ canPush: true });
   expect(await pushProject(feature)).toEqual({ ok: true, branch: "feature/x", remote: "origin" });
   expect(git("ls-remote", "--heads", "origin")).toContain("refs/heads/feature/x");
+});
+
+it("says when the project's guardrails keep goals from starting from its base", async () => {
+  const strict = TEXT.replace("maxRounds: 3", "requireFeatureBranch: true, maxRounds: 3");
+  expect(await projectBranches({ text: strict, dir })).toMatchObject({ blocked: true });
+  expect(await projectBranches({ text: TEXT, dir })).toMatchObject({ blocked: false });
+  const switched = await switchProject({ text: strict, dir }, "feature/x", { create: true });
+  expect(await projectBranches({ text: switched.ok ? switched.text : "", dir })).toMatchObject({ blocked: false });
 });

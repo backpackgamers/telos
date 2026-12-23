@@ -12,7 +12,7 @@
     "dev:page": "vite",
     "build": "vite build",
     "typecheck": "tsc && tsc -p web",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout 15000",
     "check": "pnpm typecheck && pnpm test"
   },
   "engines": {

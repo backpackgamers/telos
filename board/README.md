@@ -84,6 +84,8 @@ settings. It starts from the repo's default branch unless you choose another. **
 switch** checks it out in the project folder and sets `base` in the
 project file, so new goals start from it and merge into it. **Push branch** there pushes it with the goals
 merged so far. It isn't offered for the remote's default branch, such as `main`.
+To stop goals from starting from `main` at all, set `requireFeatureBranch` to `true` in the
+project file's `guardrails`. New projects have it as `false`.
 
 ## Only for this machine
 

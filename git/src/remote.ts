@@ -31,6 +31,16 @@ export async function defaultBranch(folder: string, branch: string): Promise<str
   return head ? head.slice(`refs/remotes/${remote}/`.length) : undefined;
 }
 
+/**
+ * Whether `ref` is the repo's main branch: main, master or the remote's default branch,
+ * here or as a remote has it, or HEAD on one. A tag or a commit isn't a branch, so isn't.
+ */
+export async function isMainBranch(folder: string, ref: string): Promise<boolean> {
+  const full = (await git(folder, ["rev-parse", "--symbolic-full-name", "--verify", "--quiet", ref]))?.trim() || ref;
+  const name = full.replace(/^refs\/(heads|remotes\/[^/]+)\//, "");
+  return ["main", "master", (await defaultBranch(folder, name))?.toLowerCase()].includes(name.toLowerCase());
+}
+
 /** Where git is set to push, or else where `branch` comes from, or else origin or the only one. */
 async function remoteFor(folder: string, branch: string): Promise<string | undefined> {
   const remotes = ((await git(folder, ["remote"])) ?? "").split("\n").map((r) => r.trim()).filter(Boolean);

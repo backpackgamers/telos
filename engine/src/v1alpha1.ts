@@ -127,7 +127,7 @@ const step = z.strictObject({
 });
 
 // Required, every one: a goal can't run without limits its author chose.
-const guardrails = z.strictObject({ maxRounds: limit, maxTokens: limit, maxMinutes: limit });
+const guardrails = z.strictObject({ maxRounds: limit, maxTokens: limit, maxMinutes: limit, requireFeatureBranch: z.boolean().optional() });
 
 const file = z.strictObject({
   apiVersion: z.literal("goals/v1alpha1"),

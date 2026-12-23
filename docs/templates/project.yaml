@@ -17,6 +17,8 @@ guardrails:
   maxRounds: 3 # for each step
   maxTokens: 250000 # whole goal
   maxMinutes: 30 # whole goal
+  # Optional: true refuses to start goals from main, master or the repo's default branch.
+  requireFeatureBranch: false
 
 # Optional, as in a goal: what the repo doesn't give by itself. Every agent gets its
 # AGENTS.md and CLAUDE.md anyway; list others, such as a team's rules kept elsewhere.

@@ -145,7 +145,7 @@ describe("goals", () => {
     expect(goal.goalText).toContain("branch: goals/make-it-work");
     expect(goal.plan).toEqual({
       steps: [{ id: "build", agent: "coder", prompt: "Build it.", gates: [{ type: "approval" }] }],
-      guardrails: { maxRounds: 3, maxTokens: 400000, maxMinutes: 60 },
+      guardrails: { maxRounds: 3, maxTokens: 400000, maxMinutes: 60, requireFeatureBranch: false },
       agents: { coder: { name: "coder", runner: "claude-code", model: "haiku" } },
       branch: "goals/make-it-work",
       base: "main",
@@ -292,7 +292,7 @@ describe("a goal's limits", () => {
     stop();
     // An open goal window gets the new file, and the limits in it.
     expect(updates[0]).toMatchObject({ type: "file", goalId: id, goalText: expect.stringContaining("maxTokens: 2000000"), plan: { guardrails: { maxTokens: 2_000_000 } } });
-    expect((await t.board.goal(id))?.plan?.guardrails).toEqual({ maxRounds: 3, maxTokens: 2_000_000, maxMinutes: 60 });
+    expect((await t.board.goal(id))?.plan?.guardrails).toEqual({ maxRounds: 3, maxTokens: 2_000_000, maxMinutes: 60, requireFeatureBranch: false });
     expect(await t.board.run(id)).toEqual({ ok: true });
     await t.until(id, "waiting");
     t.board.approve(id, { approved: true });
@@ -376,7 +376,7 @@ describe("a passed goal", () => {
     const id = await passed();
     const { id: projectId } = t.board.projects()[0]!;
     expect(await t.board.switchProject(projectId, "feature", { create: true })).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature\n") });
-    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], canPush: true });
+    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], canPush: true, blocked: false });
     expect(await t.board.pushProject(projectId)).toMatchObject({ ok: false, errors: [expect.stringContaining("no remote")] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
     // One that started before keeps its base.
@@ -384,6 +384,18 @@ describe("a passed goal", () => {
     expect(await t.board.switchProject(projectId, "main", { create: true })).toEqual({ ok: false, errors: ["the repo has a branch main already"] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
     expect(await t.board.switchProject("nope", "x", { create: true })).toEqual({ ok: false, errors: ["there's no such project"] });
+  });
+
+  it("waits in Ready, saying why, while its project requires a feature branch and is on main", async () => {
+    const { projectId, id } = await t.goal();
+    const { yaml } = t.board.projects()[0]!;
+    expect(t.board.updateProject(projectId, { yaml: yaml.replace("requireFeatureBranch: false", "requireFeatureBranch: true") })).toEqual({ ok: true });
+    expect(await t.board.moveGoal(id, "ready")).toMatchObject({ ok: false, errors: [expect.stringContaining('"main" is the repo\'s main branch')] });
+    expect(await t.board.goal(id)).toMatchObject({ status: "new", column: "ready", startErrors: [expect.stringContaining("feature branch")] });
+    await t.board.switchProject(projectId, "feature", { create: true });
+    expect(await t.board.run(id)).toEqual({ ok: true });
+    await t.until(id, "waiting");
+    expect((await t.board.goal(id))!.goalText).toContain("requireFeatureBranch: true");
   });
 
   it("is the only kind merged here", async () => {
