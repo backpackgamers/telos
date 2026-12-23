@@ -177,7 +177,7 @@
     <text x="856" y="114" font-size="12" fill="#5d6675">a row in the engine's VENDORS table,</text>
     <text x="856" y="132" font-size="12" fill="#5d6675">under the vendor's name</text>
     <text x="856" y="160" font-size="12" class="mono">engine/src/vendors.ts</text>
-    <text x="856" y="200" font-size="12" fill="#5d6675">Values, and four functions that</text>
+    <text x="856" y="200" font-size="12" fill="#5d6675">Values, and five functions that</text>
     <text x="856" y="218" font-size="12" fill="#5d6675">are given text or Tools: none of</text>
     <text x="856" y="236" font-size="12" fill="#5d6675">them reads the disk</text>
 
@@ -200,9 +200,9 @@
     <text x="345" y="112" font-size="11.5" fill="#5d6675">read as values</text>
     <text x="815" y="112" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ string · string</text>
     <line x1="334" y1="146" x2="826" y2="146" stroke="#2457b3" stroke-width="1.8" marker-end="url(#ar)"/>
-    <text x="345" y="139" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">imports(text)</text>
+    <text x="345" y="139" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">imports(text) · onlyImports(text)</text>
     <text x="345" y="162" font-size="11.5" fill="#5d6675">an instructions file's text</text>
-    <text x="815" y="162" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ string[]</text>
+    <text x="815" y="162" font-size="11.5" text-anchor="end" class="mono" fill="#1d2330">→ string[] · boolean</text>
     <line x1="334" y1="196" x2="826" y2="196" stroke="#2457b3" stroke-width="1.8" marker-end="url(#ar)"/>
     <text x="345" y="189" font-size="12.5" class="mono" font-weight="600" fill="#2457b3">checkTools(tools)</text>
     <text x="345" y="212" font-size="11.5" fill="#5d6675">an agent's Tools</text>
@@ -236,7 +236,7 @@
   <p class="sub">What to write, in order. What's known about each vendor, and what was learned adding one, is in <a href="other-vendors.md"><code>other-vendors.md</code></a>.</p>
   <ol class="check">
     <li><b>Pick its name,</b> the <code>runner</code> a goal will give.</li>
-    <li><b>Add a row to <code>VENDORS</code>:</b> <a href="#skillsDir"><code>skillsDir</code></a>, <a href="#instructionsFile"><code>instructionsFile</code></a>, <a href="#imports"><code>imports</code></a>.</li>
+    <li><b>Add a row to <code>VENDORS</code>:</b> <a href="#skillsDir"><code>skillsDir</code></a>, <a href="#instructionsFile"><code>instructionsFile</code></a>, <a href="#imports"><code>imports</code></a>, <a href="#onlyImports"><code>onlyImports</code></a>.</li>
     <li><b><a href="#checkTools"><code>checkTools</code></a> and <a href="#readsFiles"><code>readsFiles</code></a>,</b> refusing every tool the runner can't enforce.</li>
     <li><b><a href="#agents"><code>agents</code></a>,</b> if it has agent files. Optional.</li>
     <li><b>A <code>Runner</code></b> whose <a href="#run"><code>run</code></a> starts the agent in <code>cwd</code> with its tools, instructions, <a href="#helpers"><code>skillsSection</code></a> and the prompt.</li>
@@ -261,6 +261,7 @@
   skillsDir: string;                         <span class="c">// from the workspace's root; holds &lt;name&gt;/SKILL.md</span>
   instructionsFile: string;                  <span class="c">// from the workspace's root, beside AGENTS.md</span>
   imports(text: string): string[];           <span class="c">// the files an instructions file brings in</span>
+  onlyImports(text: string): boolean;        <span class="c">// whether that's all the file does</span>
   agents?: {                                 <span class="c">// only for a vendor with agent files</span>
     dir: string;                             <span class="c">// from the workspace's root; holds &lt;name&gt;&lt;extension&gt;</span>
     extension: string;
@@ -273,10 +274,9 @@
     <div class="fn" id="skillsDir"><div class="fsig"><span>skillsDir: string</span><span class="pill need">required</span></div><p class="what">The folder in a repo where this vendor's agents keep skills. A skill is a folder with a <code>SKILL.md</code>, which says what it's for and how to do it, and any files it needs.</p><dl><dt>Read by</dt><dd><code>resolveGoal</code>, to find the skills an agent names, and the ones it can be offered</dd><dt>Example</dt><dd><code>".my-vendor/skills"</code>: the skill <code>api-style</code> is <code>.my-vendor/skills/api-style/SKILL.md</code></dd><dt>Note</dt><dd>Skills are also looked for in the shared <code>.agents/skills</code>, first. A vendor whose own folder is the shared one gives that</dd></dl></div>
     <div class="fn" id="instructionsFile"><div class="fsig"><span>instructionsFile: string</span><span class="pill need">required</span></div><p class="what">The file in a repo where people write instructions for this vendor's agents, such as how to build and test the code. Every agent the vendor runs is given it.</p><dl><dt>Read by</dt><dd><code>resolveGoal</code>, after the shared <code>AGENTS.md</code>, from the commit the work starts from. Without a worktree, from the folder</dd><dt>Example</dt><dd><code>"MY-VENDOR.md"</code>, at the repo's root</dd><dt>Engine then</dt><dd>Gives it to the runner in <a href="#t-request"><code>RunRequest.instructions</code></a>: the repo's for this vendor, then the goal's</dd></dl></div>
     <div class="fn" id="imports"><div class="fsig"><span>imports(text: string): string[]</span><span class="pill need">required</span></div><p class="what">Some vendors let an instructions file pull in other files, each in its own way of writing it. The engine can't know the syntax, so it asks: which files does this text bring in?</p><dl><dt>Called by</dt><dd><code>resolveGoal</code>, on <code>instructionsFile</code>'s text, and on each file it brings in, up to 5 deep</dd><dt>Gets</dt><dd>An instructions file's text</dd><dt>Returns</dt><dd>The paths, as written: relative to the file's folder. An empty list if it brings in none, or the vendor has no imports</dd><dt>Example</dt><dd><pre class="ex">imports("Follow @docs/style.md when writing code.")
-  → ["docs/style.md"]</pre></dd><dt>Engine then</dt><dd>Reads those files and puts them before this one, whose text it gives as it is, imports too. A file that's only imports is left out. Paths that leave the repo are skipped, so they can be returned</dd></dl></div>
-    <div class="fn" id="agents"><div class="fsig"><span>agents.read(text: string): VendorAgentResult</span><span class="pill opt">optional</span></div><p class="what">Some vendors let a repo define its own agents in files. A builder can copy one into a goal, so the engine asks the vendor to read the file into a goal's agent.</p><dl><dt>Called by</dt><dd><code>findRepoAgent</code> and <code>listRepoAgents</code>, for a builder. Never while running</dd><dt>Gets</dt><dd>The text of the file <code>dir/&lt;name&gt;&lt;extension&gt;</code>, such as <code>.my-vendor/agents/reviewer.md</code></dd><dt>Returns</dt><dd><code>{ ok: true, agent: <a href="#t-vendoragent">VendorAgent</a> }</code>, or <code>{ ok: false, errors }</code> saying what can't be used. The engine adds the file's name</dd><dt>Example</dt><dd><pre class="ex">→ { ok: true, agent: { model: "big-model",
-    tools: ["read"],
-    instructions: "You review code." } }</pre></dd><dt class="must">Vendor must</dt><dd>Refuse what a goal couldn't give, such as hooks, or a setting the runner can't enforce. Fields that only describe the agent can be ignored</dd></dl></div>
+  → ["docs/style.md"]</pre></dd><dt>Engine then</dt><dd>Reads those files and puts them before this one, whose text it gives as it is, imports too. Paths that leave the repo are skipped, so they can be returned</dd></dl></div>
+    <div class="fn" id="onlyImports"><div class="fsig"><span>onlyImports(text: string): boolean</span><span class="pill need">required</span></div><p class="what">A file that does nothing but bring in others, such as one that only points to <code>AGENTS.md</code>, has nothing in it for an agent. Only the vendor knows its syntax, so the engine asks.</p><dl><dt>Called by</dt><dd><code>resolveGoal</code>, on each text it gave to <code>imports</code></dd><dt>Gets</dt><dd>An instructions file's text</dd><dt>Returns</dt><dd><code>true</code> if there's nothing in it but imports. Always <code>false</code> if the vendor has no imports</dd><dt>Example</dt><dd><pre class="ex">onlyImports("@AGENTS.md")              → true
+onlyImports("@AGENTS.md\nUse pnpm.")   → false</pre></dd><dt>Engine then</dt><dd>If <code>true</code>, gives the files it brings in, but not the file itself</dd></dl></div>
     <div class="fn" id="checkTools"><div class="fsig"><span>checkTools(tools: Tools): void</span><span class="pill need">required</span></div><p class="what">A goal gives each agent tools in neutral words: <code>read</code>, <code>edit</code>, <code>shell</code> and so on. The engine asks: can your runner hold an agent to these? If not, the goal mustn't run.</p><dl><dt>Called by</dt><dd><code>resolveGoal</code>, for each agent, before anything runs</dd><dt>Gets</dt><dd>The agent's <a href="#t-tools"><code>Tools</code></a></dd><dt>Returns</dt><dd>Nothing, if it can. <b>Throws</b> an <code>Error</code> saying what it can't, if not; the goal is refused with that message</dd><dt>Example</dt><dd><pre class="ex">checkTools({ read: true, edit: true,
     shell: ["pnpm test"], search: false,
     fetch: false, skills: false })
@@ -284,6 +284,9 @@
   → throws "can't limit shell to commands", if not</pre></dd><dt class="must">Vendor must</dt><dd>Never accept tools and give the agent more. Refusing is safe; loosening isn't</dd><dt>Known gap</dt><dd>With a list of commands, Claude Code and Copilot also run some commands they think only read, within the folders the agent can read. That's accepted</dd></dl></div>
     <div class="fn" id="readsFiles"><div class="fsig"><span>readsFiles(tools: Tools): boolean</span><span class="pill need">required</span></div><p class="what">An agent uses a skill by reading its <code>SKILL.md</code>, and the files beside it. So the engine asks: with these tools, can the agent read files? If it can't, a goal that gives it skills it would have to open is refused.</p><dl><dt>Called by</dt><dd><code>resolveGoal</code>, for each agent, after <code>checkTools</code> accepted its tools</dd><dt>Gets</dt><dd>The agent's <code>Tools</code></dd><dt>Returns</dt><dd><code>true</code> if the agent can read files with them</dd><dt>Example</dt><dd><pre class="ex">readsFiles({ read: true, … })            → true
 readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine then</dt><dd>If <code>false</code>, refuses the <code>skills</code> tool, and skills with files beside their <code>SKILL.md</code>. A skill that's only a <code>SKILL.md</code> is still given: its text goes in the instructions</dd></dl></div>
+    <div class="fn wide" id="agents"><div class="fsig"><span>agents.read(text: string): VendorAgentResult</span><span class="pill opt">optional</span></div><p class="what">Some vendors let a repo define its own agents in files. A builder can copy one into a goal, so the engine asks the vendor to read the file into a goal's agent.</p><dl><dt>Called by</dt><dd><code>findRepoAgent</code> and <code>listRepoAgents</code>, for a builder. Never while running</dd><dt>Gets</dt><dd>The text of the file <code>dir/&lt;name&gt;&lt;extension&gt;</code>, such as <code>.my-vendor/agents/reviewer.md</code></dd><dt>Returns</dt><dd><code>{ ok: true, agent: <a href="#t-vendoragent">VendorAgent</a> }</code>, or <code>{ ok: false, errors }</code> saying what can't be used. The engine adds the file's name</dd><dt>Example</dt><dd><pre class="ex">→ { ok: true, agent: { model: "big-model",
+    tools: ["read"],
+    instructions: "You review code." } }</pre></dd><dt class="must">Vendor must</dt><dd>Refuse what a goal couldn't give, such as hooks, or a setting the runner can't enforce. Fields that only describe the agent can be ignored</dd></dl></div>
   </div>
   <h3>The types a Vendor uses</h3>
   <div class="two">
@@ -516,7 +519,7 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
     <div class="tl-ev"><span class="vcall v">skillsDir</span></div>
     <div class="tl-why">Where its agents' skills are, beside the shared folder</div>
     <div class="tl-where">instructions</div>
-    <div class="tl-ev"><span class="vcall v">instructionsFile</span><span class="vcall v">imports(text)</span><span class="ret">→ paths</span></div>
+    <div class="tl-ev"><span class="vcall v">instructionsFile</span><span class="vcall v">imports(text)</span><span class="ret">→ paths</span><span class="vcall v">onlyImports(text)</span><span class="ret">→ false</span></div>
     <div class="tl-why">Once per vendor, whatever number of agents use it</div>
     <div class="tl-where">each agent</div>
     <div class="tl-ev"><span class="vcall v">checkTools(tools)</span><span class="vcall v">readsFiles(tools)</span><span class="ret">→ true</span></div>

@@ -11,6 +11,8 @@ export interface Vendor {
   instructionsFile: string;
   /** The files an instructions file brings in, as written: relative to its folder. */
   imports(text: string): string[];
+  /** Whether that's all the file does: then there's nothing in it to give an agent. */
+  onlyImports(text: string): boolean;
   /** Its agent files, for a vendor that has them: where they are in a repo, and how to read one. */
   agents?: {
     /** From the workspace's root. Holds `<name><extension>`. */
@@ -51,6 +53,7 @@ export const VENDORS = new Map<string, Vendor>([
       skillsDir: ".claude/skills",
       instructionsFile: "CLAUDE.md",
       imports: claudeImports,
+      onlyImports: claudeOnlyImports,
       agents: { dir: ".claude/agents", extension: ".md", read: readClaudeAgent },
       checkTools: claudeTools,
       readsFiles: (tools) => claudeTools(tools).available.includes("Read"),
@@ -70,4 +73,10 @@ export function supportedRunners(): string[] {
 function claudeImports(text: string): string[] {
   const prose = text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "").replace(/`[^`\n]*`/g, "");
   return [...prose.matchAll(/(?<=^|\s)@([^\s`]+)/g)].map((m) => m[1]!).filter((written) => !written.startsWith("~"));
+}
+
+/** Whether every word is an import, as claudeImports finds them. */
+function claudeOnlyImports(text: string): boolean {
+  const words = text.split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((word) => /^@[^\s`~][^\s`]*$/.test(word));
 }

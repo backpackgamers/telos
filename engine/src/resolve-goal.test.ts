@@ -379,6 +379,26 @@ describe("the repo's", () => {
     write("app/CLAUDE.md", "@AGENTS.md\n");
     commit();
     expect(await repoInstructions()).toEqual(["For any agent."]);
+    write("app/CLAUDE.md", "@AGENTS.md\n\n@docs/nested.md @docs/nested.md\n");
+    commit();
+    expect(await repoInstructions()).toEqual(["For any agent.", "Nested."]);
+  });
+
+  it("instructions can be imported in a vendor's own way", async () => {
+    const claude = VENDORS.get("claude-code")!;
+    VENDORS.set("claude-code", {
+      ...claude,
+      imports: (text) => [...text.matchAll(/^include (.+)$/gm)].map((m) => m[1]!),
+      onlyImports: (text) => /^(include .+\s*)+$/.test(text),
+    });
+    try {
+      write("app/docs/style.md", "Style. @nested.md");
+      write("app/CLAUDE.md", "include docs/style.md\n");
+      commit();
+      expect(await repoInstructions()).toEqual(["Style. @nested.md"]);
+    } finally {
+      VENDORS.set("claude-code", claude);
+    }
   });
 
   it("skills are offered with the skills tool, but not the ones it's given", async () => {

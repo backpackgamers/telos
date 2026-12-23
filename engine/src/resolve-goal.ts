@@ -252,17 +252,16 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
       if (seen.has(file) || !(await files.exists(file))) return;
       seen.add(file);
       const text = await files.read(file);
-      let own = text;
-      if (follow && depth < MAX_IMPORT_DEPTH) {
+      const followed = follow && depth < MAX_IMPORT_DEPTH;
+      if (followed) {
         for (const written of vendor.imports(text)) {
-          own = own.replace(`@${written}`, "");
           const imported = path.posix.normalize(path.posix.join(path.posix.dirname(file), written));
           // Only the repo's own: what's outside it isn't in the commit.
           if (imported.startsWith("../") || imported === ".." || path.posix.isAbsolute(imported)) continue;
           await visit(imported, true, depth + 1);
         }
       }
-      if (own.trim()) texts.push(text.trim());
+      if (text.trim() && !(followed && vendor.onlyImports(text))) texts.push(text.trim());
     };
     // AGENTS.md has no way to import, so only the vendor's own files are followed.
     await visit(SHARED_INSTRUCTIONS_FILE, false, 0);
