@@ -305,24 +305,40 @@ records would report no tokens, and `maxTokens` would stop nothing. So it checks
 log against the two documented outputs:
 
 1. **stdout says when to look.** After each `model.call_finished` whose `outcome` is
-   `success`, expect one new `session.usage_record`. The log's last line may be half
-   written: read it again once it's whole.
+   `success`, expect one new `session.usage_record`, and none after an `error`. The
+   log's last line may be half written: read it again once it's whole.
 2. **No record within a few seconds is an error,** and stops the run: the runner can't
    enforce the limit, so it must not go on. The same if a record has no token counts.
 3. **Missing or incomplete cost is an error too,** at whichever call it happens, the
    last included. `costUsd` is optional for vendors that have no cost, but Copilot has
    it, in the same record as the tokens, so without it those can't be trusted either.
-   Say what was missing, and the `aiCreditsStatus`. Only `complete` has been seen: allow
-   another only once it's known to be harmless, such as one that's normal for a plan or
-   for a model used with one's own API key.
+   Say what was missing, and the `aiCreditsStatus`. With the person's own model provider
+   it's `unavailable` on every call, with no `copilotUsage`, so this refuses those runs
+   too. GitHub doesn't charge for them, and `isByok` in stdout's `model.call_final_result`
+   tells them apart, if they should be allowed one day. Allow any other status only once
+   it's known to be harmless.
 4. **The usage file has the final numbers.** For a reopened session, take away what the
    earlier runs used, kept in `session`. If they differ from the log's, the log was
    misread: `RunResult` has nowhere to put a warning yet.
 5. **A killed run writes no usage file,** and the call it was in may never be recorded.
    Report what the log has, with `tokens.complete: false`, as Claude Code's runner does.
 
-Not tried: whether a failed call gets a record, how compaction shows in these numbers,
-and how late records are on a slow or synced disk, or with several runs at once.
+**A failed call gets no record** (tried 2026-12-23, 1.0.129), and the usage file doesn't
+count it. stdout has `model.call_failure` and a `model.call_finished` with `outcome`
+`error`, then `assistant.turn_retry` if it tries again. The records' `sequence` has no gap.
+
+- Real calls: 9 runs whose first call got a 429 (12 were started close together), and one
+  call cut off while it was answering. All were retried and finished.
+- A fake model server: a 429, a 500 and a cut answer, once each, were retried. A 500 or a
+  cut every time was retried 5 times, then `session.error` and exit code 1. A 400 wasn't
+  retried.
+- **A cut call's tokens are lost.** The retry read 104 more tokens from the cache than
+  the call before had put there, so the cut call had been processed, but nothing says
+  what it used. Whether it's charged isn't known. So a run with failed calls can count
+  a little low, and the usage file can't show it.
+
+Not tried: how compaction shows in these numbers, and how late records are on a slow or
+synced disk, or with several runs at once.
 
 What a runner must refuse or work around:
 
