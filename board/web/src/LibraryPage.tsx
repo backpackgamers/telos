@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { send, type GoalSummary, type Library, type LibraryFile, type LibraryView, type Problem, type Setup } from "./api.ts";
 import { StarterSet } from "./AddProject.tsx";
 import { AgentForm } from "./AgentForm.tsx";
+import { LoopForm } from "./LoopForm.tsx";
 import { go, href } from "./router.ts";
 import { Errors, Status } from "./ui.tsx";
 
@@ -81,8 +82,7 @@ function FileEditor({ kind, file, template, setup, goals, reload }: { kind: Kind
   const [text, setText] = useState(file?.text ?? template);
   const [errors, setErrors] = useState<string[]>();
   const [saved, setSaved] = useState(false);
-  // Loops have no form yet.
-  const [asText, setAsText] = useState(kind === "loops");
+  const [asText, setAsText] = useState(false);
   const write = (to: string) => (setText(to), setSaved(false));
   const one = kind === "agents" ? "agent" : "loop";
   // Goals that haven't started get the library's copy when they do.
@@ -114,16 +114,14 @@ function FileEditor({ kind, file, template, setup, goals, reload }: { kind: Kind
           <h2>{file ? file.name : `A new ${one}`}</h2>
           {file && <span className="muted small mono">{file.file}</span>}
         </div>
-        {kind === "agents" && (
-          <div className="toggle" role="group" aria-label="Show">
-            <button type="button" className={asText ? "" : "on"} aria-pressed={!asText} onClick={() => setAsText(false)}>
-              Form
-            </button>
-            <button type="button" className={asText ? "on" : ""} aria-pressed={asText} onClick={() => setAsText(true)}>
-              Markdown
-            </button>
-          </div>
-        )}
+        <div className="toggle" role="group" aria-label="Show">
+          <button type="button" className={asText ? "" : "on"} aria-pressed={!asText} onClick={() => setAsText(false)}>
+            Form
+          </button>
+          <button type="button" className={asText ? "on" : ""} aria-pressed={asText} onClick={() => setAsText(true)}>
+            {kind === "agents" ? "Markdown" : "YAML"}
+          </button>
+        </div>
       </header>
       <div className="body stack">
         <label className="field">
@@ -136,6 +134,8 @@ function FileEditor({ kind, file, template, setup, goals, reload }: { kind: Kind
             <span>{kind === "agents" ? "Markdown: its settings between the --- lines, then its instructions" : "YAML"}</span>
             <textarea className="input code" spellCheck={false} value={text} onChange={(e) => write(e.target.value)} />
           </label>
+        ) : kind === "loops" ? (
+          <LoopForm text={text} onChange={write} onText={() => setAsText(true)} />
         ) : (
           <AgentForm text={text} onChange={write} setup={setup} onText={() => setAsText(true)} />
         )}

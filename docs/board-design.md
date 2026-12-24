@@ -552,15 +552,16 @@ in the same commit as the code. [board/README.md](../board/README.md) says how t
 use the board. `pnpm dev` restarts it when the code changes, which interrupts a goal that's
 running, so check that none is before editing.
 
-**Next:** item 4, a form for loops. Waiting (item 1) adds little until there are
-several projects.
+**Next:** nothing is chosen. Search (item 2), with leaving old goals out of the query (item 5), is
+suggested, since the board reads and sends every goal now. Waiting (item 1) adds little
+until there are several projects.
 
 **Built, as of 2026-12-24:**
 
 - **Projects,** with settings as a form or YAML, plugins, and a Branches tab to switch
   branch, make one, push it and delete branches. Goals' are under the ones they started from,
   and can be merged there.
-- **The library:** agents, as a form or their Markdown, and loops in YAML. An empty one is
+- **The library:** agents and loops, each as a form or its text, in Markdown and YAML. An empty one is
   offered the starter set, the files in `builder/starter/`: a coder, a reviewer, and the
   loops `build-and-review` and `build-and-approve`.
 - **Settings:** agents, loops, and Doctor, which says if git and each vendor are ready.
@@ -598,31 +599,28 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 2. Search, with FTS5, over titles, objectives and results.
 3. More in Settings, which has only agents, loops and Doctor: choosing the library's folder, how
    long to keep detail, and backups with `VACUUM INTO`.
-4. A form for loops, beside their text, as agents and projects have. The builder's
-   `agent-edit.ts` and `project-edit.ts` read and change one part, and leave the rest of the
-   text as it was.
 
 **Keeping things tidy:**
-5. Keep detail for a while: drop old goals' events and prompts, but keep their
+4. Keep detail for a while: drop old goals' events and prompts, but keep their
    summaries.
-6. Search finds the finished goals that have left the board. How long they stay, 7 days
+5. Search finds the finished goals that have left the board. How long they stay, 7 days
     now, becomes a setting (item 3).
     Leave them out in the database's query, too: now every goal is read and sent, and the
     page hides the old ones. "Show older" would ask for those.
 
 **The CLI:**
-7. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+6. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-8. The engine doesn't save a goal's base in its progress, so the board reads it from
+7. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-9. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
+8. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
     (diffs, for the board) both list what changed since a commit. One could use the other.
-10. A cost under a cent shows as $0.00.
-11. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
+9. A cost under a cent shows as $0.00.
+10. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
     only shown.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after

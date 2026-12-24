@@ -63,7 +63,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   team or an agent file that lists them is an error.
 - **An agent's file as a form:** `agentFields` reads its parts, and `editAgent` and
   `editAgentTool` change one and leave the rest of the text, comments too. A page can
-  import them, from `@telos/builder/agent-edit`.
+  import them, from `@telos/builder/agent-edit`. `loopSteps`, `editStep`, `editGate` and the
+  others in `@telos/builder/loop-edit` do the same for a loop.
 - **The library** (`readLibrary`, `saveLibraryFile`, `addStarterSet`) is a folder of
   agent files and loops that the board keeps. Building looks nothing up in it: the board
   writes a team with `newTeam`, naming each agent's file from `libraryAgent`, and gives the

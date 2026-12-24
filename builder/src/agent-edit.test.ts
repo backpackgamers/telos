@@ -39,6 +39,8 @@ it("changes only what's asked, and keeps comments", () => {
   expect(editAgent(CODER, { model: "opus" })).toBe(CODER.replace("model: haiku", "model: opus"));
   expect(editAgent(editAgent(CODER, { model: "" }), { model: "opus" })).toBe(CODER.replace("model: haiku", "model: opus"));
   expect(editAgent(CODER, { instructions: "You test." })).toBe(`${CODER.slice(0, CODER.indexOf("You code."))}You test.\n`);
+  const listed = CODER.replace("You code.", "Rules:\n- one");
+  expect(editAgent(listed, { model: "opus" })).toBe(listed.replace("model: haiku", "model: opus"));
   expect(editAgentTool(CODER, "edit", false)).toBe(CODER.replace("  - edit\n", ""));
   expect(editAgentTool(CODER, "search", true)).toBe(CODER.replace("own\n", "own\n  - search\n"));
   expect(editAgentTool(CODER, "shell", ["${test}", "pnpm lint"])).toBe(CODER.replace('"git diff*"', '"pnpm lint"'));

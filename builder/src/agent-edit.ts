@@ -3,6 +3,7 @@
 // what's right in an agent is checkLibraryFile's.
 import { FRONTMATTER } from "@telos/engine/agent-file";
 import { isMap, isScalar, isSeq, parseDocument, type Document, type Scalar, type YAMLSeq } from "yaml";
+import { setText, yamlText } from "./yaml-text.ts";
 
 export const AGENT_TOOLS = ["read", "edit", "shell", "search", "fetch", "skills"] as const;
 export type AgentTool = (typeof AGENT_TOOLS)[number];
@@ -50,13 +51,7 @@ export function agentFields(text: string): { ok: true; fields: AgentFields } | {
 export function editAgent(text: string, change: Partial<Omit<AgentFields, "tools">>): string {
   const { instructions, skills, ...names } = change;
   return edit(text, instructions, (doc) => {
-    for (const [key, value] of Object.entries(names)) {
-      if (doc.get(key) === value) continue;
-      doc.set(key, value);
-      // Quoted only if it needs to be, whatever was there before.
-      const node = doc.get(key, true);
-      if (isScalar(node)) node.type = "PLAIN";
-    }
+    for (const [key, value] of Object.entries(names)) setText(doc, [key], value);
     if (skills?.length === 0) doc.delete("skills");
     else if (skills) setList(doc, listAt(doc, "skills"), skills);
   });
@@ -89,7 +84,7 @@ function edit(text: string, instructions: string | undefined, change: (doc: Docu
   const { open, close, doc } = parts;
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   change(doc);
-  const settings = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd();
+  const settings = yamlText(doc, parts.settings).trimEnd();
   const below = instructions === undefined ? parts.below : `\n${instructions}${instructions.endsWith("\n") ? "" : "\n"}`;
   return [open, settings, close, below].map((part) => part.replaceAll("\r\n", "\n").replaceAll("\n", eol)).join("");
 }
@@ -102,6 +97,7 @@ function split(text: string) {
   const at = text.indexOf("\n") + 1;
   return {
     open: text.slice(0, at),
+    settings,
     doc: parseDocument(settings.replaceAll("\r\n", "\n")),
     close: text.slice(at + settings.length, text.length - below.length),
     below,
