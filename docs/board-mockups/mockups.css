@@ -160,7 +160,7 @@ pre.block {
 /* A limit's meter: sky while there's room, amber past 80%, rose at the limit. */
 .meter { height: 5px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 4px; }
 .meter > i { display: block; height: 100%; width: var(--v); border-radius: inherit; background: var(--status-working); }
-.meter.near > i { background: var(--status-reviewing); }
+.meter.near > i { background: var(--status-waiting); }
 .meter.full > i { background: var(--status-error); }
 /* One pip per round, colored by how it went, like the rounds grid. Empty pips are rounds left. */
 .pips { display: flex; gap: 4px; margin-top: 4px; }
