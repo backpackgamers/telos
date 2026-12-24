@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { send, type BranchesView, type ProjectSummary, type CompleteGoal } from "./api.ts";
 import { BranchList } from "./BranchList.tsx";
-import { href } from "./router.ts";
 import { Errors, Icon, Pushed } from "./ui.tsx";
 
 interface Props {
@@ -32,8 +31,8 @@ function useSwitch({ project, switched, reload }: Props) {
   return { busy, setBusy, errors, setErrors, change };
 }
 
-/** Above the project's tabs: the branch new goals start from, what's wrong with it or left to do, and pushing it. */
-export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed goals to merge into it. */ unmerged: CompleteGoal[]; /** Missing where branches are shown already. */ onChange?: (() => void) | undefined }) {
+/** At the top of the project's Workspace tab: the branch new goals start from, what's wrong with it or left to do, and pushing it. */
+export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed goals to merge into it. */ unmerged: CompleteGoal[]; /** Opens the Branches tab. */ onChange: () => void }) {
   const { project, found, unsaved, reload } = props;
   const { base, current, canPush, unpushed, blocked } = found;
   const { busy, setBusy, errors, setErrors, change } = useSwitch(props);
@@ -62,20 +61,18 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
         </div>
         <div className="row">
           {unmerged.length > 0 && (
-            <a className="btn small to-merge" href={unmerged.length === 1 ? href("p", project.id, "g", unmerged[0]!.id) : href("p", project.id)} title={`Passed, and not merged into ${base} yet:\n${unmerged.map((g) => g.title).join("\n")}`}>
+            <button className="btn small to-merge" onClick={onChange} title={`Passed, and not merged into ${base} yet:\n${unmerged.map((g) => g.title).join("\n")}`}>
               <Icon name="merge" /> {unmerged.length} to merge
-            </a>
+            </button>
           )}
           {canPush && (
             <button className={`btn small${unpushed ? " primary" : ""}`} onClick={() => (setPushing({ squash: false, message: "" }), setPushed(undefined), setErrors(undefined))} disabled={busy || unsaved || !!pushing} title={`Push ${base}, with the goals merged into it, for one pull request.${unpushed ? " It has changes that weren't pushed." : ""}`}>
               Push branch
             </button>
           )}
-          {onChange && (
-            <button className="btn small" onClick={onChange}>
-              Change
-            </button>
-          )}
+          <button className="btn small" onClick={onChange}>
+            Change
+          </button>
         </div>
       </div>
       {blocked && <div className="notice small">Goals can't start: this project's guardrails require a feature branch, and {base} isn't one.</div>}

@@ -39,8 +39,7 @@ export async function branchChanges(folder: string, branch: string, base: string
   const from = known ? start : (await runGit(folder, ["merge-base", base, branch])).stdout.trim();
   if (!from) return { ok: false, error: `${branch} and ${base} have no commit in common` };
   const merged = (await runGit(folder, ["merge-base", "--is-ancestor", branch, base])).ok;
-  const commits = Number((await runGit(folder, ["rev-list", "--count", `${base}..${branch}`])).stdout.trim());
-  return { ok: true, changes: { branch, base, commits, merged, files: await changesBetween(folder, from, branch) } };
+  return { ok: true, changes: { branch, base, commits: await commitsAhead(folder, branch, base), merged, files: await changesBetween(folder, from, branch) } };
 }
 
 /** What changed from one commit to another, a file at a time. Throws if the repo doesn't have them. */
@@ -65,6 +64,11 @@ export async function changesBetween(folder: string, from: string, to: string): 
   return files;
 }
 
+/** How many commits `branch` has that `base` doesn't. */
+export async function commitsAhead(folder: string, branch: string, base: string): Promise<number> {
+  return Number((await gitOrThrow(folder, ["rev-list", "--count", `${base}..${branch}`])).trim());
+}
+
 /** Whether `into` has every commit of `branch`. True if there's no such branch, so nothing to merge. */
 export async function isMerged(folder: string, branch: string, into: string): Promise<boolean> {
   return !(await hasBranch(folder, branch)) || (await runGit(folder, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, into])).ok;
@@ -73,11 +77,10 @@ export async function isMerged(folder: string, branch: string, into: string): Pr
 /** Those of `branches` with work that the branch `into` doesn't have. None if there's no such branch. */
 export async function unmergedInto(folder: string, into: string, branches: string[]): Promise<string[]> {
   const found = await runGit(folder, ["for-each-ref", "--format=%(refname:lstrip=2)", `--no-merged=refs/heads/${into}`, "refs/heads"]);
-  const unmerged: string[] = [];
-  for (const branch of found.ok ? found.stdout.split("\n").map((line) => line.trim()) : []) {
-    if (branches.includes(branch) && !(await addsNothing(folder, `refs/heads/${branch}`, `refs/heads/${into}`))) unmerged.push(branch);
-  }
-  return unmerged;
+  const ahead = found.ok ? found.stdout.split("\n").map((line) => line.trim()).filter((branch) => branches.includes(branch)) : [];
+  // Together, since a repo can have many and each takes git a while.
+  const nothing = await Promise.all(ahead.map((branch) => addsNothing(folder, `refs/heads/${branch}`, `refs/heads/${into}`)));
+  return ahead.filter((_, i) => !nothing[i]);
 }
 
 /** Whether merging `commit` would change nothing in `into`: it has its commits, or the same changes, as after a squash. */

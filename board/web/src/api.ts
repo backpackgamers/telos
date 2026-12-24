@@ -72,6 +72,14 @@ export function useOnReturn(reload: () => Promise<void>): void {
   }, [reload]);
 }
 
+/** Merges a complete goal's branch into its base, in the project's folder. Asks you first: undefined if you say no. */
+export async function mergeGoal(id: string, { branch, base }: { branch: string; base: string }): Promise<{ ok: true; text: string } | { ok: false; errors: string[]; /** The ones in conflict, or in the way. */ files?: string[] } | undefined> {
+  if (!confirm(`Merge ${branch} into ${base}, in the project folder?`)) return undefined;
+  const done = await send<{ kind: string; commits: number }>("POST", `/api/goals/${id}/merge`);
+  if (!done.ok) return done;
+  return { ok: true, text: done.kind === "up-to-date" ? `${base} already has it.` : `Merged into ${base}${done.kind === "fast-forward" ? ", fast-forward" : ", with a merge commit"}. Nothing was pushed.` };
+}
+
 /**
  * Deletes a branch on this computer, with its worktree if it's a goal's. Asks you first, and
  * again if the server says there's something to lose. Undefined if you say no.

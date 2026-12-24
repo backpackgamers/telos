@@ -5,7 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunRequest, RunResult } from "@telos/engine";
-import { asWritten, columnOf, type Update } from "./board.ts";
+import { asWritten, columnOf, type BranchesView, type Update } from "./board.ts";
 import { fakeRunner, TestBoard, writeAndFinish } from "./testing.ts";
 
 /** What the fake agent does each time it runs. By default, writes a file and finishes. */
@@ -479,7 +479,7 @@ describe("a passed goal", () => {
     const id = await passed();
     const { id: projectId } = t.board.projects()[0]!;
     expect(await t.board.switchProject(projectId, "feature", { create: true })).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature\n") });
-    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], inWorktrees: ["goals/make-it-work"], mainBranches: ["main"], canPush: true, unpushed: false, blocked: false, goals: [expect.objectContaining({ id, branch: "goals/make-it-work" })] });
+    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], inWorktrees: ["goals/make-it-work"], mainBranches: ["main"], canPush: true, unpushed: false, blocked: false, goals: [expect.objectContaining({ id, branch: "goals/make-it-work", base: "main", commits: 1, canMerge: false })] }); // not checked out
     expect(await t.board.pushProject(projectId)).toMatchObject({ ok: false, errors: [expect.stringContaining("no remote")] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
     // One that started before keeps its base.
@@ -495,16 +495,17 @@ describe("a passed goal", () => {
     await t.board.moveGoal(id, "ready");
     await t.until(id, "waiting");
     const its = { id, projectId, title: "Make it work", branch: "goals/make-it-work" };
-    expect(await t.board.branches(projectId)).toMatchObject({ goals: [{ ...its, canDelete: false }] });
+    expect(await t.board.branches(projectId)).toMatchObject({ goals: [{ ...its, canMerge: false, canDelete: false }] });
     expect(await t.board.deleteBranch(projectId, "goals/make-it-work", { force: true })).toEqual({ ok: false, errors: ['the goal "Make it work" needs it until it\'s complete'] });
     t.board.approve(id, { approved: true });
     await t.until(id, "passed");
-    expect(await t.board.branches(projectId)).toMatchObject({ goals: [{ ...its, canDelete: true }] });
+    expect(await t.board.branches(projectId)).toMatchObject({ goals: [{ ...its, base: "feature", commits: 1, canMerge: true, canDelete: true }] });
     expect(await t.board.deleteBranch(projectId, "feature", { force: true })).toMatchObject({ ok: false, errors: [expect.stringContaining("goals start from feature")] });
     await t.board.switchProject(projectId, "main", { create: false });
     expect(await t.board.deleteBranch(projectId, "feature", { force: false })).toEqual({ ok: false, errors: ['the goal "Make it work" started from it and isn\'t merged into it'], asks: true });
     expect(await t.board.deleteBranch(projectId, "feature", { force: true })).toMatchObject({ ok: true, commit: expect.any(String) });
-    expect(await t.board.branches(projectId)).toMatchObject({ branches: ["main"] });
+    const { goals } = (await t.board.branches(projectId)) as BranchesView;
+    expect(goals).toEqual([{ ...its, base: "feature", canMerge: false, canDelete: true }]); // no base to count from
   });
 
   it("has its branch deleted with its worktree, asking first if there's work to lose", async () => {

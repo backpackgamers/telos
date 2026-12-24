@@ -61,7 +61,7 @@ import {
   type Setup,
   type Step,
 } from "@telos/engine";
-import { branchChanges, branchesOf, changesBetween, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange } from "@telos/git";
+import { branchChanges, branchesOf, changesBetween, commitsAhead, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange } from "@telos/git";
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
@@ -177,6 +177,12 @@ export interface GoalsBranch {
   projectId: string;
   title: string;
   branch: string;
+  /** The branch it started from. */
+  base: string;
+  /** Commits with work the base doesn't have. Missing if the repo no longer has the base. */
+  commits?: number;
+  /** It's complete, with work to merge, and the project's folder is on its base. */
+  canMerge: boolean;
   /** Not while the goal can still run, since it needs it. */
   canDelete: boolean;
 }
@@ -366,7 +372,23 @@ export class Board {
     if (!found.ok) return found;
     const there = new Set([...found.branches, ...found.inWorktrees]);
     const goals = this.#goalBranches(project).filter((g) => there.has(g.branch));
-    return { ...found, goals: goals.map(({ row, branch }) => ({ id: row.id, projectId: row.projectId, title: row.title, branch, canDelete: this.#canDeleteBranch(row) })) };
+    const bases = [...new Set(goals.map((g) => g.base))].map((base) => goals.filter((g) => g.base === base));
+    const unmerged = new Set((await Promise.all(bases.map((its) => unmergedInto(its[0]!.folder, its[0]!.base, its.map((g) => g.branch))))).flat());
+    return {
+      ...found,
+      goals: await Promise.all(
+        goals.map(async ({ row, folder, branch, base }) => ({
+          id: row.id,
+          projectId: row.projectId,
+          title: row.title,
+          branch,
+          base,
+          ...(there.has(base) && { commits: unmerged.has(branch) ? await commitsAhead(folder, branch, base) : 0 }),
+          canMerge: isComplete(row) && !this.#active.has(row.id) && unmerged.has(branch) && base === found.current,
+          canDelete: this.#canDeleteBranch(row),
+        })),
+      ),
+    };
   }
 
   /** The branches of every project's goals in this one's folder: two projects can have the same one. */

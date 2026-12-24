@@ -559,7 +559,8 @@ several projects. Not chosen yet.
 **Built, as of 2026-12-24:**
 
 - **Projects,** with settings as a form or YAML, plugins, and a Branches tab to switch
-  branch, make one, push it and delete branches, goals' too.
+  branch, make one, push it and delete branches. Goals' are under the ones they started from,
+  and can be merged there.
 - **The library:** agents in Markdown, loops in YAML, edited as text. An empty one is
   offered the starter set, the files in `builder/starter/`: a coder, a reviewer, and the
   loops `build-and-review` and `build-and-approve`.

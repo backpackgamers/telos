@@ -64,18 +64,18 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
           </div>
           <span className="muted small">The project's settings, for goals that haven't started</span>
         </div>
-        {branchesLoading && (
-          <section className="card branch-loading" aria-label="Reading the project's branches">
-            <Loader />
-          </section>
-        )}
-        {branching && !branchesLoading && <BranchBar key={branching.found.base} {...branching} unmerged={complete.data?.filter((g) => g.passed && g.branch?.unmerged && g.branch.base === branching.found.base) ?? []} onChange={tab === "branches" ? undefined : () => setTab("branches")} />}
         <Tabs<Tab>
           tabs={[["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"], ["plugins", "Plugins"], ["branches", "Branches"], ["file", <span className="row" style={{ gap: 6 }} title="The project file, as text"><Icon name="code" />YAML</span>]]}
           end="file"
           value={tab}
           onChange={setTab}
         />
+        {tab === "workspace" && branchesLoading && (
+          <section className="card branch-loading" aria-label="Reading the project's branches">
+            <Loader />
+          </section>
+        )}
+        {tab === "workspace" && branching && !branchesLoading && <BranchBar key={branching.found.base} {...branching} unmerged={complete.data?.filter((g) => g.passed && g.branch?.unmerged && g.branch.base === branching.found.base) ?? []} onChange={() => setTab("branches")} />}
         {tab === "branches" ? (
           branching ? (
             <BranchPanel {...branching} />

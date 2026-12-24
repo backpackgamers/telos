@@ -364,9 +364,23 @@ button.part:hover { border-color: color-mix(in srgb, var(--text-secondary) 60%, 
 .btn.show-more-button { justify-self: start; padding-left: 0; }
 
 /* Diff */
-.branches { max-height: 60vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
-.branches > div + div { border-top: 1px solid var(--border); }
+.branches { border: 1px solid var(--border); border-radius: 8px; }
+.branches > div + div, .branches-from > div { border-top: 1px solid var(--border); }
+.branches-from { margin-left: 20px; border-left: 1px solid var(--border); }
 .branch-row { padding: 8px 10px; }
+/* Each button in a column of its own, down every list, whichever a branch has. */
+.branch-actions { display: grid; grid-template-columns: auto repeat(3, 32px); }
+.branch-actions > .muted { grid-column: 1; }
+.branch-actions > .btn { justify-content: center; padding: 5px 0; }
+.branch-actions > .btn[aria-expanded="true"] { background: var(--surface-hover); }
+.branch-actions > :is(.switch, .merge) { grid-column: 2; }
+.branch-actions > .merge { color: var(--status-waiting-text); }
+.branch-actions > .changes { grid-column: 3; }
+.branch-actions > .danger { grid-column: 4; }
+@media (max-width: 640px) {
+  .spread.branch-row > .row { justify-content: start; }
+  .spread.branch-row > .branch-actions { flex: 1; grid-template-columns: 1fr repeat(3, 32px); }
+}
 .branch-work { padding: 0 10px 10px; }
 .files { display: grid; gap: 2px; }
 .file-row { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }

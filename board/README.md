@@ -113,7 +113,7 @@ instead, and links to the page to open one on GitHub. It never forces.
 To put several goals in one pull request, make a branch for them in the project's
 **Branches** tab. It starts from the repo's default branch unless you choose another. **Create and
 switch** checks it out in the project folder and sets `base` in the
-project file, so new goals start from it and merge into it. The bar above the project's tabs shows it, and what
+project file, so new goals start from it and merge into it. The top of the **Workspace** tab shows it, and what
 would stop goals from using it. It also counts the
 passed goals still to be merged into it. **Push branch** there, highlighted
 when there are changes to push, pushes it with the goals
@@ -123,9 +123,12 @@ The project's other settings are forms over its project file, which the **YAML**
 saved together. A form changes only its own value in the text. **Plugins** says which
 skills each folder gives, or why it can't be used.
 
-The **Branches** tab lists the project's branches, and its goals' own, which can be deleted once
-the goal is complete. **Changes** shows what one has
-that the main branch doesn't, and **Delete** deletes it on this computer, not on the remote.
+The **Branches** tab lists the project's branches, with each goal's under the branch it
+started from, and what it still has to merge: the merge icon does that, as **Merge into** does, once the goal is
+complete and the project's folder is on that branch. The others are listed on their own, since git
+doesn't keep where a branch started. A goal's branch can be deleted once the goal is
+complete. **Changes** shows what a goal's branch has that its base doesn't, or what another
+has that the main branch doesn't, and **Delete** deletes it on this computer, not on the remote.
 It asks again if work would be lost, and says how to bring the branch back.
 
 To stop goals from starting from `main` at all, set `requireFeatureBranch` to `true` in the

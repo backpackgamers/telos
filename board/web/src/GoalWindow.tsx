@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { choiceText, deleteBranch, loopOf, nameOf, send, useFetched, useGoal, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
+import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
@@ -560,13 +560,10 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
   }
   const { changes } = found.data;
   const merge = async () => {
-    if (!confirm(`Merge ${changes.branch} into ${changes.base}, in the project folder?`)) return;
     setMerging({ busy: true });
-    const merged = await send<{ kind: string; commits: number }>("POST", `/api/goals/${goal.id}/merge`);
-    if (merged.ok) setMerging({ done: merged.kind === "up-to-date" ? `${changes.base} already has it.` : `Merged into ${changes.base}${merged.kind === "fast-forward" ? ", fast-forward" : ", with a merge commit"}. Nothing was pushed.` });
-    // A conflict, or what's in the way, names its files.
-    else setMerging({ error: merged.errors.join("; "), ...("files" in merged && Array.isArray(merged.files) && { files: merged.files as string[] }) });
-    await Promise.all([reload(), onMerged()]);
+    const merged = await mergeGoal(goal.id, changes);
+    if (merged) await Promise.all([reload(), onMerged()]);
+    setMerging(!merged ? {} : merged.ok ? { done: merged.text } : { error: merged.errors.join("; "), ...(merged.files && { files: merged.files }) });
   };
   const push = async () => {
     if (!confirm(`Push ${changes.branch} to the repo's remote?`)) return;
