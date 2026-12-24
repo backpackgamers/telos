@@ -265,7 +265,7 @@ function Picker({ label, none, value, onChange, loaded, parts }: PickerProps) {
             {parts
               .filter((p) => p.dir === dir)
               .map((p) => (
-                <option key={choiceValue(p.choice)} value={choiceValue(p.choice)}>
+                <option key={choiceValue(p.choice)} value={choiceValue(p.choice)} className={p.wrong ? "wrong" : undefined}>
                   {nameOf(p.choice)}
                   {p.wrong && ` (${p.wrong})`}
                 </option>

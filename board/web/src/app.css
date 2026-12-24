@@ -89,6 +89,26 @@ input.input, select.input, textarea.input {
   border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
   font: inherit;
 }
+/* A dropdown's open list, in the board's colors, where the browser can. Elsewhere it's the browser's own. */
+@supports (appearance: base-select) {
+  select.input, select.input::picker(select) { appearance: base-select; }
+  select.input { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+  select.input:hover, select.input:open { border-color: color-mix(in srgb, var(--text-secondary) 45%, var(--border)); }
+  select.input::picker-icon { content: ""; flex: none; width: 7px; height: 7px; margin: -4px 4px 0 10px; border: solid var(--text-secondary); border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+  select.input::picker(select) {
+    margin: 4px 0; padding: 6px; max-height: 360px; overflow-y: auto;
+    border: 1px solid color-mix(in srgb, var(--text-secondary) 30%, var(--raised)); border-radius: 10px; background: var(--raised); color: var(--text-primary);
+    box-shadow: 0 16px 32px rgb(0 0 0 / .45); font-size: 13.5px;
+  }
+  select.input option { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  select.input option:hover, select.input option:focus-visible { background: color-mix(in srgb, var(--text-secondary) 22%, var(--raised)); outline: none; }
+  select.input option:checked { background: var(--primary-selected); color: var(--status-working-text); }
+  select.input option:checked:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--primary) 35%, var(--primary-selected)); }
+  select.input option::checkmark { order: 1; margin-left: auto; }
+  select.input optgroup { margin-top: 6px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--text-secondary) 20%, var(--raised)); color: var(--text-secondary); font: 400 11.5px ui-monospace, "Cascadia Code", Consolas, monospace; text-indent: 6px; }
+  select.input optgroup option { text-indent: 0; color: var(--text-primary); font: 13.5px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  select.input option[value=""], select.input optgroup option.wrong { color: var(--text-secondary); }
+}
 textarea.input { resize: vertical; min-height: 80px; }
 textarea.input.code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
 .hint { font-size: 12px; color: var(--text-secondary); }
