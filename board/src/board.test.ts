@@ -575,7 +575,7 @@ describe("the library", () => {
     expect(asWritten(path.join(homedir(), ".telos", "agents"))).toBe("~/.telos/agents");
     expect(asWritten(path.resolve(homedir(), "..", "shared"))).toBe(path.resolve(homedir(), "..", "shared").replaceAll(path.sep, "/"));
     expect(await t.board.saveLibraryFile("agents", "broken", "---\nkind: Agent\n---\nx")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
-    expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/build-and-review"] });
+    expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/build-and-approve", "loops/build-and-review"] });
     // Its agents name the runner there is, and nothing is saved as a default.
     expect(readFileSync(t.at("config/agents/coder.md"), "utf8")).toContain("\nrunner: claude-code\n");
     expect(existsSync(t.at("config/config.yaml"))).toBe(false);

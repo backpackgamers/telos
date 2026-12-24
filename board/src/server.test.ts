@@ -207,7 +207,7 @@ it("has projects and the library", async () => {
   expect((await send("PUT", "/api/library/agents/tester", { text: "kind: Agent" })).status).toBe(400);
   expect(await json(send("DELETE", "/api/library/agents/tester"))).toEqual({ ok: true });
   expect((await send("DELETE", "/api/library/agents/tester")).status).toBe(404);
-  expect(await json(post("/api/library/starter"))).toMatchObject({ ok: true, added: ["agents/reviewer", "loops/build-and-review"] });
+  expect(await json(post("/api/library/starter"))).toMatchObject({ ok: true, added: ["agents/reviewer", "loops/build-and-approve", "loops/build-and-review"] });
 
   expect(await json(send("DELETE", `/api/projects/${id}`))).toEqual({ ok: true });
   expect(await json(fetch(`${base}/api/projects`))).toEqual([]);

@@ -184,7 +184,8 @@ agents:
 
 **What went:** the Agents kind and its `plugins`, `agents: { roles }` and `libraryAgent`
 in the builder, `<team>/<agent>` names on the board, and `--agents` in the CLI. The
-starter set became two agent files, a coder and a reviewer, and a loop.
+starter set became two agent files, a coder and a reviewer, and a loop. It has since got a
+second loop, `build-and-approve`, where you judge the work.
 
 **Why not the others we weighed:**
 - **Agents files cascading,** later ones replacing roles: for the board to choose one

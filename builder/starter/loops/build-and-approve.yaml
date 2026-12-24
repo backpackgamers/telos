@@ -1,0 +1,10 @@
+apiVersion: goals/v1alpha1
+kind: Loop
+steps:
+  - id: build
+    agent: coder
+    prompt: Do what the objective says, with tests.
+    gates:
+      - type: check
+        command: ${test} # from the project's vars
+      - type: approval # you look at the changes, and approve them or send them back

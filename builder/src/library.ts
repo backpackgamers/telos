@@ -2,6 +2,7 @@
 // project. Reads what's there, checks and saves its files, adds a starter set, and starts
 // new files, teams and projects. The board and the telos command use it, so what a file
 // means is decided here, not in either.
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseFile, type FileResult } from "@telos/engine";
@@ -160,58 +161,26 @@ const pick = (models: string[], has: string[] | undefined) => (has ? (models.fin
 /** Runners the starter set has models for. */
 export const starterRunners = Object.keys(STARTER_MODELS);
 
-/** A coder and a reviewer, and a loop for them, to change as you like. `has`: every model the runner has here, if that's known. */
+const STARTER = path.join(import.meta.dirname, "../starter");
+
+/**
+ * The agents and loops in `starter/`, to change as you like. The files name Claude Code and
+ * its models; the agents get `runner`, and a model of its. `has`: every model it has here,
+ * if that's known.
+ */
 export function starterSet(runner: string, has?: string[]): { agents: Record<string, string>; loops: Record<string, string> } {
   const models = STARTER_MODELS[runner];
   if (!models) throw new Error(`there's no starter set for the runner "${runner}"; there is for ${starterRunners.join(", ")}`);
+  const read = (kind: LibraryKind) => {
+    const { extension } = FILES[kind];
+    const names = readdirSync(path.join(STARTER, kind)).filter((f) => f.endsWith(extension)).map((f) => f.slice(0, -extension.length));
+    return names.map((name): [string, string] => [name, readFileSync(fileOf(STARTER, kind, name), "utf8")]);
+  };
+  const forRunner = (name: string, text: string) =>
+    text.replace(/^runner: .*$/m, `runner: ${runner}`).replace(/^model: .*$/m, `model: ${pick(name === "reviewer" ? models.reviewer : models.coder, has)}`);
   return {
-    agents: {
-      coder: `---
-apiVersion: goals/v1alpha1
-kind: Agent
-runner: ${runner}
-model: ${pick(models.coder, has)}
-tools:
-  - read
-  - edit
-  - shell: ["\${test}", "git diff*", "git status*"] # \${test} is each project's own test command
----
-
-You are a careful engineer. You keep changes small, match the code around them, and
-add tests for what you change. Run \${test} before you finish.
-Create and change files with your edit tools. The shell runs only the commands you're
-allowed; if one is refused, your other tools still work.
-`,
-      reviewer: `---
-apiVersion: goals/v1alpha1
-kind: Agent
-runner: ${runner}
-model: ${pick(models.reviewer, has)}
-tools:
-  - read
-  - shell: ["git diff*", "git log*", "git show*"]
----
-
-You review changes for bugs, missing tests and code that doesn't match the code around
-it. Point to the file and line of each problem, worst first. Pass the work when nothing
-needs to change.
-`,
-    },
-    loops: {
-      "build-and-review": `apiVersion: goals/v1alpha1
-kind: Loop
-steps:
-  - id: build
-    agent: coder
-    prompt: Do what the objective says, with tests.
-    gates:
-      - type: check
-        command: \${test} # from the project's vars
-      - type: review
-        agent: reviewer
-        prompt: Review the changes for bugs and missing tests.
-`,
-    },
+    agents: Object.fromEntries(read("agents").map(([name, text]) => [name, forRunner(name, text)])),
+    loops: Object.fromEntries(read("loops")),
   };
 }
 
