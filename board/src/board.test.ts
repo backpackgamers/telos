@@ -64,12 +64,12 @@ describe("goals", () => {
     const id = added.ok ? added.id : "";
     expect(await t.board.goal(id)).toMatchObject({ column: "backlog", status: "new", problems: ["choose a loop"] });
     // An empty objective is the builder's to say.
-    await t.board.updateGoal(id, { loop: "build-approve", roles: { coder: { library: "coder" } } });
+    await t.board.updateGoal(id, { loop: { library: "build-approve" }, roles: { coder: { library: "coder" } } });
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ["objective: is empty"] });
     await t.board.moveGoal(id, "backlog");
 
     // Which agents it has is the builder's to judge, when it moves to Ready.
-    await t.board.updateGoal(id, { objective: "Do it.", loop: "build-approve" });
+    await t.board.updateGoal(id, { objective: "Do it.", loop: { library: "build-approve" } });
     expect((await t.board.goal(id))!.problems).toEqual([]);
     // The library can change under it: the builder says so when it moves to Ready.
     await t.board.updateGoal(id, { roles: { coder: { library: "coder" } } });
@@ -92,7 +92,7 @@ describe("goals", () => {
 
   it("can't start until they have what they need, and say why on the card", async () => {
     const { projectId } = await t.goal();
-    const added = await t.board.addGoal({ projectId, title: "Second", objective: "x", loop: "build-approve" });
+    const added = await t.board.addGoal({ projectId, title: "Second", objective: "x", loop: { library: "build-approve" } });
     const id = added.ok ? added.id : "";
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['build-approve.yaml:5  steps[0].agent: "coder" isn\'t in the team (the goal\'s team)'] });
     expect(await t.board.goal(id)).toMatchObject({ column: "ready", status: "new", startErrors: ['build-approve.yaml:5  steps[0].agent: "coder" isn\'t in the team (the goal\'s team)'] });
@@ -102,19 +102,31 @@ describe("goals", () => {
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: [`the goal's team:4  agents.coder: ${t.at("config/agents/gone.yaml")} isn't there`] });
   });
 
+  it("can follow one of the project repo's loops", async () => {
+    const { projectId, id } = await t.goal();
+    await t.board.updateGoal(id, { loop: { repo: "ours" } });
+    expect(await t.board.goal(id)).toMatchObject({ loop: { repo: "ours" } });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['there\'s no loop "ours" in the repo\'s .telos/loops'] });
+    // As it is in the folder: it isn't committed.
+    t.write("app/.telos/loops/ours.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - id: ours\n    agent: coder\n    prompt: Do it.\n    gates: [{ type: approval }]\n");
+    expect(await t.board.repoParts(projectId)).toMatchObject({ ok: true, loops: [{ name: "ours", roles: ["coder"] }] });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: true });
+    expect((await t.board.goal(id))?.plan?.steps.map((s) => s.id)).toEqual(["ours"]);
+  });
+
   it("can have the project repo's vendor agents play a role", async () => {
     const { projectId, id } = await t.goal();
     t.write("app/.claude/agents/helper.md", "---\nname: helper\ndescription: Helps.\nmodel: sonnet\ntools: Read, Edit\n---\nYou help.\n");
     t.write("app/.claude/agents/wide.md", "---\nname: wide\ndescription: All.\nmodel: sonnet\n---\nAnything.\n");
     // As they are in the folder: these aren't committed.
-    expect(await t.board.repoAgents(projectId)).toMatchObject({
+    expect(await t.board.repoParts(projectId)).toMatchObject({
       ok: true,
       agents: [
         { name: "helper", runner: "claude-code", ok: true, agent: { model: "sonnet", tools: ["read", "edit"] } },
         { name: "wide", ok: false, errors: [expect.stringContaining("has no tools")] },
       ],
     });
-    expect(await t.board.repoAgents("nope")).toEqual({ ok: false, errors: ["there's no such project"] });
+    expect(await t.board.repoParts("nope")).toEqual({ ok: false, errors: ["there's no such project"] });
 
     await t.board.updateGoal(id, { roles: { coder: { repo: "../agents/x.yaml" } } });
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['"../agents/x.yaml" isn\'t a repo agent\'s name'] });
@@ -124,12 +136,12 @@ describe("goals", () => {
     expect((await t.board.goal(id))!.plan?.agents).toEqual({ coder: { name: "helper", runner: "claude-code", model: "sonnet" } });
   });
 
-  it("read roles saved as a library agent's name, from before repo agents", async () => {
+  it("read a loop and roles saved as names in the library, from before repo ones", async () => {
     const { id } = await t.goal();
     const db = new DatabaseSync(t.at("board.db"));
-    db.prepare("UPDATE goals SET roles = ? WHERE id = ?").run('{"coder":"coder"}', id);
+    db.prepare("UPDATE goals SET roles = ?, loop = ? WHERE id = ?").run('{"coder":"coder"}', "build-approve", id);
     db.close();
-    expect((await t.board.goal(id))!.roles).toEqual({ coder: { library: "coder" } });
+    expect(await t.board.goal(id)).toMatchObject({ loop: { library: "build-approve" }, roles: { coder: { library: "coder" } } });
   });
 
   it("start when moved to Ready, built from the project and the library", async () => {
@@ -173,7 +185,7 @@ describe("goals", () => {
     const { projectId, id } = await t.goal("Make it work!");
     await t.board.run(id);
     await t.until(id, "waiting");
-    const second = await t.board.addGoal({ projectId, title: "make it WORK", objective: "x", loop: "build-approve", roles: { coder: { library: "coder" } } });
+    const second = await t.board.addGoal({ projectId, title: "make it WORK", objective: "x", loop: { library: "build-approve" }, roles: { coder: { library: "coder" } } });
     await t.board.run(second.ok ? second.id : "");
     expect((await t.board.goal(second.ok ? second.id : ""))!.name).toBe("make-it-work-2");
   });
@@ -249,7 +261,7 @@ describe("a goal with several steps", () => {
   it("says on its summary which steps its loop has, so its card can say which it's in", async () => {
     t.write("config/loops/two.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - id: plan\n    agent: coder\n    prompt: Plan it.\n  - id: build\n    agent: coder\n    prompt: Build it.\n    gates:\n      - type: approval\n");
     const { id } = await t.goal();
-    expect(await t.board.updateGoal(id, { loop: "two" })).toEqual({ ok: true });
+    expect(await t.board.updateGoal(id, { loop: { library: "two" } })).toEqual({ ok: true });
     expect((await t.board.goal(id))?.steps).toBeUndefined(); // not until it's built
     await t.board.moveGoal(id, "ready");
     await t.until(id, "waiting");

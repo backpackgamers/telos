@@ -2,12 +2,12 @@
 // nothing: what a goal is doing, and what's wrong with a file, come from the server.
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats, Setup } from "@telos/engine";
-import type { RepoAgent } from "@telos/builder";
-import type { GoalDetail, GoalSummary, LibraryView, ProjectBranches, ProjectSummary, RoleChoice, UnmergedGoal, Update, Used } from "../../src/board.ts";
+import type { RepoParts } from "@telos/builder";
+import type { GoalDetail, GoalSummary, LibraryView, ProjectBranches, ProjectSummary, Choice, UnmergedGoal, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
-export type { AgentFile, Library, LibraryFile, LibraryLoop, Problem, RepoAgent } from "@telos/builder";
+export type { AgentFile, Library, LibraryFile, LibraryLoop, Problem } from "@telos/builder";
 
 /** What a change gives back: done, or why not. */
 export type Result<T = {}> = ({ ok: true } & T) | { ok: false; errors: string[] };
@@ -49,8 +49,8 @@ export const useProjects = () => useFetched<ProjectSummary[]>("/api/projects");
 export const useLibrary = () => useFetched<LibraryView>("/api/library");
 /** Whether this computer can run goals. Takes a second or so. */
 export const useSetup = () => useFetched<Setup>("/api/setup");
-/** The agents in a project's repo, which a role can choose. */
-export const useRepoAgents = (projectId: string) => useFetched<RepoAgents>(`/api/projects/${projectId}/agents`);
+/** The agents and loops in a project's repo, which a goal can choose. */
+export const useRepoParts = (projectId: string) => useFetched<Result<RepoParts>>(`/api/projects/${projectId}/repo`);
 /** The branch a project's goals start from, and what it can switch to. */
 export const useBranches = (projectId: string) => useFetched<Result<ProjectBranches>>(`/api/projects/${projectId}/branches`);
 /** A project's passed goals that are still to be merged. */
@@ -72,10 +72,10 @@ export function useOnReturn(reload: () => Promise<void>): void {
   }, [reload]);
 }
 
-export type RepoAgents = { ok: true; agents: RepoAgent[] } | { ok: false; errors: string[] };
+export const nameOf = (choice: Choice) => ("library" in choice ? choice.library : choice.repo);
 
-/** A role's agent, as the page says it. */
-export function choiceText(choice: RoleChoice): string {
+/** An agent or a loop, as the page says it. */
+export function choiceText(choice: Choice): string {
   return "library" in choice ? choice.library : `the repo's ${choice.repo}`;
 }
 

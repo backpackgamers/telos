@@ -47,8 +47,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   `listRepoAgents`: in each vendor's agents folder (`.claude/agents/<name>.md`, or Copilot's
   `.github/agents/<name>.agent.md` or `<name>.md`), as it is in the repo's folder, committed or not.
   The same name in two is an error. A vendor's runs on that vendor, and its fields are translated; one telos can't enforce is an error. Each is read once, however
-  many roles it plays. `repoAgents(project)` lists the ones a project's goals can use,
-  each usable or saying why not.
+  many roles it plays. `repoParts(project)` lists the ones a project's goals can use,
+  each usable or saying why not, and the repo's loops, in `.telos/loops`.
 - **Each agent in the goal can say who it is,** as `name`, under its role. The engine
   passes it on in its events, so what shows a goal can say who did the work, not only
   which role. Where it comes from depends on how the team gives the agent:

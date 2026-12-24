@@ -23,8 +23,8 @@ import {
   projectBranches,
   projectChanges,
   pushProject,
-  repoAgents,
-  type RepoAgent,
+  repoParts,
+  type RepoParts,
   readConfig,
   readLibrary,
   saveLibraryFile,
@@ -60,9 +60,9 @@ import { branchChanges, hasBranch, inspectFolder, isMerged, mergeBranch, pushBra
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
-import type { GoalRow, Outcome, Place, ProjectRow, RoleChoice, Store } from "./store.ts";
+import type { GoalRow, Outcome, Place, ProjectRow, Choice, Store } from "./store.ts";
 
-export type { Place, RoleChoice } from "./store.ts";
+export type { Place, Choice } from "./store.ts";
 
 export interface BoardOptions {
   store: Store;
@@ -110,8 +110,8 @@ export function asWritten(file: string): string {
 
 /** The library, and what a new file in it starts as. */
 export interface LibraryView extends Library {
-  /** Its agents' folder, as people write it: ~/.telos/agents. */
-  agentsDir: string;
+  /** Its folder, as people write it: ~/.telos. */
+  shownDir: string;
   templates: Record<LibraryKind, string>;
 }
 
@@ -120,8 +120,8 @@ export interface GoalSummary {
   projectId: string;
   title: string;
   objective: string;
-  loop?: string;
-  roles: Record<string, RoleChoice>;
+  loop?: Choice;
+  roles: Record<string, Choice>;
   column: Column;
   /** Where a person can put it now. */
   moves: Place[];
@@ -240,7 +240,7 @@ export class Board {
   /** Reads it again: it's files, which can change outside the board. */
   async library(): Promise<LibraryView> {
     const library = await readLibrary(await this.#libraryDir());
-    return { ...library, agentsDir: asWritten(path.join(library.dir, "agents")), templates: libraryTemplates(...this.#starter(this.#checked)) };
+    return { ...library, shownDir: asWritten(library.dir), templates: libraryTemplates(...this.#starter(this.#checked)) };
   }
 
   /** Saves an agent or loop. With `oldName`, it was renamed: the old file goes. */
@@ -319,11 +319,11 @@ export class Board {
     return { ok: true, id };
   }
 
-  /** The project repo's agents, which a role can choose: as building would find them, each usable or saying why not. */
-  async repoAgents(id: string): Promise<{ ok: true; agents: RepoAgent[] } | { ok: false; errors: string[] }> {
+  /** The project repo's agents and loops, which a goal can choose: as building would find them, each usable or saying why not. */
+  async repoParts(id: string): Promise<({ ok: true } & RepoParts) | { ok: false; errors: string[] }> {
     const project = this.#options.store.project(id);
     if (!project) return { ok: false, errors: ["there's no such project"] };
-    const listed = await repoAgents({ text: project.yaml, dir: project.folder, name: `the project "${project.name}"` });
+    const listed = await repoParts({ text: project.yaml, dir: project.folder, name: `the project "${project.name}"` });
     return listed.ok ? listed : { ok: false, errors: listed.errors.map((e) => buildErrorText(e)) };
   }
 
@@ -434,7 +434,7 @@ export class Board {
   }
 
   /** A goal in the Backlog: only its choices, until it starts. */
-  async addGoal(choices: { projectId: string; title: string; objective?: string; loop?: string; roles?: Record<string, RoleChoice> }): Promise<Made> {
+  async addGoal(choices: { projectId: string; title: string; objective?: string; loop?: Choice; roles?: Record<string, Choice> }): Promise<Made> {
     const { store } = this.#options;
     if (!store.project(choices.projectId)) return { ok: false, errors: ["there's no such project"] };
     if (!choices.title.trim()) return { ok: false, errors: ["give it a title"] };
@@ -455,7 +455,7 @@ export class Board {
   }
 
   /** Changes its choices, until it starts. */
-  async updateGoal(id: string, choices: { title?: string; objective?: string; loop?: string | null; roles?: Record<string, RoleChoice> }): Promise<Done> {
+  async updateGoal(id: string, choices: { title?: string; objective?: string; loop?: Choice | null; roles?: Record<string, Choice> }): Promise<Done> {
     const { store } = this.#options;
     const row = store.goal(id);
     if (!row) return { ok: false, errors: ["there's no such goal"] };
@@ -774,13 +774,20 @@ export class Board {
     const problems = this.#problems(row);
     if (problems.length > 0) return { ok: false, errors: problems };
     const name = await this.#freeName(row, project);
-    // The library's files the goal picked, by path: the builder looks nothing up.
+    // The loop and the library's agents go in by path.
     const library = await this.#libraryDir();
     // Each role's agent by its path: the builder reads them, and copies them in.
     const roles: Record<string, string> = {};
     let loop: string;
     try {
-      loop = libraryLoop(library, row.loop!);
+      if ("repo" in row.loop!) {
+        const { repo } = row.loop;
+        const parts = await this.repoParts(project.id);
+        if (!parts.ok) return parts;
+        const there = parts.loops.find((l) => l.name === repo);
+        if (!there) throw new Error(`there's no loop "${repo}" in the repo's .telos/loops`);
+        loop = there.file;
+      } else loop = libraryLoop(library, row.loop!.library);
       for (const [role, choice] of Object.entries(row.roles)) {
         // A repo agent goes in by its name, so it mustn't read as a path.
         if ("repo" in choice && !isAgentName(choice.repo)) throw new Error(`"${choice.repo}" isn't a repo agent's name`);

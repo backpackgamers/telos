@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { choiceText, send, useFetched, useGoal, useRepoAgents, type BranchChanges, type GoalDetail, type Library, type LibraryView, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
+import { choiceText, nameOf, send, useFetched, useGoal, useRepoParts, type BranchChanges, type GoalDetail, type Library, type LibraryView, type ProjectSummary, type Result, type Choice } from "./api.ts";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
@@ -56,19 +56,19 @@ function Header({ goal, onClose, actions }: { goal: GoalDetail; onClose: () => v
 function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: LibraryView | undefined; onClose: () => void }) {
   const [title, setTitle] = useState(goal.title);
   const [objective, setObjective] = useState(goal.objective);
-  const [loop, setLoop] = useState(goal.loop ?? "");
-  const [roles, setRoles] = useState<Record<string, RoleChoice | undefined>>(goal.roles);
-  const repo = useRepoAgents(goal.projectId);
+  const [loop, setLoop] = useState(goal.loop);
+  const [roles, setRoles] = useState<Record<string, Choice | undefined>>(goal.roles);
+  const repo = useRepoParts(goal.projectId);
   const [errors, setErrors] = useState<string[]>();
   const [busy, setBusy] = useState(false);
-  const chosen = library?.loops.find((l) => l.name === loop);
-  const changed = title !== goal.title || objective !== goal.objective || loop !== (goal.loop ?? "") || JSON.stringify(roles) !== JSON.stringify(goal.roles);
+  const chosen = loop && ("library" in loop ? library : repo.data?.ok ? repo.data : undefined)?.loops.find((l) => l.name === nameOf(loop));
+  const changed = title !== goal.title || objective !== goal.objective || JSON.stringify(loop) !== JSON.stringify(goal.loop) || JSON.stringify(roles) !== JSON.stringify(goal.roles);
 
   const save = async (): Promise<boolean> => {
     if (!changed) return true;
     // Only the roles this loop names.
     const kept = Object.fromEntries((chosen?.roles ?? Object.keys(roles)).flatMap((r) => (roles[r] ? [[r, roles[r]]] : [])));
-    const saved = await send("PATCH", `/api/goals/${goal.id}`, { title, objective, loop: loop || null, roles: kept });
+    const saved = await send("PATCH", `/api/goals/${goal.id}`, { title, objective, loop: loop ?? null, roles: kept });
     setErrors(saved.ok ? undefined : saved.errors);
     return saved.ok;
   };
@@ -114,25 +114,38 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
           <section className="panel">
             <header className="spread">
               <h3>Loop</h3>
-              {loop && (
-                <a className="small" href={href("library", "loops", loop)}>
+              {loop && "library" in loop && (
+                <a className="small" href={href("library", "loops", loop.library)}>
                   Open in the library
                 </a>
               )}
             </header>
             <div className="body stack">
-              <select className="input" value={loop} onChange={(e) => setLoop(e.target.value)}>
+              <select className="input" value={loop ? choiceValue(loop) : ""} onChange={(e) => setLoop(choiceOf(e.target.value))}>
                 <option value="">Choose a loop</option>
+                {repo.data?.ok &&
+                  repo.data.loops.map((l) => (
+                    <option key={choiceValue({ repo: l.name })} value={choiceValue({ repo: l.name })}>
+                      .telos/loops/{l.name}.yaml
+                      {l.problems.length > 0 ? " (has mistakes)" : ""}
+                    </option>
+                  ))}
                 {library?.loops.map((l) => (
-                  <option key={l.name} value={l.name}>
-                    {l.name}
+                  <option key={choiceValue({ library: l.name })} value={choiceValue({ library: l.name })}>
+                    {library.shownDir}/loops/{l.name}.yaml
                     {l.problems.length > 0 ? " (has mistakes)" : ""}
                   </option>
                 ))}
-                {loop && !library?.loops.some((l) => l.name === loop) && <option value={loop}>{loop} (not in the library)</option>}
+                {/* One chosen before, that's gone now, or isn't loaded yet. */}
+                {loop && !chosen && (
+                  <option value={choiceValue(loop)}>
+                    {"repo" in loop ? `.telos/loops/${loop.repo}.yaml` : library ? `${library.shownDir}/loops/${loop.library}.yaml` : loop.library}
+                    {("library" in loop ? library : repo.data) ? " (not there)" : ""}
+                  </option>
+                )}
               </select>
               {chosen?.data && <LoopSummary steps={chosen.data.steps} />}
-              {library && library.loops.length === 0 && (
+              {library && library.loops.length === 0 && !(repo.data?.ok && repo.data.loops.length > 0) && (
                 <p className="hint">
                   The library has no loops. <a href={href("library", "loops")}>Add one</a>, or add the starter set.
                 </p>
@@ -169,12 +182,12 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
                               ))}
                             {library?.agents.map((a) => (
                               <option key={choiceValue({ library: a.name })} value={choiceValue({ library: a.name })}>
-                                {library.agentsDir}/{a.name}.yaml
+                                {library.shownDir}/agents/{a.name}.yaml
                                 {a.problems.length > 0 ? " (has mistakes)" : ""}
                               </option>
                             ))}
                             {/* One chosen before, that's gone now, or isn't loaded yet. */}
-                            {choice && !fromLibrary && !fromRepo && <option value={choiceValue(choice)}>{"library" in choice && library ? `${library.agentsDir}/${choice.library}.yaml` : choiceText(choice)}{("library" in choice ? library : repo.data) ? " (not there)" : ""}</option>}
+                            {choice && !fromLibrary && !fromRepo && <option value={choiceValue(choice)}>{"library" in choice && library ? `${library.shownDir}/agents/${choice.library}.yaml` : choiceText(choice)}{("library" in choice ? library : repo.data) ? " (not there)" : ""}</option>}
                           </select>
                           {fromLibrary?.data && <AgentTags fields={fromLibrary.data} />}
                           {fromRepo && (fromRepo.ok ? <AgentTags fields={fromRepo.agent} /> : <Errors errors={fromRepo.errors} />)}
@@ -247,9 +260,9 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
   );
 }
 
-/** A role's choice, as a select's value. */
-const choiceValue = (choice: RoleChoice) => ("library" in choice ? `library:${choice.library}` : `repo:${choice.repo}`);
-const choiceOf = (value: string): RoleChoice | undefined => {
+/** A choice, as a select's value. */
+const choiceValue = (choice: Choice) => ("library" in choice ? `library:${choice.library}` : `repo:${choice.repo}`);
+const choiceOf = (value: string): Choice | undefined => {
   const [kind, ...name] = value.split(":");
   return kind === "library" ? { library: name.join(":") } : kind === "repo" ? { repo: name.join(":") } : undefined;
 };
@@ -347,7 +360,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
             )}
             {/* For reading once: in the tab, so it scrolls away, after anything waiting for you. */}
             <div className="row small muted wrap">
-              {goal.loop && <span>↻ {goal.loop}</span>}
+              {goal.loop && <span>↻ {nameOf(goal.loop)}</span>}
               {goal.plan?.branch && (
                 <>
                   <span>·</span>
@@ -394,7 +407,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
                   {goal.loop && (
                     <>
                       <dt>Loop</dt>
-                      <dd>{goal.loop}</dd>
+                      <dd>{choiceText(goal.loop)}</dd>
                     </>
                   )}
                   {goal.plan?.branch && (

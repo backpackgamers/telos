@@ -21,7 +21,7 @@ Stop a board that's running already first: there's one port for it.
 A **project** is a folder: a git repo gets a worktree for each goal, branched from the
 branch it's on, and any other folder is worked in as it is. Its settings are a Project
 file, the builder's format, edited as YAML. A **goal** keeps its choices (a title, an
-objective, a loop from the library and an agent for each of the loop's roles) while
+objective, a loop from the library or the repo and an agent for each of the loop's roles) while
 it's in Backlog or Ready. Moving it to Ready starts it: the builder makes its goal file
 then, and from then on it runs that file, so later changes to the project or the
 library don't reach it. Its column follows from what it does: In Progress, Needs You (a

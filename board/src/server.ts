@@ -7,7 +7,7 @@ import path from "node:path";
 import type { LibraryKind } from "@telos/builder";
 import type { Approval } from "@telos/engine";
 import type { Board, Done, GoalDetail, Update } from "./board.ts";
-import type { Place, RoleChoice } from "./store.ts";
+import type { Place, Choice } from "./store.ts";
 
 export interface ServerOptions {
   /** The page, as Vite builds it. Absolute. */
@@ -111,8 +111,8 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       const { name, yaml } = await body(req);
       return done(res, board.updateProject(param, { ...(name !== undefined && { name: text(name, "name") }), ...(yaml !== undefined && { yaml: text(yaml, "yaml") }) }));
     }
-    case "GET /projects/:/agents":
-      return send(res, 200, await board.repoAgents(param));
+    case "GET /projects/:/repo":
+      return send(res, 200, await board.repoParts(param));
     case "GET /projects/:/branches":
       return send(res, 200, await board.branches(param));
     case "GET /projects/:/unmerged":
@@ -159,7 +159,7 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
           projectId: text(projectId, "projectId"),
           title: text(title, "title"),
           ...(objective !== undefined && { objective: text(objective, "objective") }),
-          ...(loop !== undefined && loop !== null && { loop: text(loop, "loop") }),
+          ...(loop !== undefined && loop !== null && { loop: loopChoice(loop) }),
           ...(roles !== undefined && { roles: roleMap(roles) }),
         }),
       );
@@ -176,7 +176,7 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
         await board.updateGoal(param, {
           ...(title !== undefined && { title: text(title, "title") }),
           ...(objective !== undefined && { objective: text(objective, "objective") }),
-          ...(loop !== undefined && { loop: loop === null ? null : text(loop, "loop") }),
+          ...(loop !== undefined && { loop: loop === null ? null : loopChoice(loop) }),
           ...(roles !== undefined && { roles: roleMap(roles) }),
         }),
       );
@@ -283,17 +283,23 @@ function text(value: unknown, name: string): string {
   return value;
 }
 
-function roleMap(value: unknown): Record<string, RoleChoice> {
-  const choice = (v: unknown) => {
-    if (typeof v !== "object" || v === null) return false;
-    const keys = Object.keys(v);
-    const [key] = keys;
-    return keys.length === 1 && (key === "library" || key === "repo") && typeof (v as Record<string, unknown>)[key] === "string";
-  };
-  if (typeof value !== "object" || value === null || Array.isArray(value) || !Object.values(value).every(choice)) {
+function isChoice(value: unknown): value is Choice {
+  if (typeof value !== "object" || value === null) return false;
+  const keys = Object.keys(value);
+  const [key] = keys;
+  return keys.length === 1 && (key === "library" || key === "repo") && typeof (value as Record<string, unknown>)[key] === "string";
+}
+
+function loopChoice(value: unknown): Choice {
+  if (!isChoice(value)) throw new HttpError(400, 'loop must be { library: "<name>" } or { repo: "<name>" }');
+  return value;
+}
+
+function roleMap(value: unknown): Record<string, Choice> {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !Object.values(value).every(isChoice)) {
     throw new HttpError(400, 'roles must map each role to { library: "<name>" } or { repo: "<name>" }');
   }
-  return value as Record<string, RoleChoice>;
+  return value as Record<string, Choice>;
 }
 
 function send(res: ServerResponse, status: number, data: unknown): void {

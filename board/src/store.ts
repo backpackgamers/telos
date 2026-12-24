@@ -25,8 +25,8 @@ export interface ProjectRow {
  */
 export type Place = "backlog" | "ready" | "stopped" | "complete";
 
-/** A role's agent: one of the library's, by its file's name, or one of the project repo's vendor agents. */
-export type RoleChoice = { library: string } | { repo: string };
+/** An agent or a loop: one of the library's, by its file's name, or one of the project repo's. */
+export type Choice = { library: string } | { repo: string };
 
 export interface GoalRow {
   id: string;
@@ -34,10 +34,9 @@ export interface GoalRow {
   title: string;
   /** Markdown, for every agent. */
   objective: string;
-  /** A library loop's name. */
-  loop?: string;
+  loop?: Choice;
   /** Which agent plays each role the loop names. */
-  roles: Record<string, RoleChoice>;
+  roles: Record<string, Choice>;
   /** Missing when it runs, and after, until a person puts it somewhere. */
   place?: Place;
   /** Its order in its column. */
@@ -203,7 +202,7 @@ export class Store {
   addGoal(goal: Pick<GoalRow, "id" | "projectId" | "title" | "objective" | "loop" | "roles" | "place" | "position" | "createdAt">): void {
     this.#db
       .prepare("INSERT INTO goals (id, project_id, title, objective, loop, roles, place, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(goal.id, goal.projectId, goal.title, goal.objective, goal.loop ?? null, JSON.stringify(goal.roles), goal.place ?? null, goal.position, goal.createdAt);
+      .run(goal.id, goal.projectId, goal.title, goal.objective, loopText(goal.loop), JSON.stringify(goal.roles), goal.place ?? null, goal.position, goal.createdAt);
   }
 
   goals(projectId?: string): GoalRow[] {
@@ -228,7 +227,7 @@ export class Store {
     const { title, objective, loop, roles } = choices;
     if (title !== undefined) this.#db.prepare("UPDATE goals SET title = ? WHERE id = ?").run(title, id);
     if (objective !== undefined) this.#db.prepare("UPDATE goals SET objective = ? WHERE id = ?").run(objective, id);
-    if ("loop" in choices) this.#db.prepare("UPDATE goals SET loop = ? WHERE id = ?").run(loop ?? null, id);
+    if ("loop" in choices) this.#db.prepare("UPDATE goals SET loop = ? WHERE id = ?").run(loopText(loop), id);
     if (roles !== undefined) this.#db.prepare("UPDATE goals SET roles = ? WHERE id = ?").run(JSON.stringify(roles), id);
   }
 
@@ -311,7 +310,7 @@ function toProject(row: Row): ProjectRow {
 
 function toGoal(row: Row): GoalRow {
   const optional = {
-    loop: text(row["loop"]),
+    loop: row["loop"] == null ? undefined : loopFrom(String(row["loop"])),
     place: text(row["place"]) as Place | undefined,
     name: text(row["name"]),
     goalDir: text(row["goal_dir"]),
@@ -323,7 +322,7 @@ function toGoal(row: Row): GoalRow {
     projectId: String(row["project_id"]),
     title: String(row["title"]),
     objective: String(row["objective"]),
-    roles: rolesFrom(JSON.parse(String(row["roles"])) as Record<string, RoleChoice | string>),
+    roles: rolesFrom(JSON.parse(String(row["roles"])) as Record<string, Choice | string>),
     position: Number(row["position"]),
     startErrors: row["start_errors"] == null ? [] : (JSON.parse(String(row["start_errors"])) as string[]),
     createdAt: String(row["created_at"]),
@@ -333,7 +332,11 @@ function toGoal(row: Row): GoalRow {
   };
 }
 
+const loopText = (loop: Choice | undefined) => (loop ? JSON.stringify(loop) : null);
+/** Goals saved before a repo's loops could be chosen have just a library loop's name. */
+const loopFrom = (saved: string): Choice => (saved.startsWith("{") ? (JSON.parse(saved) as Choice) : { library: saved });
+
 /** Goals saved before repo agents could be chosen name a library agent as text. */
-function rolesFrom(saved: Record<string, RoleChoice | string>): Record<string, RoleChoice> {
+function rolesFrom(saved: Record<string, Choice | string>): Record<string, Choice> {
   return Object.fromEntries(Object.entries(saved).map(([role, choice]) => [role, typeof choice === "string" ? { library: choice } : choice]));
 }

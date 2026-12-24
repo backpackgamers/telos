@@ -34,7 +34,7 @@ const json = async (res: Response | Promise<Response>) => (await res).json() as 
 /** A project for app/ and a goal in it that's ready to start, made through the API. */
 async function makeGoal(): Promise<{ projectId: string; id: string }> {
   const project = await json(post("/api/projects", { name: "app", folder: t.at("app"), test: "true" }));
-  const goal = await json(post("/api/goals", { projectId: project["id"], title: "Make it work", objective: "Make it work.", loop: "build-approve", roles: { coder: { library: "coder" } } }));
+  const goal = await json(post("/api/goals", { projectId: project["id"], title: "Make it work", objective: "Make it work.", loop: { library: "build-approve" }, roles: { coder: { library: "coder" } } }));
   return { projectId: project["id"] as string, id: goal["id"] as string };
 }
 
@@ -196,7 +196,7 @@ it("has projects and the library", async () => {
   expect(await json(fetch(`${base}/api/projects`))).toMatchObject([{ id, name: "app", problems: [] }]);
   expect(await json(send("PATCH", `/api/projects/${id}`, { name: "renamed" }))).toEqual({ ok: true });
   // The vendor agents its repo has, for roles: none here.
-  expect(await json(fetch(`${base}/api/projects/${id}/agents`))).toEqual({ ok: true, agents: [] });
+  expect(await json(fetch(`${base}/api/projects/${id}/repo`))).toEqual({ ok: true, agents: [], loops: [] });
   const goal = { projectId: id, title: "x", roles: { coder: "coder" } };
   expect(await json(post("/api/goals", goal))).toEqual({ ok: false, errors: ['roles must map each role to { library: "<name>" } or { repo: "<name>" }'] });
   expect(await json(post("/api/goals", { ...goal, roles: { coder: { repo: "helper", library: "coder" } } }))).toMatchObject({ ok: false });

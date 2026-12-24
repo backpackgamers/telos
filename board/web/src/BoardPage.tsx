@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { closestCorners, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { send, useUnmerged, type Column, type GoalSummary, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
+import { nameOf, send, useUnmerged, type Column, type GoalSummary, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
 import { EndGoal } from "./EndGoal.tsx";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
@@ -222,7 +222,7 @@ function SortableCard({ goal, unmerged, selected }: CardProps & { selected: bool
 
 function CardBody({ goal, unmerged }: CardProps) {
   // Only their names, as its goal file has once it has started.
-  const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map((choice) => ("library" in choice ? choice.library : choice.repo)))];
+  const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map(nameOf))];
   return (
     <>
       <div className="title">
@@ -234,7 +234,7 @@ function CardBody({ goal, unmerged }: CardProps) {
         )}
       </div>
       <div className="tags">
-        {goal.loop ? <span className="tag code">↻ {goal.loop}</span> : <span className="muted small">No loop yet</span>}
+        {goal.loop ? <span className="tag code">↻ {nameOf(goal.loop)}</span> : <span className="muted small">No loop yet</span>}
       </div>
       {agents.length > 0 && (
         <div className="tags">

@@ -123,7 +123,8 @@ chooses each role's agent from it.
 
 Its files are named by path, like any other: a team's `coder: ~/.telos/agents/coder.yaml`,
 and `--loop ~/.telos/loops/build-and-review.yaml`. `~` is your home folder.
-Skills aren't kept there: a repo has its own, and a plugin brings others.
+A repo can have its own too, in `.telos/agents` and `.telos/loops`, which its goals on the
+board can choose. Skills aren't kept in a library: a repo has its own, and a plugin brings others.
 
 In the goal, a relative path from the shared files starts from the goal's folder,
 and an absolute path is kept as it is. Use relative paths when goals stay beside

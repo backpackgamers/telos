@@ -89,7 +89,7 @@ function FileEditor({ kind, file, template, goals, reload }: { kind: "agents" | 
   const [saved, setSaved] = useState(false);
   const one = kind === "agents" ? "agent" : "loop";
   // Goals that haven't started get the library's copy when they do.
-  const users = file ? goals.filter((g) => g.name === undefined && (kind === "loops" ? g.loop === file.name : Object.values(g.roles).some((choice) => "library" in choice && choice.library === file.name))) : [];
+  const users = file ? goals.filter((g) => g.name === undefined && ((kind === "loops" ? [g.loop] : Object.values(g.roles)).some((choice) => choice && "library" in choice && choice.library === file.name))) : [];
 
   const save = async () => {
     const done = await send("PUT", `/api/library/${kind}/${encodeURIComponent(name)}`, { text, ...(file && file.name !== name && { oldName: file.name }) });

@@ -6,7 +6,7 @@ import path from "node:path";
 import { expandHome, listRepoAgents, parseFile, parseGoal, type FileResult } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
-import { readLibrary } from "./library.ts";
+import { readLibrary, type LibraryLoop } from "./library.ts";
 import { repoOf } from "./repo-of.ts";
 import { AGENT, LOOP, PROJECT, TEAM, type AgentFile, type LoopFile, type ProjectFile, type TeamFile } from "./sources.ts";
 
@@ -195,7 +195,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   // Each agent the loop uses, as the goal gets it. An agent file or one of the repo's is
   // copied in, and read once, however many roles it plays.
   const agentFiles = new Map<string, { fields: object; from: string } | undefined>();
-  let repoHas: ReturnType<typeof agentsIn> | undefined;
+  let repoHas: ReturnType<typeof partsIn> | undefined;
   const fromFile = new Map<string, string>(); // role → the file its agent is from
   const goalAgentEntries: [string, unknown][] = [];
   for (const [role, written] of goalAgents) {
@@ -215,7 +215,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     } else if (isAgentName(written)) {
       // One of the repo's.
       if (repoRoot === undefined) continue;
-      const listed = await (repoHas ??= agentsIn(repoRoot));
+      const listed = await (repoHas ??= partsIn(repoRoot));
       const agent = listed.ok ? listed.agents.find((a) => a.name === written) : undefined;
       if (!listed.ok) listed.errors.forEach(wrong);
       else if (!agent) wrong(`there's no agent "${written}" in the repo: not in ${OWN_AGENTS}, or a vendor's folder, such as .claude/agents`);
@@ -287,8 +287,9 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   };
 }
 
-/** Telos's own agents in a repo, one to a file as in the library: for any vendor. */
-const OWN_AGENTS = ".telos/agents";
+/** Telos's own folder in a repo, with agents and loops in it as in the library: for any vendor. */
+const OWN = ".telos";
+const OWN_AGENTS = `${OWN}/agents`;
 
 /** One of a repo's agents, telos's own or a vendor's, by the name a team gives it: usable, or why not. */
 export type RepoAgent = { name: string; /** From the repo's root. */ file: string } & (
@@ -296,22 +297,31 @@ export type RepoAgent = { name: string; /** From the repo's root. */ file: strin
   | { ok: false; errors: string[] }
 );
 
-/** Every agent in the repo at `root`, as they are in its folder: telos's own, then its vendors'. */
-async function agentsIn(root: string): Promise<{ ok: true; agents: RepoAgent[] } | { ok: false; errors: string[] }> {
+/** What a goal can use from a repo. */
+export interface RepoParts {
+  /** Telos's own, then its vendors'. */
+  agents: RepoAgent[];
+  /** Telos's own, as the library's. */
+  loops: LibraryLoop[];
+}
+
+/** The agents and loops in the repo at `root`, as they are in its folder. */
+async function partsIn(root: string): Promise<({ ok: true } & RepoParts) | { ok: false; errors: string[] }> {
   const vendors = await listRepoAgents(root);
   if (!vendors.ok) return vendors;
-  const own = (await readLibrary(path.join(root, path.dirname(OWN_AGENTS)))).agents.map(({ name, data, problems }): RepoAgent => {
+  const { agents, loops } = await readLibrary(path.join(root, OWN));
+  const own = agents.map(({ name, data, problems }): RepoAgent => {
     const entry = { name, file: `${OWN_AGENTS}/${name}.yaml` };
     const twice = vendors.agents.find((a) => a.name === name);
     if (twice) return { ...entry, ok: false, errors: [`"${name}" is more than one agent (${entry.file} and ${twice.file}); keep one`] };
     if (!isAgentName(name)) return { ...entry, ok: false, errors: [`"${name}" isn't an agent's name: letters, digits, "-" and "_"`] };
     return data ? { ...entry, ok: true, runner: data.runner, agent: data } : { ...entry, ok: false, errors: problems.map((p) => buildErrorText({ ...p, file: entry.file })) };
   });
-  return { ok: true, agents: [...own, ...vendors.agents.filter((a) => !own.some((o) => o.name === a.name))] };
+  return { ok: true, agents: [...own, ...vendors.agents.filter((a) => !own.some((o) => o.name === a.name))], loops };
 }
 
-/** The repo's agents that a team can name for this project's goals, each usable or saying why not. */
-export async function repoAgents(project: Part): Promise<{ ok: true; agents: RepoAgent[] } | { ok: false; errors: BuildError[] }> {
+/** The agents a team can name for this project's goals, and the loops in its repo, each usable or saying why not. */
+export async function repoParts(project: Part): Promise<({ ok: true } & RepoParts) | { ok: false; errors: BuildError[] }> {
   const [field, given] = "file" in project ? ["", project.file] : [".dir", project.dir];
   if (given !== undefined && !path.isAbsolute(given)) throw new Error(`project${field} must be an absolute path: ${given}`);
   const label = "file" in project ? project.file : (project.name ?? "project");
@@ -329,7 +339,7 @@ export async function repoAgents(project: Part): Promise<{ ok: true; agents: Rep
   if (root === undefined) {
     return { ok: false, errors: [{ file: label, ...parsed.errorAt(["workspace", "path"], `is relative, but ${label} is text with no dir for it to start from`) }] };
   }
-  const listed = await agentsIn(root);
+  const listed = await partsIn(root);
   return listed.ok ? listed : { ok: false, errors: listed.errors.map((message) => ({ file: label, path: "workspace", message })) };
 }
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseGoal } from "@telos/engine";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildErrorText, buildGoal, goalName, isAgentName, repoAgents, type BuildOptions } from "./build-goal.ts";
+import { buildErrorText, buildGoal, goalName, isAgentName, repoParts, type BuildOptions } from "./build-goal.ts";
 
 let root: string;
 const at = (file: string) => path.join(root, file);
@@ -344,16 +344,17 @@ describe("the repo's vendor agents", () => {
 
   it("are listed for a project, as building would find them", async () => {
     write("app/.claude/agents/new.md", REVIEWER);
-    expect(await repoAgents(file("projects/app.yaml"))).toEqual({
+    expect(await repoParts(file("projects/app.yaml"))).toEqual({
       ok: true,
+      loops: [],
       agents: [
         expect.objectContaining({ name: "code-reviewer", runner: "claude-code", ok: true, agent: expect.objectContaining({ model: "opus" }) }),
         expect.objectContaining({ name: "new", ok: true }),
       ],
     });
-    expect(await repoAgents({ text: PROJECT, name: "app" })).toEqual({ ok: false, errors: [{ file: "app", line: 4, path: "workspace.path", message: "is relative, but app is text with no dir for it to start from" }] });
-    expect(await repoAgents({ text: PROJECT, dir: at("projects/x") })).toEqual({ ok: false, errors: [{ file: "project", path: "workspace", message: `${at("projects/app")} isn't a folder` }] });
-    expect(await repoAgents({ text: "kind: Project\n" })).toMatchObject({ ok: false, errors: [{ file: "project", path: "apiVersion" }] });
+    expect(await repoParts({ text: PROJECT, name: "app" })).toEqual({ ok: false, errors: [{ file: "app", line: 4, path: "workspace.path", message: "is relative, but app is text with no dir for it to start from" }] });
+    expect(await repoParts({ text: PROJECT, dir: at("projects/x") })).toEqual({ ok: false, errors: [{ file: "project", path: "workspace", message: `${at("projects/app")} isn't a folder` }] });
+    expect(await repoParts({ text: "kind: Project\n" })).toMatchObject({ ok: false, errors: [{ file: "project", path: "apiVersion" }] });
   });
 
   it("can be telos's own, for any vendor, in .telos/agents", async () => {
@@ -370,8 +371,9 @@ describe("the repo's vendor agents", () => {
     write("app/.telos/agents/code-reviewer.yaml", own);
     write("app/.telos/agents/wrong.yaml", own.replace("model: m\n", ""));
     const twice = '"code-reviewer" is more than one agent (.telos/agents/code-reviewer.yaml and .claude/agents/code-reviewer.md); keep one';
-    expect(await repoAgents(file("projects/app.yaml"))).toEqual({
+    expect(await repoParts(file("projects/app.yaml"))).toEqual({
       ok: true,
+      loops: [],
       agents: [
         { name: "code-reviewer", file: ".telos/agents/code-reviewer.yaml", ok: false, errors: [twice] },
         expect.objectContaining({ name: "security", runner: "copilot", file: ".telos/agents/security.yaml", ok: true, agent: expect.objectContaining({ model: "m" }) }),
@@ -380,6 +382,18 @@ describe("the repo's vendor agents", () => {
     });
     write("shared/team.yaml", TEAM.replace(/  reviewer:\n[^]*?You review\.\n/, "  reviewer: code-reviewer\n"));
     expect(await errors()).toEqual([`team.yaml:9 agents.reviewer: ${twice}`]);
+  });
+
+  it("are listed with the repo's loops, in .telos/loops", async () => {
+    write("app/.telos/loops/ours.yaml", LOOP);
+    write("app/.telos/loops/wrong.yaml", "kind: Loop\n");
+    expect(await repoParts(file("projects/app.yaml"))).toMatchObject({
+      ok: true,
+      loops: [
+        { name: "ours", file: at("app/.telos/loops/ours.yaml"), roles: ["coder", "reviewer"], problems: [] },
+        { name: "wrong", problems: [{ path: "apiVersion" }] },
+      ],
+    });
   });
 
   it("names are plain names; paths have a slash or a dot", () => {

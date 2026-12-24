@@ -218,7 +218,8 @@ didn't come with. The goal writes each agent's runner, and the engine requires i
   `.codex/agents/*.toml`. Each vendor's is looked in,
   and the same name in two is an error.
 - **Telos's own can be in the repo too,** in `.telos/agents/<name>.yaml`: the library's
-  format, for any vendor, named and read as a vendor's agent is.
+  format, for any vendor, named and read as a vendor's agent is. Its loops are in
+  `.telos/loops`, and a goal keeps its choice of loop as it does an agent's.
 
 ### Translating, behind `Vendor`
 
@@ -269,7 +270,7 @@ For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
    them and a loop, and the board writes a team for each goal.
 3. **Built on 2026-12-21. The board and the library page:** a role picks from the
    library's agents and the repo's vendor agents, as they are in its folder, which the
-   engine's `listRepoAgents` lists and the builder's `repoAgents` finds for a project. A
+   engine's `listRepoAgents` lists and the builder's `repoParts` finds for a project. A
    goal keeps each choice as `{ library: <name> }` or `{ repo: <name> }`. One that can't
    be used says why. The library page edits agents and loops, with no skills, and the
    builder no longer reads the library's `skills/`.
