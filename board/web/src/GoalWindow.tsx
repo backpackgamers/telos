@@ -220,7 +220,7 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
       {steps.map((step) => (
         <div className="row wrap small" key={step.id}>
           <b>{step.id}</b>
-          <span className="muted">{step.agent} works</span>
+          <Status tone="working">{step.agent} works</Status>
           {(step.gates ?? []).map((gate, i) => (
             <span className="row" key={i}>
               <span className="muted">→</span>
