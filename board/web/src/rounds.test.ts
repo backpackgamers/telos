@@ -48,11 +48,34 @@ it("lays out each step's rounds, a part per column", () => {
     ["check", "pnpm test", "Failed, exit 1", "error", false],
     undefined,
   ]);
-  expect(one!.parts[0]!.nums).toEqual(["4 turns", "1m 05s"]);
+  expect(one!.parts[0]!.nums).toEqual(["2 tokens", "4 turns", "1m 05s"]);
   expect(one!.parts[1]!.findings).toBe("2 failed");
   expect(two!.parts.map((p) => p && [p.status, p.busy])).toEqual([["Done", false], ["Passed", false], ["Reviewing", true]]);
   expect(two!.parts[2]!.told).toEqual([{ what: "The task", text: "Review it." }]);
   expect(latestPart(view)).toEqual({ step: "build", round: 2, index: 2 });
+});
+
+it("shows what a part has used, as it works and over a question", () => {
+  const used = (input: number) => ({ input, output: 500, cacheRead: 900_000, cacheWrite: 500, complete: true });
+  const events = [
+    at({ type: "round_started", maxRounds: 3, ...place(1) }),
+    at({ type: "agent_started", model: "m", prompt: "Build it.", ...work(1) }),
+    at({ type: "agent", event: { type: "tokens", tokens: used(1000) }, ...work(1) }),
+    at({ type: "agent", event: { type: "tokens", tokens: used(4000) }, ...work(1) }),
+    at({ type: "agent_paused", ms: 10_000, tokens: used(5000), turns: 1, denied: [], ...work(1) }),
+    at({ type: "agent_resumed", prompt: "Blue.", ...work(1) }),
+    at({ type: "agent_finished", model: "m", ms: 30_000, reply: "", status: "done", tokens: used(9000), turns: 3, denied: [], ...work(1) }),
+    // Another agent run in the same part, as when its session was lost.
+    at({ type: "agent_started", model: "m", prompt: "Go on.", ...work(1), agentRun: 101 }),
+    at({ type: "agent", event: { type: "tokens", tokens: used(1000) }, ...work(1), agentRun: 101 }),
+  ];
+  const nums = (count: number) => timeline(STEPS, events.slice(0, count), true).steps[0]!.rounds[0]!.parts[0]!.nums;
+  expect(nums(2)).toEqual([]);
+  expect(nums(3)).toEqual(["2k tokens"]); // cache reads don't count
+  expect(nums(4)).toEqual(["5k tokens"]); // so far, not added up
+  expect(nums(5)).toEqual(["6k tokens", "1 turn", "10s"]);
+  expect(nums(7)).toEqual(["10k tokens", "3 turns", "30s"]);
+  expect(nums(9)).toEqual(["12k tokens", "3 turns", "30s"]);
 });
 
 it("keeps all an agent was told, in the order it reads it", () => {

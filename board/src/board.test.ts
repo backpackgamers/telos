@@ -152,7 +152,8 @@ describe("goals", () => {
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: true });
     await t.until(id, "waiting");
     const goal = (await t.board.goal(id))!;
-    expect(goal).toMatchObject({ column: "input", name: "make-it-work", startErrors: [], waiting: { kind: "approval", summary: "Built it." } });
+    expect(goal).toMatchObject({ column: "input", name: "make-it-work", startErrors: [], waiting: { kind: "approval", summary: "Built it." }, tokens: 120 });
+    expect(goal.stats?.used.tokens).toBe(120);
     expect(goal.goalText).toContain("model: haiku");
     expect(goal.goalText).toContain("branch: goals/make-it-work");
     expect(goal.plan).toEqual({

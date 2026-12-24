@@ -1,6 +1,7 @@
 // A goal's events, laid out for showing: each step's rounds, a part per column (the
 // work, then each gate), and log lines. Only for showing: what happened, and whether
 // it passed, is what the engine said in its events.
+import { countedTokens } from "@telos/engine/tokens";
 import type { GoalEvent, Plan, Step } from "./api.ts";
 
 export type Tone = "idle" | "working" | "validating" | "reviewing" | "waiting" | "success" | "error";
@@ -13,7 +14,7 @@ export interface Part {
   tone: Tone;
   /** Going on now. */
   busy: boolean;
-  /** Such as turns and time. */
+  /** Tokens, as the goal's limit counts them, turns and time. Only tokens while it works. */
   nums: string[];
   events: GoalEvent[];
   /** What its agent was told, in order: its instructions and its task, then what came after each answer. */
@@ -64,7 +65,8 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
   /** The column events go to, in each step's latest round. */
   const cursor = new Map<string, number>();
   const exitCodes = new Map<Part, number | null>();
-  const ms = new Map<Part, Map<number, number>>();
+  /** What each agent run in a part has used so far. There can be a second, if the first's session was lost. */
+  const used = new Map<Part, Map<number, Used>>();
 
   const roundOf = (step: string, round: number): Round | undefined => {
     const view = views.find((v) => v.id === step);
@@ -80,6 +82,13 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
   const make = (step: string, index: number, kind: Part["kind"]): Part => {
     const view = views.find((v) => v.id === step)!;
     return { kind, who: view.whos[index] ?? "", status: "", tone: "idle", busy: false, nums: [], events: [], told: [] };
+  };
+
+  /** `now` is all of the agent run's, also from before a question. */
+  const use = (part: Part, agentRun: number, now: Used) => {
+    const runs = used.get(part) ?? new Map<number, Used>();
+    used.set(part, runs.set(agentRun, { ...runs.get(agentRun), ...now }));
+    part.nums = numbers([...runs.values()]);
   };
 
   for (const event of events) {
@@ -114,6 +123,7 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
       case "agent":
         // They come once it has started, but it reads them first.
         if (event.event.type === "instructions") part.told.splice(-1, 0, { what: "Its instructions", text: event.event.text });
+        if (event.event.type === "tokens") use(part, event.agentRun, { tokens: countedTokens(event.event.tokens) });
         break;
       case "agent_resumed":
         part.told.push({ what: "After your answer", text: event.prompt });
@@ -124,11 +134,7 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
         break;
       case "agent_paused":
       case "agent_finished": {
-        const runs = ms.get(part) ?? new Map<number, number>();
-        runs.set(event.agentRun, (runs.get(event.agentRun) ?? 0) + event.ms);
-        ms.set(part, runs);
-        const total = [...runs.values()].reduce((a, b) => a + b, 0);
-        part.nums = [...(event.turns !== undefined ? [`${event.turns} turns`] : []), duration(total)];
+        use(part, event.agentRun, { tokens: countedTokens(event.tokens), ms: event.ms, ...(event.turns !== undefined && { turns: event.turns }) });
         if (event.type === "agent_finished") {
           part.busy = kind === "review" && event.status === "done";
           if (event.status === "failed") Object.assign(part, { status: "Failed", tone: "error", busy: false });
@@ -174,6 +180,22 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
         }
   }
   return { steps: views, goal };
+}
+
+interface Used {
+  tokens: number;
+  turns?: number;
+  ms?: number;
+}
+
+function numbers(runs: Used[]): string[] {
+  const sum = (key: keyof Used) => runs.reduce((total, run) => total + (run[key] ?? 0), 0);
+  const [tokens, turns, ms] = [sum("tokens"), sum("turns"), sum("ms")];
+  return [
+    ...(tokens > 0 ? [`${formatTokens(tokens)} tokens`] : []),
+    ...(turns > 0 ? [`${turns} ${turns === 1 ? "turn" : "turns"}`] : []),
+    ...(runs.some((run) => run.ms !== undefined) ? [duration(ms)] : []),
+  ];
 }
 
 /** The part that's going on now, or else the last one that ran. */
@@ -272,6 +294,10 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
 /** A tool call's input in a line: its command, path or address if it has one. */
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+export function formatTokens(n: number): string {
+  return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 }
 
 export function duration(ms: number): string {

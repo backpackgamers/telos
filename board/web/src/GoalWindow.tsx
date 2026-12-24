@@ -5,8 +5,8 @@ import { choiceText, deleteBranch, loopOf, nameOf, send, useFetched, useGoal, us
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
-import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
-import { ago, COLUMNS, Errors, formatTokens, Loader, Pushed, restedAs, Status, Tabs, timeOf } from "./ui.tsx";
+import { formatTokens, latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
+import { ago, COLUMNS, Errors, Loader, Pushed, restedAs, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
 
 export function GoalWindow({ id, project, library, onMerged, onClose }: { onMerged: () => Promise<void>; id: string; project: ProjectSummary; library: LibraryView | undefined; onClose: () => void }) {

@@ -5,7 +5,10 @@
   "license": "MIT",
   "description": "Runs goals: agent loops with gates, described in a YAML file. No UI.",
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens": "./src/tokens.ts"
+  },
   "scripts": {
     "typecheck": "tsc",
     "test": "vitest run --dir src --testTimeout 15000",

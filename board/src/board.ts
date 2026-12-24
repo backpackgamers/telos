@@ -48,10 +48,13 @@ import {
   resolveGoal,
   runGoal,
   checkStart,
+
+  countedTokens,
   summarize,
   supportedRunners,
   type Approval,
   type GoalEvent,
+  type GoalState,
   type GoalStats,
   type Guardrails,
   type Runner,
@@ -147,6 +150,8 @@ export interface GoalSummary {
    * back on the last one, which it still has when it's resumed.
    */
   extraRounds?: { step: string; rounds: number };
+  /** What its agents have used, as its limit counts it, up to the last one that ended. Missing if that's none. */
+  tokens?: number;
   /** Its loop's steps, by id, once it has started, if there's more than one: so a card can say which it's in. */
   steps?: string[];
   /** Who its agents are, as its goal file names them, once it has started. `reviews` if that's all it does. */
@@ -965,6 +970,8 @@ export class Board {
     const status: Status = active ? (active.waiting ? "waiting" : "running") : row.outcome ? row.outcome.status : row.started ? "interrupted" : "new";
     const { settle: _, ...waiting } = active?.waiting ?? {};
     const column = columnOf(row.place, status);
+    const progress = row.goalText === undefined ? undefined : this.#options.store.progress(row.id);
+    const tokens = progress ? countedTokens(progress.tokens) : 0;
     return {
       id: row.id,
       projectId: row.projectId,
@@ -984,7 +991,8 @@ export class Board {
       ...(active?.waiting && { waiting: waiting as Waiting }),
       ...(row.outcome && !active && { outcome: row.outcome }),
       ...(column === "complete" && this.#isOld(row) && { old: true }),
-      ...(!active && this.#extraRounds(row)),
+      ...(tokens > 0 && { tokens }),
+      ...(!active && this.#extraRounds(row, progress)),
       ...this.#steps(row),
       ...this.#agents(row),
     };
@@ -1005,8 +1013,8 @@ export class Board {
   }
 
   /** What the engine will add to maxRounds when the goal is resumed. */
-  #extraRounds(row: GoalRow): { extraRounds: { step: string; rounds: number } } | undefined {
-    const current = row.goalText === undefined ? undefined : this.#options.store.progress(row.id)?.current;
+  #extraRounds(row: GoalRow, progress: GoalState | undefined): { extraRounds: { step: string; rounds: number } } | undefined {
+    const current = progress?.current;
     const maxRounds = row.goalText === undefined ? undefined : planOf(row.goalText)?.guardrails.maxRounds;
     const rounds = current && maxRounds !== undefined ? extraRounds(current, maxRounds) : 0;
     return rounds > 0 ? { extraRounds: { step: current!.step, rounds } } : undefined;

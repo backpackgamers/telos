@@ -3,7 +3,8 @@
 import type { GoalEvent } from "./events.ts";
 import type { Gate } from "./goal.ts";
 import type { GoalResult } from "./run-goal.ts";
-import { countedTokens, type Tokens } from "./runner.ts";
+import type { Tokens } from "./runner.ts";
+import { countedTokens } from "./tokens.ts";
 
 /** What agents used. */
 export interface Usage {

@@ -8,6 +8,7 @@ import { loopOf, nameOf, send, useComplete, useRepoParts, works, type Column, ty
 import { EndGoal } from "./EndGoal.tsx";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
+import { formatTokens } from "./rounds.ts";
 import { go, href } from "./router.ts";
 import { COLUMNS, Errors, Icon, Loader, restedAs, Status } from "./ui.tsx";
 
@@ -246,6 +247,7 @@ function CardBody({ goal, steps, branch }: CardProps) {
       </div>
       <div className="tags">
         {goal.loop ? <span className="tag code">↻ {nameOf(goal.loop)}</span> : <span className="muted small">No loop yet</span>}
+        {goal.tokens !== undefined && <span className="used">{formatTokens(goal.tokens)} tokens</span>}
       </div>
       {agents.length > 0 && (
         <div className="tags">
