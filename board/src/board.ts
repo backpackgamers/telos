@@ -221,7 +221,7 @@ export interface Plan {
 export type Update =
   | { type: "event"; goalId: string; event: GoalEvent }
   | { type: "goal"; goal: GoalSummary }
-  /** Its kept goal file changed, as its limits do. */
+  /** Its goal file was made, as it started, or changed, as its limits do. */
   | { type: "file"; goalId: string; goalText: string; plan?: Plan }
   | { type: "removed"; goalId: string };
 
@@ -809,8 +809,7 @@ export class Board {
     const changed = setLimits(row.goalText, limits);
     if (!changed.ok) return changed;
     store.setGoalText(id, changed.text);
-    const plan = planOf(changed.text);
-    this.#emit(id, { type: "file", goalId: id, goalText: changed.text, ...(plan && { plan }) });
+    this.#sendFile(id, changed.text);
     this.#notify(id);
     return { ok: true };
   }
@@ -870,6 +869,7 @@ export class Board {
       const { problems } = await checkStart(checked.goal, this.#options.runners);
       if (problems.length > 0) return { ok: false as const, errors: problems };
       store.setBuilt(id, { name: built.name, goalDir: built.goalDir, goalText: built.text });
+      this.#sendFile(id, built.text);
       return checked;
     }
     row = store.goal(id)!;
@@ -1018,6 +1018,11 @@ export class Board {
     const maxRounds = row.goalText === undefined ? undefined : planOf(row.goalText)?.guardrails.maxRounds;
     const rounds = current && maxRounds !== undefined ? extraRounds(current, maxRounds) : 0;
     return rounds > 0 ? { extraRounds: { step: current!.step, rounds } } : undefined;
+  }
+
+  #sendFile(id: string, goalText: string): void {
+    const plan = planOf(goalText);
+    this.#emit(id, { type: "file", goalId: id, goalText, ...(plan && { plan }) });
   }
 
   #notify(id: string): void {

@@ -163,6 +163,10 @@ describe("goals", () => {
       branch: "goals/make-it-work",
       base: "main",
     });
+    // A page that's open gets the file, with its steps, before it hears that the goal started.
+    const file = updates.findIndex((u) => u.type === "file");
+    expect(updates[file]).toEqual({ type: "file", goalId: id, goalText: goal.goalText, plan: goal.plan });
+    expect(updates.findIndex((u) => u.type === "goal" && u.goal.name !== undefined)).toBeGreaterThan(file);
     // Its choices are kept as they were.
     expect(await t.board.updateGoal(id, { title: "x" })).toMatchObject({ ok: false });
     expect(await t.board.moveGoal(id, "backlog")).toMatchObject({ ok: false });
