@@ -208,7 +208,7 @@ pre.block {
 .stat > b small { font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-left: 3px; }
 .stat > .note { font-size: 12px; color: var(--text-secondary); }
 .stat.quiet > b { font-size: 16px; color: var(--text-secondary); }
-/* A limit's meter: sky while there's room, amber past 80%, rose at the limit. */
+/* A limit's meter: blue while there's room, amber past 80%, rose at the limit. */
 .meter { height: 5px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 4px; }
 .meter > i { display: block; height: 100%; width: var(--v); border-radius: inherit; background: var(--status-working); }
 .meter.near > i { background: var(--status-waiting); }
@@ -258,7 +258,7 @@ pre.block {
   background: var(--raised); border: 1px solid var(--raised-border); border-radius: 8px;
   color: inherit; text-decoration: none;
 }
-.goal-card:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
+.goal-card:hover { border-color: color-mix(in srgb, var(--text-secondary) 60%, var(--raised)); }
 .goal-card.selected { outline: 2px solid var(--primary); outline-offset: -1px; }
 .goal-card .title { font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
 .to-merge .icon { color: var(--status-waiting-text); }
