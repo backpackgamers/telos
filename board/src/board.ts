@@ -56,7 +56,7 @@ import {
   type Setup,
   type Step,
 } from "@telos/engine";
-import { branchChanges, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges } from "@telos/git";
+import { branchChanges, branchesOf, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges } from "@telos/git";
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
@@ -164,11 +164,19 @@ export interface GoalsBranch {
   canDelete: boolean;
 }
 
-/** A passed goal with work that `base`, the branch it started from, doesn't have. */
-export interface UnmergedGoal {
+/** How long a complete goal with no branch stays on the board after it last did something. */
+const SHOWN_FOR = 48 * 60 * 60 * 1000;
+
+/** What's left to do about a complete goal. */
+export interface CompleteGoal {
   id: string;
   title: string;
-  base: string;
+  /** Not one that a person ended. */
+  passed: boolean;
+  /** While the repo has it. `unmerged` if it has work that `base`, the branch it started from, doesn't. */
+  branch?: { name: string; base: string; unmerged: boolean };
+  /** It has no branch, and it's a while since it did anything: the board leaves it out unless asked. */
+  old: boolean;
 }
 
 type GoalBranch = { ok: true; folder: string; branch: string; base: string; startCommit?: string } | { ok: false; errors: string[] };
@@ -680,28 +688,48 @@ export class Board {
   }
 
   /**
-   * A project's goals that passed and are still to be merged. Not those a person ended,
-   * which may be to drop them. Asked of git each time, since people merge there too.
+   * A project's complete goals: which still have a branch, so there's something to merge or
+   * delete, and which can leave the board. Asked of git each time, since people use it there too.
    */
-  async unmerged(projectId: string): Promise<UnmergedGoal[]> {
-    const goals = this.#options.store.goals(projectId).flatMap(({ id, title, outcome }) => {
-      if (outcome?.status !== "passed") return [];
-      const its = this.#completeBranch(id, "merge");
-      return its.ok ? [{ id, title, ...its }] : [];
-    });
+  async complete(projectId: string): Promise<CompleteGoal[]> {
+    const { store } = this.#options;
+    const rows = store.goals(projectId).filter((row) => isComplete(row) && !this.#active.has(row.id));
+    const goals = rows.map((row) => ({ row, its: this.#branchOf(row.id) }));
     // Those with the same base are one question.
-    const groups = new Map<string, typeof goals>();
-    for (const goal of goals) {
-      const key = JSON.stringify([goal.folder, goal.base]);
-      groups.set(key, [...(groups.get(key) ?? []), goal]);
+    const groups = new Map<string, { folder: string; base: string; branches: string[] }>();
+    for (const { its } of goals) {
+      if (!its.ok) continue;
+      const key = JSON.stringify([its.folder, its.base]);
+      const group = groups.get(key) ?? { folder: its.folder, base: its.base, branches: [] };
+      group.branches.push(its.branch);
+      groups.set(key, group);
     }
-    const unmerged: UnmergedGoal[] = [];
-    for (const group of groups.values()) {
-      const { folder, base } = group[0]!;
-      const branches = await unmergedInto(folder, base, group.map((g) => g.branch));
-      unmerged.push(...group.filter((g) => branches.includes(g.branch)).map(({ id, title }) => ({ id, title, base })));
+    /** By folder and branch. */
+    const found = new Map<string, { unmerged: boolean }>();
+    const unreadable = new Set<string>();
+    for (const { folder, base, branches } of groups.values()) {
+      if ((await inspectFolder(folder)).kind !== "repo") {
+        unreadable.add(folder);
+        continue;
+      }
+      const there = await branchesOf(folder);
+      const unmerged = await unmergedInto(folder, base, branches);
+      for (const branch of [...there.branches, ...there.inWorktrees]) {
+        if (branches.includes(branch)) found.set(JSON.stringify([folder, base, branch]), { unmerged: unmerged.includes(branch) });
+      }
     }
-    return unmerged;
+    return goals.map(({ row, its }) => {
+      const branch = its.ok ? found.get(JSON.stringify([its.folder, its.base, its.branch])) : undefined;
+      const age = Date.now() - Date.parse(store.lastEvent(row.id)?.at ?? row.createdAt);
+      return {
+        id: row.id,
+        title: row.title,
+        passed: row.outcome?.status === "passed",
+        ...(its.ok && branch && { branch: { name: its.branch, base: its.base, ...branch } }),
+        // One whose repo can't be read may still have its branch, so it stays.
+        old: !branch && !(its.ok && unreadable.has(its.folder)) && age > SHOWN_FOR,
+      };
+    });
   }
 
   /** Pushes a complete goal's branch to the repo's remote, with a link to open a pull request if there is one. */

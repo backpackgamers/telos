@@ -1,7 +1,7 @@
 // The branch a project's goals start from. What's done here is done to the repo at once,
 // unlike the project's other settings, which wait to be saved.
 import { useState } from "react";
-import { send, type BranchesView, type ProjectSummary, type UnmergedGoal } from "./api.ts";
+import { send, type BranchesView, type ProjectSummary, type CompleteGoal } from "./api.ts";
 import { BranchList } from "./BranchList.tsx";
 import { href } from "./router.ts";
 import { Errors, Icon, Pushed } from "./ui.tsx";
@@ -33,7 +33,7 @@ function useSwitch({ project, switched, reload }: Props) {
 }
 
 /** Above the project's tabs: the branch new goals start from, what's wrong with it or left to do, and pushing it. */
-export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed goals to merge into it. */ unmerged: UnmergedGoal[]; /** Missing where branches are shown already. */ onChange?: (() => void) | undefined }) {
+export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed goals to merge into it. */ unmerged: CompleteGoal[]; /** Missing where branches are shown already. */ onChange?: (() => void) | undefined }) {
   const { project, found, unsaved, reload } = props;
   const { base, current, canPush, unpushed, blocked } = found;
   const { busy, setBusy, errors, setErrors, change } = useSwitch(props);

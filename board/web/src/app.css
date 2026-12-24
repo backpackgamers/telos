@@ -262,7 +262,8 @@ pre.block {
 .goal-card.selected { outline: 2px solid var(--primary); outline-offset: -1px; }
 .goal-card .title { font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
 .to-merge .icon { color: var(--status-waiting-text); }
-.goal-card .to-merge { height: 16px; margin-top: 2px; }
+.to-delete .icon { color: var(--text-secondary); }
+.goal-card :is(.to-merge, .to-delete) { height: 16px; margin-top: 2px; }
 .goal-card .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .goal-card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--text-secondary); }
 .goal-card .now { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }

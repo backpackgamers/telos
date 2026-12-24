@@ -441,7 +441,13 @@ the engine's result, and running a goal clears where it was put:
 - **Resumed or merged, never both.** Only a goal in Complete can be merged or pushed, and
   it can't be resumed. To go on from its work, merge it and make a new goal.
 - **Ending one isn't passing it.** Its card says "Ended", with how it had come to
-  rest. It isn't counted as "to merge", since it may have been ended to drop it.
+  rest. It isn't in the project page's "to merge" count, since it may have been ended to
+  drop it.
+- **Complete is also what's left to clean up.** A card there has the merge icon while its
+  branch has work its base doesn't, passed or ended, and a quieter branch icon while its
+  branch is only there to delete. With no branch, it leaves the board 48 hours after the
+  goal last did anything. It's only left out: "Show older" under the column brings it back.
+  A goal whose repo can't be read stays, since it may still have its branch.
 - **Changes in the worktree that aren't committed** would be missed by a merge, so ending
   asks whether to commit them or leave them.
 - **A goal's worktree lives as long as its branch,** so the work can be tried after it's
@@ -546,7 +552,8 @@ limits (which can be raised, then resumed), the rounds of every step, the live l
 questions and approvals, and its Changes tab: what the goal changed, with diffs, and
 merging a complete goal's branch into its base, pushing it for a pull request, or deleting
 it with its worktree. A goal can be deleted with its branch too. Cards
-are dragged, by mouse or keyboard, to start, resume, stop and end goals. The
+are dragged, by mouse or keyboard, to start, resume, stop and end goals. Finished
+cards show if their branch is still to merge or delete, and leave the board once it's gone. The
 project's settings switch it to another branch, new or not, and delete branches, goals' too. The window's Goal tab shows the goal's details or
 its goal file. Cards and parts say who each agent is, by the `name` the builder puts in
 the goal file, not by a lookup in the board. The look follows groundctrl's: its Lagoon
@@ -576,7 +583,11 @@ of telos's git is in `@telos/git`.
 **Keeping things tidy:**
 9. Keep detail for a while: drop old goals' events and prompts, but keep their
    summaries and final diffs.
-10. Finished cards leave the board after a few days, and Search finds them.
+10. Search finds the finished goals that have left the board. How long they stay, 48 hours
+    now, becomes a setting (item 7).
+    Leave them out in the database's query, too: now every goal is read and sent, and the
+    page hides the old ones. Only git knows whether a branch is gone, so the board would have
+    to save that a goal has left, once it finds it has, and "Show older" would ask for those.
 
 **The CLI:**
 11. `telos changes`, `telos merge` and `telos push`, for a goal run from the command

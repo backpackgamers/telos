@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunRequest, RunResult } from "@telos/engine";
 import { asWritten, columnOf, type Update } from "./board.ts";
 import { fakeRunner, TestBoard, writeAndFinish } from "./testing.ts";
@@ -346,14 +346,15 @@ describe("a passed goal", () => {
     });
     const commits = found.ok ? found.changes.commits : 0;
     const { projectId } = (await t.board.goal(id))!;
-    expect(await t.board.unmerged(projectId)).toEqual([{ id, title: expect.any(String), base: "main" }]);
+    const its = { id, title: "Make it work", passed: true, old: false };
+    expect(await t.board.complete(projectId)).toEqual([{ ...its, branch: { name: "goals/make-it-work", base: "main", unmerged: true } }]);
     expect(commits).toBeGreaterThan(0);
 
     expect(await t.board.merge(id)).toEqual({ ok: true, kind: "fast-forward", commits });
     expect(readFileSync(t.at("app/made.txt"), "utf8")).toContain("Build it.");
     // Still what the goal changed, from where it started.
     expect(await t.board.changes(id)).toMatchObject({ ok: true, changes: { merged: true, commits: 0, files: [{ path: "made.txt" }] } });
-    expect(await t.board.unmerged(projectId)).toEqual([]);
+    expect(await t.board.complete(projectId)).toEqual([{ ...its, branch: { name: "goals/make-it-work", base: "main", unmerged: false } }]);
     expect(await t.board.merge(id)).toEqual({ ok: true, kind: "up-to-date", commits: 0 });
   });
 
@@ -387,12 +388,12 @@ describe("a passed goal", () => {
 
     // As a pull request does when it's squashed: main has the changes, not the commits.
     const { projectId } = (await t.board.goal(id))!;
-    expect(await t.board.unmerged(projectId)).toHaveLength(1);
+    expect(await t.board.complete(projectId)).toMatchObject([{ branch: { unmerged: true } }]);
     app("merge", "-q", "--squash", "goals/make-it-work");
     app("commit", "-q", "-m", "squashed");
-    expect(await t.board.unmerged(projectId)).toEqual([]);
+    expect(await t.board.complete(projectId)).toMatchObject([{ branch: { unmerged: false } }]);
     app("branch", "-m", "main", "trunk"); // nowhere to merge it now
-    expect(await t.board.unmerged(projectId)).toEqual([]);
+    expect(await t.board.complete(projectId)).toMatchObject([{ branch: { unmerged: false } }]);
   });
 
   it("starts from the branch the project is switched to", async () => {
@@ -443,6 +444,27 @@ describe("a passed goal", () => {
     expect(await t.board.changes(id)).toEqual({ ok: false, errors: ["its branch goals/make-it-work was deleted"], gone: true });
     expect(await t.board.branches(projectId)).toMatchObject({ goals: [] });
     expect(await t.board.deleteGoal(id, { branch: true })).toEqual({ ok: true }); // nothing left to ask about
+  });
+
+  it("leaves the board after a while, once its branch is gone", async () => {
+    const id = await passed();
+    const { projectId } = (await t.board.goal(id))!;
+    const old = async () => (await t.board.complete(projectId)).map((g) => g.old);
+    const later = Date.now() + 49 * 60 * 60 * 1000;
+    vi.useFakeTimers({ toFake: ["Date"], now: later });
+    try {
+      expect(await old()).toEqual([false]); // it has its branch
+      renameSync(t.at("app"), t.at("moved"));
+      expect(await old()).toEqual([false]); // it may have it
+      renameSync(t.at("moved"), t.at("app"));
+      expect(await t.board.deleteBranch(projectId, "goals/make-it-work", { force: true })).toMatchObject({ ok: true });
+      expect(await old()).toEqual([true]);
+      vi.setSystemTime(later - 2 * 60 * 60 * 1000);
+      expect(await old()).toEqual([false]);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await t.board.goals(projectId)).toHaveLength(1); // only left out
   });
 
   it("can be deleted with its branch and worktree, or without them", async () => {
@@ -580,8 +602,7 @@ describe("moving a goal that has started", () => {
     const complete = { ok: false, errors: ["it's complete: make a new goal to go on from its work"] };
     expect(await t.board.run(id)).toEqual(complete);
     expect(await t.board.moveGoal(id, "stopped")).toEqual(complete);
-    // It may have been ended to drop it, so it's no reminder.
-    expect(await t.board.unmerged(projectId)).toEqual([]);
+    expect(await t.board.complete(projectId)).toMatchObject([{ id, passed: false, branch: { unmerged: true } }]);
     expect(await t.board.merge(id)).toMatchObject({ ok: true, kind: "fast-forward" });
   });
 

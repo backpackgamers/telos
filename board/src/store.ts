@@ -288,6 +288,11 @@ export class Store {
       .map((row) => JSON.parse(String(row["event"])) as GoalEvent);
   }
 
+  lastEvent(id: string): GoalEvent | undefined {
+    const row = this.#db.prepare("SELECT event FROM events WHERE goal_id = ? ORDER BY id DESC LIMIT 1").get(id);
+    return row && (JSON.parse(String(row["event"])) as GoalEvent);
+  }
+
   saveProgress(id: string, state: GoalState): void {
     this.#db
       .prepare("INSERT INTO progress (goal_id, state) VALUES (?, ?) ON CONFLICT (goal_id) DO UPDATE SET state = excluded.state")

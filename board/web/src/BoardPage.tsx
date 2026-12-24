@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { closestCorners, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { nameOf, send, useUnmerged, type Column, type GoalSummary, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
+import { nameOf, send, useComplete, type Column, type CompleteGoal, type GoalSummary, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
 import { EndGoal } from "./EndGoal.tsx";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
@@ -32,8 +32,13 @@ export function BoardPage({
   /** With the keyboard, a card stays where it is until it's dropped. */
   const byKeyboard = useRef(false);
   const columnEls = useRef(new Map<Column, HTMLElement>());
-  const unmerged = useUnmerged(project.id, goals);
-  const columns = columnsOf(goals, COLUMN_IDS, placed);
+  const complete = useComplete(project.id, goals);
+  const [showOld, setShowOld] = useState(false);
+  const old = new Set(complete.data?.filter((g) => g.old).map((g) => g.id));
+  // Until the server says which are old, none show, so old ones don't come and go.
+  const reading = !complete.data && !complete.error;
+  const shown = goals.filter((g) => g.column !== "complete" || (!reading && (showOld || !old.has(g.id))));
+  const columns = columnsOf(shown, COLUMN_IDS, placed);
   const ending = goals.find((g) => g.id === endingId && g.moves.includes("complete"));
   const dragged = goals.find((g) => g.id === draggedId);
   const open = openId ? goals.find((g) => g.id === openId) : undefined;
@@ -88,7 +93,7 @@ export function BoardPage({
     if (!over || !to || !dragged || !canMove(dragged, to)) return;
     const before = isOrdered(to) ? landsBefore(columns[to].map((g) => g.id), id, String(over.id)) : undefined;
     if (to === dragged.column) {
-      const was = columnsOf(goals, COLUMN_IDS)[to];
+      const was = columnsOf(shown, COLUMN_IDS)[to];
       if (!isOrdered(to) || was[was.findIndex((g) => g.id === id) + 1]?.id === before) return;
     }
     // It's for good, so it asks first.
@@ -143,9 +148,9 @@ export function BoardPage({
       >
         <div className="board">
           {COLUMNS.map(([id, label, tone]) => (
-            <ColumnOf key={id} id={id} label={label} tone={tone} goals={columns[id]} blocked={dragged !== undefined && !canMove(dragged, id)} sectionRef={(el) => void (el ? columnEls.current.set(id, el) : columnEls.current.delete(id))} after={id === "backlog" && <AddGoal projectId={project.id} />}>
+            <ColumnOf key={id} id={id} label={label} tone={tone} goals={columns[id]} blocked={dragged !== undefined && !canMove(dragged, id)} sectionRef={(el) => void (el ? columnEls.current.set(id, el) : columnEls.current.delete(id))} after={id === "backlog" ? <AddGoal projectId={project.id} /> : id === "complete" && old.size > 0 && <button className="add-goal" onClick={() => setShowOld(!showOld)}>{showOld ? "Hide" : "Show"} {old.size} older</button>}>
               {columns[id].map((goal) => (
-                <SortableCard key={goal.id} goal={goal} unmerged={unmerged.data?.find((g) => g.id === goal.id)?.base} selected={goal.id === openId} />
+                <SortableCard key={goal.id} goal={goal} branch={complete.data?.find((g) => g.id === goal.id)?.branch} selected={goal.id === openId} />
               ))}
             </ColumnOf>
           ))}
@@ -154,7 +159,7 @@ export function BoardPage({
         <DragOverlay dropAnimation={null}>
           {dragged && (
             <div className="goal-card lifted">
-              <CardBody goal={dragged} unmerged={unmerged.data?.find((g) => g.id === dragged.id)?.base} />
+              <CardBody goal={dragged} branch={complete.data?.find((g) => g.id === dragged.id)?.branch} />
             </div>
           )}
         </DragOverlay>
@@ -166,7 +171,7 @@ export function BoardPage({
   return (
     <div className="over-board" onClick={(e) => e.target === e.currentTarget && go("p", project.id)}>
       {board}
-      <GoalWindow key={open.id} id={open.id} project={project} library={library.data} onMerged={unmerged.reload} onClose={() => go("p", project.id)} />
+      <GoalWindow key={open.id} id={open.id} project={project} library={library.data} onMerged={complete.reload} onClose={() => go("p", project.id)} />
     </div>
   );
 }
@@ -198,11 +203,11 @@ const staysPut = () => null;
 
 interface CardProps {
   goal: GoalSummary;
-  /** The branch it's still to be merged into. */
-  unmerged: string | undefined;
+  /** Once it's complete, while it has one: to merge or delete. */
+  branch: CompleteGoal["branch"];
 }
 
-function SortableCard({ goal, unmerged, selected }: CardProps & { selected: boolean }) {
+function SortableCard({ goal, branch, selected }: CardProps & { selected: boolean }) {
   const movable = goal.moves.length > 0;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: goal.id, disabled: { draggable: !movable } });
   return (
@@ -215,21 +220,22 @@ function SortableCard({ goal, unmerged, selected }: CardProps & { selected: bool
       // The browser's own dragging, of a link, would take over.
       draggable={false}
     >
-      <CardBody goal={goal} unmerged={unmerged} />
+      <CardBody goal={goal} branch={branch} />
     </a>
   );
 }
 
-function CardBody({ goal, unmerged }: CardProps) {
+function CardBody({ goal, branch }: CardProps) {
   // Only their names, as its goal file has once it has started.
+  const left = branch && (branch.unmerged ? `Not merged into ${branch.base} yet` : `Its branch ${branch.name} is still here, to delete when you're done with it`);
   const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map(nameOf))];
   return (
     <>
       <div className="title">
         {goal.title}
-        {unmerged !== undefined && (
-          <span className="to-merge" role="img" aria-label={`Not merged into ${unmerged} yet`} title={`Not merged into ${unmerged} yet`}>
-            <Icon name="merge" />
+        {branch && (
+          <span className={branch.unmerged ? "to-merge" : "to-delete"} role="img" aria-label={left} title={left}>
+            <Icon name={branch.unmerged ? "merge" : "branch"} />
           </span>
         )}
       </div>

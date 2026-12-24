@@ -92,6 +92,11 @@ Merging doesn't, so you can still try the work. It asks again if commits are on 
 branch, here or pushed, or the worktree has changes that aren't committed, and says how to
 bring the branch back. If a program has the worktree open, nothing is deleted.
 
+Cards in Complete show what's left to clean up: a merge icon while the branch has work its
+base doesn't, or a branch icon while there's only the branch to delete. Once its branch is
+gone, a goal leaves the board 48 hours after it last did anything. **Show older**, under the
+column, brings those back.
+
 **Delete**, at the top of a goal's window, deletes the goal from the board, and its branch and
 worktree too unless you untick that. A running goal has to be stopped first.
 
@@ -103,7 +108,7 @@ To put several goals in one pull request, make a branch for them in the project'
 switch** checks it out in the project folder and sets `base` in the
 project file, so new goals start from it and merge into it. The bar above the project's tabs shows it, and what
 would stop goals from using it. It also counts the
-passed goals still to be merged into it, which have a merge icon on their cards. **Push branch** there, highlighted
+passed goals still to be merged into it. **Push branch** there, highlighted
 when there are changes to push, pushes it with the goals
 merged so far, as one commit if you choose. It isn't offered for the remote's default branch, such as `main`.
 

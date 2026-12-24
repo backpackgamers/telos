@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats, Setup } from "@telos/engine";
 import type { RepoParts } from "@telos/builder";
-import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, UnmergedGoal, Update, Used } from "../../src/board.ts";
+import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, CompleteGoal, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
@@ -53,12 +53,12 @@ export const useSetup = () => useFetched<Setup>("/api/setup");
 export const useRepoParts = (projectId: string) => useFetched<Result<RepoParts>>(`/api/projects/${projectId}/repo`);
 /** The branch a project's goals start from, and what it can switch to. */
 export const useBranches = (projectId: string) => useFetched<Result<BranchesView>>(`/api/projects/${projectId}/branches`);
-/** A project's passed goals that are still to be merged. */
-export function useUnmerged(projectId: string, goals: GoalSummary[]) {
-  const found = useFetched<UnmergedGoal[]>(`/api/projects/${projectId}/unmerged`);
+/** What's left to do about a project's complete goals. */
+export function useComplete(projectId: string, goals: GoalSummary[]) {
+  const found = useFetched<CompleteGoal[]>(`/api/projects/${projectId}/complete`);
   const { reload } = found;
-  const passed = goals.filter((g) => g.projectId === projectId && g.status === "passed").map((g) => g.id).join();
-  useEffect(() => void reload(), [passed, reload]);
+  const complete = goals.filter((g) => g.projectId === projectId && g.column === "complete").map((g) => g.id).join();
+  useEffect(() => void reload(), [complete, reload]);
   useOnReturn(reload);
   return found;
 }
