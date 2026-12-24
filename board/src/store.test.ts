@@ -40,6 +40,20 @@ it("upgrades an old database, and keeps a copy of it as it was", () => {
   expect(backups()).toHaveLength(1);
 });
 
+it("keeps where a goal is put after it has started", () => {
+  old(2, "INSERT INTO projects (id, name, folder, yaml, created_at) VALUES ('p', 'app', '/', '', 'now'); INSERT INTO goals (id, project_id, title, objective, roles, position, created_at, outcome) VALUES ('g', 'p', 'First', 'x', '{}', 1, 'now', '{\"status\":\"failed\"}')");
+  const store = new Store(file());
+  try {
+    expect(store.goal("g")).not.toHaveProperty("place");
+    store.setPlace("g", "complete");
+    expect(store.goal("g")).toMatchObject({ place: "complete", outcome: { status: "failed" } });
+    store.setPlace("g", undefined);
+    expect(store.goal("g")).not.toHaveProperty("place");
+  } finally {
+    store.close();
+  }
+});
+
 it("makes no copy of a new one, and keeps only the last three", () => {
   new Store(file()).close();
   expect(readdirSync(root)).not.toContain("backups");

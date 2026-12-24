@@ -58,6 +58,23 @@ export class Worktree {
     return worktree;
   }
 
+  /**
+   * The worktree a goal's branch has, if it's there. Not the repo's own folder, which can
+   * have the branch checked out too: what's in that is the person's.
+   */
+  static async find(repo: string, branch: string): Promise<Worktree | undefined> {
+    const folder = await worktreeOf(repo, branch);
+    if (folder === undefined || !(await sameFolder(folder, folder)) || (await sameFolder(folder, repo))) return undefined;
+    return new Worktree(folder, branch);
+  }
+
+  /** The files with changes that aren't committed, new ones too. */
+  async uncommitted(): Promise<string[]> {
+    const status = await gitOrThrow(this.path, [...NO_HOOKS, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"]);
+    // Each is two letters, a space and the path.
+    return status.split("\0").filter(Boolean).map((entry) => entry.slice(3));
+  }
+
   async git(...args: string[]): Promise<string> {
     return (await gitOrThrow(this.path, [...NO_HOOKS, ...args])).trim();
   }

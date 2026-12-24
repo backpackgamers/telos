@@ -153,6 +153,8 @@ textarea.input.code { font-family: ui-monospace, Consolas, monospace; font-size:
 }
 .notice.error { --dot: var(--status-error); --c: var(--status-error-text); }
 .notice.success { --dot: var(--status-success); --c: var(--status-success-text); }
+/* As its card says it. */
+.notice.ended { --dot: var(--status-idle); --c: var(--status-idle-text); }
 .notice.info { --dot: var(--status-validating); --c: var(--status-validating-text); }
 .notice > strong:first-child { color: var(--c); }
 pre.block {

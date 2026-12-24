@@ -2,9 +2,10 @@
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { choiceText, send, useFetched, useGoal, useRepoAgents, type BranchChanges, type GoalDetail, type Library, type ProjectSummary, type Result, type RoleChoice } from "./api.ts";
+import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
-import { ago, COLUMNS, Errors, formatTokens, Loader, outOf, Pushed, Status, Tabs, timeOf } from "./ui.tsx";
+import { ago, COLUMNS, Errors, formatTokens, Loader, Pushed, restedAs, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
 
 export function GoalWindow({ id, project, library, onMerged, onClose }: { onMerged: () => Promise<void>; id: string; project: ProjectSummary; library: Library | undefined; onClose: () => void }) {
@@ -293,7 +294,9 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
     const done = await send("POST", `/api/goals/${goal.id}/${action}`);
     setErrors(done.ok ? undefined : done.errors);
   };
-  const canResume = !live && goal.status !== "passed";
+  const [ending, setEnding] = useState(false);
+  const canEnd = goal.moves.includes("complete");
+  const canResume = !live && goal.column !== "complete";
   const started = goal.events[0]?.at;
   // Each start checks again, so only the last one's.
   const warnings = goal.events.slice(goal.events.findLastIndex((e) => e.type === "goal_started")).flatMap((e) => (e.type === "warning" ? [e.message] : []));
@@ -309,6 +312,11 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
               {live && (
                 <button className="btn small" onClick={() => act("stop")}>
                   Stop
+                </button>
+              )}
+              {canEnd && (
+                <button className="btn small" onClick={() => setEnding(true)} disabled={ending}>
+                  End goal
                 </button>
               )}
               {canResume && (
@@ -331,6 +339,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
       </header>
       <div className="scroll">
         <Errors errors={errors} />
+        {ending && canEnd && <EndGoal goal={goal} onClose={() => setEnding(false)} />}
         {tab === "loop" && (
           <>
             <Waiting goal={goal} />
@@ -437,7 +446,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
   );
 }
 
-/** What the goal's branch changed since it left its base, and merging or pushing it once it has passed. */
+/** What the goal's branch changed since it left its base, and merging or pushing it once it's complete. */
 function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise<void> }) {
   const found = useFetched<Result<{ changes: BranchChanges }>>(`/api/goals/${goal.id}/changes`);
   const [merging, setMerging] = useState<{ busy?: boolean; done?: string; link?: string; error?: string; files?: string[] }>({});
@@ -470,7 +479,7 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
         <h3>
           {changes.merged ? `Merged into ${changes.base}` : `${changes.commits} commit${changes.commits === 1 ? "" : "s"} on ${changes.branch} that ${changes.base} doesn't have`}
         </h3>
-        {goal.status === "passed" && !changes.merged && (
+        {goal.column === "complete" && !changes.merged && (
           <div className="row">
             <button className="btn small" onClick={push} disabled={merging.busy}>
               Push branch
@@ -489,7 +498,7 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
             {merging.files && <span className="mono">{merging.files.join(", ")}</span>}
           </div>
         )}
-        {goal.status !== "passed" && !changes.merged && <p className="hint">It can be merged or pushed once it has passed.</p>}
+        {goal.column !== "complete" && !changes.merged && <p className="hint">It can be merged or pushed once it has passed, or you end it.</p>}
         <p className="hint">
           What the goal changed on <span className="mono">{changes.branch}</span>. Merging happens in the project folder, which must have {changes.base} checked out with nothing uncommitted. For a pull request, push the branch instead of merging it.
         </p>
@@ -585,15 +594,16 @@ function Waiting({ goal }: { goal: GoalDetail }) {
 /** How it ended, or why it stopped. */
 function Outcome({ goal }: { goal: GoalDetail }) {
   const { status, outcome } = goal;
-  if (status === "interrupted")
+  const ended = goal.column === "complete" && status !== "passed";
+  if (status === "interrupted" && !ended)
     return (
       <section className="notice stack tight">
         <strong>Interrupted by a restart</strong>
         <p>The board stopped while it ran. Resume goes on from its saved progress.</p>
       </section>
     );
-  if (!outcome || goal.status === "running" || goal.status === "waiting") return null;
-  const details = (
+  if ((!outcome && !ended) || status === "running" || status === "waiting") return null;
+  const details = outcome && (
     <>
       {(outcome.message || outcome.summary) && (
         <ShowMore>
@@ -621,6 +631,15 @@ function Outcome({ goal }: { goal: GoalDetail }) {
       )}
     </>
   );
+  if (ended)
+    return (
+      <section className="notice ended stack tight">
+        <strong>Ended</strong>
+        <p>Before that: {restedAs(outcome)}.</p>
+        {details}
+        {goal.plan?.branch && <p className="hint">See what it changed, and merge it, in Changes.</p>}
+      </section>
+    );
   switch (status) {
     case "passed":
       return (
@@ -641,7 +660,7 @@ function Outcome({ goal }: { goal: GoalDetail }) {
     case "limit":
       return (
         <section className="notice error stack tight">
-          <strong>{outOf(outcome.limit)}</strong>
+          <strong>{restedAs(outcome)}</strong>
           {details}
           <p className="hint">What it used still counts, so raise the limit under Limits first, with Change. Then Resume goes on from where it stopped.</p>
         </section>
@@ -663,8 +682,8 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   const [editing, setEditing] = useState<Record<"maxTokens" | "maxMinutes" | "maxRounds", string>>();
   const [errors, setErrors] = useState<string[]>();
   if (!limits || !goal.used) return null;
-  // Not while it runs, which started with these, nor once it has passed, which won't run again.
-  const changeable = goal.status !== "running" && goal.status !== "waiting" && goal.status !== "passed";
+  // Not while it runs, which started with these, nor once it's complete, which won't run again.
+  const changeable = goal.status !== "running" && goal.status !== "waiting" && goal.column !== "complete";
   const save = async () => {
     if (!editing) return;
     const done = await send("PATCH", `/api/goals/${goal.id}/limits`, Object.fromEntries(Object.entries(editing).map(([name, value]) => [name, Number(value)])));

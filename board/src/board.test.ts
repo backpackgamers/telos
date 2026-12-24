@@ -237,9 +237,9 @@ describe("goals", () => {
     const second = await t.board.addGoal({ projectId, title: "Second" });
     const third = await t.board.addGoal({ projectId, title: "Third" });
     const ids = [id, second.ok && second.id, third.ok && third.id] as string[];
-    await t.board.moveGoal(ids[2]!, "backlog", ids[0]);
+    await t.board.moveGoal(ids[2]!, "backlog", { before: ids[0]! });
     expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "First", "Second"]);
-    await t.board.moveGoal(ids[1]!, "backlog", ids[0]);
+    await t.board.moveGoal(ids[1]!, "backlog", { before: ids[0]! });
     expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "Second", "First"]);
     expect(t.board.deleteGoal(ids[1]!)).toEqual({ ok: true });
     expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "First"]);
@@ -425,7 +425,7 @@ describe("a passed goal", () => {
     expect((await t.board.goal(id))!.goalText).toContain("requireFeatureBranch: true");
   });
 
-  it("is the only kind merged here", async () => {
+  it("is merged or pushed only once it's complete", async () => {
     const { id } = await t.goal();
     expect(await t.board.changes(id)).toEqual({ ok: false, errors: ["it hasn't started, so it has no branch yet"] });
     await t.board.moveGoal(id, "ready");
@@ -435,8 +435,8 @@ describe("a passed goal", () => {
     await t.until(id, "waiting");
     expect(t.board.stop(id)).toBe(true);
     await t.until(id, "stopped");
-    expect(await t.board.merge(id)).toEqual({ ok: false, errors: ["only a goal that passed is merged here"] });
-    expect(await t.board.push(id)).toEqual({ ok: false, errors: ["only a goal that passed is pushed here"] });
+    expect(await t.board.merge(id)).toEqual({ ok: false, errors: ["it can still be resumed: move it to Complete, to merge it"] });
+    expect(await t.board.push(id)).toEqual({ ok: false, errors: ["it can still be resumed: move it to Complete, to push it"] });
     expect(await t.board.changes("nope")).toEqual({ ok: false, errors: ["there's no such goal"] });
   });
 });
@@ -469,6 +469,88 @@ describe("the library", () => {
   });
 });
 
+describe("moving a goal that has started", () => {
+  const app = (...args: string[]) => execFileSync("git", args, { cwd: t.at("app"), encoding: "utf8" }).trim();
+  const worktree = "worktrees/app-goals-make-it-work";
+  const waiting = async () => {
+    const { projectId, id } = await t.goal();
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    return { projectId, id };
+  };
+  const failed = async () => {
+    act = () => ({ status: "failed", error: "overloaded" });
+    const { id } = await t.goal();
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "failed");
+    return id;
+  };
+
+  it("to Stopped stops it, and from there Ready resumes it", async () => {
+    const { id } = await waiting();
+    expect(await t.board.goal(id)).toMatchObject({ column: "input", moves: ["stopped", "complete"] });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ["resume it, or move it to Stopped first"] });
+    expect(await t.board.moveGoal(id, "backlog")).toEqual({ ok: false, errors: ["it has started, so it can't go back to Backlog"] });
+    expect(await t.board.moveGoal(id, "stopped")).toEqual({ ok: true });
+    await t.until(id, "stopped");
+    expect(await t.board.goal(id)).toMatchObject({ column: "stopped", moves: ["ready", "complete"] });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: true });
+    await t.until(id, "waiting");
+    t.board.approve(id, { approved: true });
+    await t.until(id, "passed");
+    expect(await t.board.goal(id)).toMatchObject({ column: "complete", moves: [] });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ["it's complete: make a new goal to go on from its work"] });
+  });
+
+  it("to Stopped sets aside one that failed, until it's resumed", async () => {
+    const id = await failed();
+    expect(await t.board.goal(id)).toMatchObject({ column: "input" });
+    expect(await t.board.moveGoal(id, "stopped")).toEqual({ ok: true });
+    t.board = t.newBoard(); // kept through a restart
+    expect(await t.board.goal(id)).toMatchObject({ column: "stopped", status: "failed" });
+    // It failed again, which needs you again.
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "failed");
+    expect(await t.board.goal(id)).toMatchObject({ column: "input" });
+  });
+
+  it("to Complete ends it as it is, for good, to merge", async () => {
+    const { projectId, id } = await waiting();
+    expect(await t.board.moveGoal(id, "complete")).toEqual({ ok: true }); // stopping it first
+    t.board = t.newBoard();
+    expect(await t.board.goal(id)).toMatchObject({ column: "complete", status: "stopped", moves: [] });
+    const complete = { ok: false, errors: ["it's complete: make a new goal to go on from its work"] };
+    expect(await t.board.run(id)).toEqual(complete);
+    expect(await t.board.moveGoal(id, "stopped")).toEqual(complete);
+    // It may have been ended to drop it, so it's no reminder.
+    expect(await t.board.unmerged(projectId)).toEqual([]);
+    expect(await t.board.merge(id)).toMatchObject({ ok: true, kind: "fast-forward" });
+  });
+
+  it("to Complete asks about changes that aren't committed, leaving it as it was", async () => {
+    const { id } = await waiting();
+    t.write(`${worktree}/mine.txt`, "mine");
+    expect(await t.board.moveGoal(id, "complete")).toEqual({ ok: false, errors: ["its worktree has changes that aren't committed"], asks: true, files: ["mine.txt"] });
+    expect(await t.board.goal(id)).toMatchObject({ status: "waiting" });
+    expect(await t.board.moveGoal(id, "complete", { uncommitted: "commit" })).toEqual({ ok: true });
+    expect(app("ls-tree", "--name-only", "goals/make-it-work")).toContain("mine.txt");
+  });
+
+  it("to Complete can leave them uncommitted", async () => {
+    const id = await failed();
+    t.write(`${worktree}/mine.txt`, "mine");
+    expect(await t.board.moveGoal(id, "complete", { uncommitted: "leave" })).toEqual({ ok: true });
+    expect(app("ls-tree", "--name-only", "goals/make-it-work")).not.toContain("mine.txt");
+    expect(existsSync(t.at(worktree, "mine.txt"))).toBe(true);
+  });
+
+  it("isn't for one that hasn't started", async () => {
+    const { id } = await t.goal();
+    expect(await t.board.goal(id)).toMatchObject({ moves: ["backlog", "ready"] });
+    for (const place of ["stopped", "complete"] as const) expect(await t.board.moveGoal(id, place)).toEqual({ ok: false, errors: ["it hasn't started"] });
+  });
+});
+
 it("puts each goal in a column from where it was put and what it does", () => {
   expect(columnOf("backlog", "new")).toBe("backlog");
   expect(columnOf("ready", "new")).toBe("ready");
@@ -477,6 +559,10 @@ it("puts each goal in a column from where it was put and what it does", () => {
   for (const status of ["waiting", "interrupted", "needs_input", "limit", "failed"] as const) expect(columnOf(undefined, status)).toBe("input");
   expect(columnOf(undefined, "passed")).toBe("complete");
   expect(columnOf(undefined, "stopped")).toBe("stopped");
+  // Where a person puts one that has come to rest.
+  for (const status of ["interrupted", "needs_input", "limit", "failed", "stopped"] as const) {
+    for (const place of ["stopped", "complete"] as const) expect(columnOf(place, status)).toBe(place);
+  }
 });
 
 const LIBRARY_AGENT = "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\ninstructions: You code.\n";

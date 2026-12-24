@@ -68,10 +68,21 @@ there while the goal isn't running, writes the new numbers into the goal's kept 
 Then **Resume**. A new `maxRounds` is the step's total, including rounds a person added
 by sending work back.
 
+## Moving goals
+
+Drag a card to say what happens to its goal:
+
+- **Ready** starts it, or resumes it from Stopped.
+- **Stopped** stops it, or sets aside one that needs you. It can still be resumed.
+- **Complete** ends one that needs you or is stopped, as it is and for good: its work can
+  be merged, but it can't be resumed. **End goal** in its window does the same. The card
+  says "Ended", not "Passed". If its worktree has changes that aren't committed,
+  it asks whether to commit them first, since merging would miss them.
+
 ## Merging, and pull requests
 
-A goal's **Changes** tab shows what it changed on its branch, with diffs. Once it has
-passed, **Merge into** merges the branch into its base, in the project's own folder.
+A goal's **Changes** tab shows what it changed on its branch, with diffs. Once it's
+complete, **Merge into** merges the branch into its base, in the project's own folder.
 The folder must have the base checked out and no uncommitted changes, so the merge
 can't mix with your work. A conflict is aborted, leaving the folder as it was, and
 names the files. Merging pushes nothing.

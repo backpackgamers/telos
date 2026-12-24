@@ -19,8 +19,11 @@ export interface ProjectRow {
   createdAt: string;
 }
 
-/** Stored only until a goal starts: after that, its column follows from what it does. */
-export type Place = "backlog" | "ready";
+/**
+ * Where a person put a goal: backlog or ready until it starts, and stopped or complete for
+ * one that has come to rest. Without one, its column follows from what it does.
+ */
+export type Place = "backlog" | "ready" | "stopped" | "complete";
 
 /** A role's agent: one of the library's, by its file's name, or one of the project repo's vendor agents. */
 export type RoleChoice = { library: string } | { repo: string };
@@ -35,7 +38,7 @@ export interface GoalRow {
   loop?: string;
   /** Which agent plays each role the loop names. */
   roles: Record<string, RoleChoice>;
-  /** Missing once it has started. */
+  /** Missing when it runs, and after, until a person puts it somewhere. */
   place?: Place;
   /** Its order in its column. */
   position: number;
@@ -231,6 +234,11 @@ export class Store {
 
   move(id: string, place: Place, position: number): void {
     this.#db.prepare("UPDATE goals SET place = ?, position = ? WHERE id = ?").run(place, position, id);
+  }
+
+  /** Puts one that has started somewhere, or lets its column follow from what it does. */
+  setPlace(id: string, place: Place | undefined): void {
+    this.#db.prepare("UPDATE goals SET place = ? WHERE id = ?").run(place ?? null, id);
   }
 
   setStartErrors(id: string, errors: string[]): void {

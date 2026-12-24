@@ -416,16 +416,25 @@ file no longer lists everything an agent gets.
 
 ## Columns follow from the goal
 
-Only Backlog, Ready and the order of cards are stored. The rest follow from events and
-the engine's result:
+Where you put a card is stored, and the order of cards. The rest follows from events and
+the engine's result, and running a goal clears where it was put:
 
-| Column | When |
-|---|---|
-| Backlog, Ready | You put it there. Moving a card to Ready starts it |
-| In Progress | It's running, and nothing waits for a person |
-| Needs You | A question or an approval is waiting, or it ended `needs_input`, `limit` ("Out of rounds", "Out of tokens", "Out of time") or `failed`, or a restart interrupted it |
-| Complete | It ended `passed`, or you accepted the work as it is |
-| Stopped | You stopped it, or ended its loop. Only this is called stopped: a goal at a limit ran out, and one cut off by a restart was interrupted |
+| Column | When | You can drag it to |
+|---|---|---|
+| Backlog, Ready | You put it there. Moving a card to Ready starts it | Backlog, Ready |
+| In Progress | It's running, and nothing waits for a person | Stopped |
+| Needs You | A question or an approval is waiting, or it ended `needs_input`, `limit` ("Out of rounds", "Out of tokens", "Out of time") or `failed`, or a restart interrupted it | Stopped, Complete |
+| Stopped | You stopped it, or set it aside when it needed you. It can go on | Ready, which resumes it, or Complete |
+| Complete | It ended `passed`, or you ended it as it is | Nowhere: it's done |
+
+- **Resumed or merged, never both.** Only a goal in Complete can be merged or pushed, and
+  it can't be resumed. To go on from its work, merge it and make a new goal.
+- **Ending one isn't passing it.** Its card says "Ended", with how it had come to
+  rest. It isn't counted as "to merge", since it may have been ended to drop it.
+- **Changes in the worktree that aren't committed** would be missed by a merge, so ending
+  asks whether to commit them or leave them.
+- **A goal's worktree lives as long as its branch,** so the work can be tried after it's
+  merged too. Merging deletes nothing: deleting the branch takes the worktree with it.
 
 ## The database
 
@@ -486,8 +495,7 @@ agent run's prompt and instructions.
 - The columns, cards, and the goal window with its rounds grid, built from events
   with `summarize`.
 - A step's result, live log, findings, and changes with their diffs.
-- Merge and delete a branch, and a follow-up goal on the same branch. The engine
-  already goes on from an existing branch.
+- Merge and delete a branch.
 - Later: pasting a plan to make goals, archiving finished cards, `telos board` to open
   it, and the tunnel with Cloudflare Access.
 
@@ -506,8 +514,7 @@ agent run's prompt and instructions.
    per machine.
 2. **What's in the first version?** Proposed: projects, the library, a goal with an
    agent for each role, the columns, and the goal window with its log, questions,
-   approvals and changes, plus merge. Then plans, follow-ups, archiving, search and the
-   tunnel.
+   approvals and changes, plus merge. Then plans, archiving, search and the tunnel.
 3. ~~`--agents` optional again~~ No: the library isn't looked up by name.
 4. ~~A library agent's plain skill name~~ Built: it's the library's when the library
    has that skill, and otherwise the repo's. Gone, with the library's skills.
@@ -522,7 +529,8 @@ starter set), a team for each goal from the library's agents and the repo's vend
 agents, the columns, and the goal window. The window has the goal's result and log, its
 limits (which can be raised, then resumed), the rounds of every step, the live log,
 questions and approvals, and its Changes tab: what the goal changed, with diffs, and
-merging a passed goal's branch into its base, or pushing it for a pull request. The
+merging a complete goal's branch into its base, or pushing it for a pull request. Cards
+are dragged to start, resume, stop and end goals. The
 project's settings switch it to another branch, new or not. The window's Goal tab shows the goal's details or
 its goal file. Cards and parts say who each agent is, by the `name` the builder puts in
 the goal file, not by a lookup in the board. The look follows groundctrl's: its Lagoon
@@ -530,45 +538,45 @@ palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, 
 of telos's git is in `@telos/git`.
 
 **Finishing a goal**, next:
-1. **Accept the work as it is,** which moves it to Complete: for a goal out of rounds or
-   failed whose work is good enough.
-2. **Delete a goal's branch and worktree,** once it's merged or given up.
-3. **A follow-up goal on the same branch,** to go on from a finished goal's work.
-4. **When a goal ends,** copy each agent run's prompt files into the database, and
+1. **Delete a goal's branch, and its worktree with it,** once it's complete. It asks first
+   if there's work to lose: commits that aren't merged, or changes that aren't committed.
+   Offered after merging, when deleting a goal, and in the Branches tab, which refuses
+   goals' branches now.
+2. **When a goal ends,** copy each agent run's prompt files into the database, and
    delete `work/<goal id>/`. Until then those folders pile up, and "What it was told"
    has only the first prompt. Deleting a goal (`deleteGoal`) leaves its folder too: it
    removes only the goal's rows, events and progress.
 
 **Seeing more:**
-5. The changes and diffs of each round. The approval shows only file names.
-6. Tokens on each part of a round, and on the cards.
-7. The goal file a goal would get, before it starts.
+3. The changes and diffs of each round. The approval shows only file names.
+4. Tokens on each part of a round, and on the cards.
+5. The goal file a goal would get, before it starts.
 
 **Pages in the mockups that aren't built:**
-8. Waiting: every question and approval, across projects. The nav's badge counts
+6. Waiting: every question and approval, across projects. The nav's badge counts
    them, but there's no page.
-9. Search, with FTS5, over titles, objectives and results.
-10. Settings: the library's folder, how long to keep detail,
-    backups with `VACUUM INTO`.
-11. Forms for agents, loops and projects, beside their YAML.
+7. Search, with FTS5, over titles, objectives and results.
+8. Settings: the library's folder, how long to keep detail,
+   backups with `VACUUM INTO`.
+9. Forms for agents, loops and projects, beside their YAML.
 
 **Keeping things tidy:**
-12. Keep detail for a while: drop old goals' events and prompts, but keep their
+10. Keep detail for a while: drop old goals' events and prompts, but keep their
     summaries and final diffs.
-13. Finished cards leave the board after a few days, and Search finds them.
+11. Finished cards leave the board after a few days, and Search finds them.
 
 **The CLI:**
-14. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+12. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-15. The engine doesn't save a goal's base in its progress, so the board reads it from
+13. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-16. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
+14. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
     Changes tab) both list what changed since a commit. One could use the other, if
-    item 5 needs diffs per round.
+    item 3 needs diffs per round.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.

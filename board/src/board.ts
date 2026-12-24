@@ -55,13 +55,13 @@ import {
   type Setup,
   type Step,
 } from "@telos/engine";
-import { branchChanges, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, type BranchChanges } from "@telos/git";
+import { branchChanges, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges } from "@telos/git";
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
 import type { GoalRow, Outcome, Place, ProjectRow, RoleChoice, Store } from "./store.ts";
 
-export type { RoleChoice } from "./store.ts";
+export type { Place, RoleChoice } from "./store.ts";
 
 export interface BoardOptions {
   store: Store;
@@ -81,7 +81,7 @@ export interface BoardOptions {
  */
 export type Status = "new" | "running" | "waiting" | "interrupted" | Outcome["status"];
 
-/** The board's columns. Only Backlog and Ready are chosen: the rest follow from the goal. */
+/** The board's columns. In Progress and Needs You only follow from the goal: a person can put it in the others, as `moves` says. */
 export type Column = "backlog" | "ready" | "progress" | "input" | "complete" | "stopped";
 export const COLUMNS: readonly Column[] = ["backlog", "ready", "progress", "input", "complete", "stopped"];
 
@@ -113,6 +113,8 @@ export interface GoalSummary {
   loop?: string;
   roles: Record<string, RoleChoice>;
   column: Column;
+  /** Where a person can put it now. */
+  moves: Place[];
   position: number;
   status: Status;
   /** What it needs before it can be built, such as an objective. Only before it starts: the builder says the rest when it moves to Ready. */
@@ -191,6 +193,8 @@ export type Update =
   | { type: "removed"; goalId: string };
 
 export type Done = { ok: true } | { ok: false; errors: string[] };
+/** `asks` says it needs a choice first: what to do with `files`, which aren't committed. */
+export type Moved = { ok: true } | { ok: false; errors: string[]; asks?: true; files?: string[] };
 export type Made = { ok: true; id: string } | { ok: false; errors: string[] };
 
 interface Active {
@@ -209,6 +213,8 @@ export class Board {
   /** What `setup` last found. */
   #checked: Setup | undefined;
   readonly #active = new Map<string, Active>();
+  /** Goals being ended, which can't start meanwhile. */
+  readonly #ending = new Set<string>();
   readonly #listeners = new Map<string, Set<(update: Update) => void>>();
   #folderWork: Promise<unknown> = Promise.resolve();
 
@@ -455,18 +461,68 @@ export class Board {
     return { ok: true };
   }
 
-  /** Puts it in Backlog or Ready, before `before` or at the end. Ready starts it. */
-  async moveGoal(id: string, place: Place, before?: string): Promise<Done> {
+  /**
+   * Puts it in a column, where its `moves` let it go. Ready starts it, or resumes it from
+   * Stopped. Stopped stops it, or sets aside one that needs you. Complete ends it: see
+   * `#end`. In Backlog and Ready it goes before `before`, or at the end.
+   */
+  async moveGoal(id: string, place: Place, { before, uncommitted }: { before?: string; uncommitted?: "commit" | "leave" } = {}): Promise<Moved> {
     const { store } = this.#options;
     const row = store.goal(id);
     if (!row) return { ok: false, errors: ["there's no such goal"] };
-    if (row.goalText) return { ok: false, errors: ["it has started: where it is follows from what it does"] };
+    const { column, moves } = this.#summary(row);
+    if (!moves.includes(place)) return { ok: false, errors: [whyNot(column, place)] };
+    if (place === "complete") return this.#end(id, uncommitted);
+    if (place === "stopped") {
+      if (!this.stop(id)) store.setPlace(id, place);
+      this.#notify(id);
+      return { ok: true };
+    }
+    if (row.goalText !== undefined) return this.run(id);
     const others = store.goals(row.projectId).filter((g) => g.place === place && g.id !== id);
     const at = before === undefined ? -1 : others.findIndex((g) => g.id === before);
     const position = at < 0 ? (others.at(-1)?.position ?? 0) + 1 : at === 0 ? others[0]!.position - 1 : (others[at - 1]!.position + others[at]!.position) / 2;
     store.move(id, place, position);
     this.#notify(id);
     return place === "ready" ? this.run(id) : { ok: true };
+  }
+
+  /**
+   * Ends a goal that hasn't passed, for good: its branch can be merged as it is, and it
+   * can't be resumed. One waiting for a person is stopped first. With changes in its
+   * worktree that aren't committed, which merging would miss, it `asks`, unless
+   * `uncommitted` says to commit them to the branch or leave them there.
+   */
+  async #end(id: string, uncommitted: "commit" | "leave" | undefined): Promise<Moved> {
+    const { store } = this.#options;
+    if (this.#ending.has(id)) return { ok: false, errors: ["it's being ended already"] };
+    this.#ending.add(id);
+    try {
+      const its = this.#branchOf(id);
+      const worktree = its.ok ? await Worktree.find(its.folder, its.branch) : undefined;
+      const asks = async (): Promise<Moved | undefined> => {
+        const files = uncommitted === undefined ? ((await worktree?.uncommitted()) ?? []) : [];
+        return files.length > 0 ? { ok: false, errors: ["its worktree has changes that aren't committed"], asks: true, files } : undefined;
+      };
+      // Asked before it's stopped, so thinking again leaves it waiting.
+      const asked = await asks();
+      if (asked) return asked;
+      const active = this.#active.get(id);
+      if (active) {
+        active.stop.abort();
+        await active.done;
+        const left = await asks();
+        if (left) return left;
+      }
+      if (uncommitted === "commit") await worktree?.commit(`${store.goal(id)!.name}: changes left when it was ended`);
+      store.setPlace(id, "complete");
+    } catch (err) {
+      return { ok: false, errors: [messageOf(err)] };
+    } finally {
+      this.#ending.delete(id);
+    }
+    this.#notify(id);
+    return { ok: true };
   }
 
   /** Deletes it with its events, unless it's running. */
@@ -485,6 +541,7 @@ export class Board {
     const { store, workDir, worktreesDir, runners } = this.#options;
     if (!store.goal(id)) return { ok: false, errors: ["there's no such goal"] };
     if (this.#active.has(id)) return { ok: false, errors: ["it's running already"] };
+    if (this.#ending.has(id) || isComplete(store.goal(id)!)) return { ok: false, errors: [COMPLETE] };
     // Taken now, before anything waits, so it can't be started twice.
     const stop = new AbortController();
     let finished!: () => void;
@@ -500,6 +557,7 @@ export class Board {
       return resolved;
     }
     store.setOutcome(id, undefined);
+    store.setPlace(id, undefined);
     this.#notify(id);
 
     void runGoal(resolved.goal, {
@@ -542,20 +600,24 @@ export class Board {
   }
 
   /**
-   * Merges a passed goal's branch into its base, in the project folder, which must have
+   * Merges a complete goal's branch into its base, in the project folder, which must have
    * the base checked out and nothing uncommitted. Nothing is pushed.
    */
   async merge(id: string): Promise<{ ok: true; kind: "fast-forward" | "merge-commit" | "up-to-date"; commits: number } | { ok: false; errors: string[]; files?: string[] }> {
-    const branch = this.#passedBranch(id, "merge", "merged");
+    const branch = this.#completeBranch(id, "merge");
     if (!branch.ok) return branch;
     const result = await this.#inFolder(() => mergeBranch(branch.folder, branch.branch, branch.base));
     return result.ok ? result : { ok: false, errors: [result.error], ...(result.files && { files: result.files }) };
   }
 
-  /** A project's goals that passed and are still to be merged. Asked of git each time, since people merge there too. */
+  /**
+   * A project's goals that passed and are still to be merged. Not those a person ended,
+   * which may be to drop them. Asked of git each time, since people merge there too.
+   */
   async unmerged(projectId: string): Promise<UnmergedGoal[]> {
-    const goals = this.#options.store.goals(projectId).flatMap(({ id, title }) => {
-      const its = this.#passedBranch(id, "merge", "merged");
+    const goals = this.#options.store.goals(projectId).flatMap(({ id, title, outcome }) => {
+      if (outcome?.status !== "passed") return [];
+      const its = this.#completeBranch(id, "merge");
       return its.ok ? [{ id, title, ...its }] : [];
     });
     // Those with the same base are one question.
@@ -573,9 +635,9 @@ export class Board {
     return unmerged;
   }
 
-  /** Pushes a passed goal's branch to the repo's remote, with a link to open a pull request if there is one. */
+  /** Pushes a complete goal's branch to the repo's remote, with a link to open a pull request if there is one. */
   async push(id: string): Promise<{ ok: true; remote: string; link?: string } | { ok: false; errors: string[] }> {
-    const branch = this.#passedBranch(id, "push", "pushed");
+    const branch = this.#completeBranch(id, "push");
     if (!branch.ok) return branch;
     const result = await pushBranch(branch.folder, branch.branch, branch.base);
     return result.ok ? result : { ok: false, errors: [result.error] };
@@ -588,11 +650,11 @@ export class Board {
     return changed;
   }
 
-  #passedBranch(id: string, act: string, acted: string): GoalBranch {
+  #completeBranch(id: string, act: string): GoalBranch {
     const branch = this.#branchOf(id);
     if (!branch.ok) return branch;
     if (this.#active.has(id)) return { ok: false, errors: [`it's running: ${act} it once it has passed`] };
-    if (this.#options.store.goal(id)!.outcome?.status !== "passed") return { ok: false, errors: [`only a goal that passed is ${acted} here`] };
+    if (!isComplete(this.#options.store.goal(id)!)) return { ok: false, errors: [`it can still be resumed: move it to Complete, to ${act} it`] };
     return branch;
   }
 
@@ -779,6 +841,7 @@ export class Board {
     const active = this.#active.get(row.id);
     const status: Status = active ? (active.waiting ? "waiting" : "running") : row.outcome ? row.outcome.status : row.started ? "interrupted" : "new";
     const { settle: _, ...waiting } = active?.waiting ?? {};
+    const column = columnOf(row.place, status);
     return {
       id: row.id,
       projectId: row.projectId,
@@ -786,7 +849,8 @@ export class Board {
       objective: row.objective,
       ...(row.loop !== undefined && { loop: row.loop }),
       roles: row.roles,
-      column: columnOf(row.place, status),
+      column,
+      moves: MOVES[column],
       position: row.position,
       status,
       problems: this.#problems(row),
@@ -838,21 +902,47 @@ export class Board {
   }
 }
 
-/** Which column a goal is in: where it was put until it starts, and what it does after. */
+/** Which column a goal is in: what it's doing, or else where it was put, or else how it ended. */
 export function columnOf(place: Place | undefined, status: Status): Column {
-  if (place && (status === "new" || status === "running")) return status === "running" ? "progress" : place;
   switch (status) {
     case "running":
       return "progress";
+    case "waiting":
+      return "input";
     case "passed":
       return "complete";
-    case "stopped":
-      return "stopped";
     case "new":
       return place ?? "ready";
+    case "stopped":
+      return place ?? "stopped";
     default:
-      return "input";
+      return place ?? "input";
   }
+}
+
+/** Where a person can put a goal, from each column. Complete is for good. */
+const MOVES: Record<Column, Place[]> = {
+  backlog: ["backlog", "ready"],
+  ready: ["backlog", "ready"],
+  progress: ["stopped"],
+  input: ["stopped", "complete"],
+  stopped: ["ready", "complete"],
+  complete: [],
+};
+
+const COMPLETE = "it's complete: make a new goal to go on from its work";
+
+function whyNot(from: Column, to: Place): string {
+  if (from === "complete") return COMPLETE;
+  if (from === "backlog" || from === "ready") return "it hasn't started";
+  if (to === "backlog") return "it has started, so it can't go back to Backlog";
+  if (to === "ready") return from === "progress" ? "it's running already" : "resume it, or move it to Stopped first";
+  return to === "complete" ? "stop it first" : "it's stopped already";
+}
+
+/** It passed, or a person ended it: it won't run again. */
+function isComplete(row: GoalRow): boolean {
+  return row.outcome?.status === "passed" || row.place === "complete";
 }
 
 /** What counts toward a goal's limits, from its stats. */

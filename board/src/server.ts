@@ -32,6 +32,7 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const PLACES: Place[] = ["backlog", "ready", "stopped", "complete"];
 const MAX_BODY = 1024 * 1024;
 
 class HttpError extends Error {
@@ -196,9 +197,10 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     case "GET /goals/:/updates":
       return streamGoal(board, param, req, res);
     case "POST /goals/:/move": {
-      const { place, before } = await body(req);
-      if (place !== "backlog" && place !== "ready") throw new HttpError(400, "place must be backlog or ready");
-      return done(res, await board.moveGoal(param, place as Place, before === undefined || before === null ? undefined : text(before, "before")));
+      const { place, before, uncommitted } = await body(req);
+      if (!PLACES.includes(place as Place)) throw new HttpError(400, `place must be ${PLACES.join(", ")}`);
+      if (uncommitted !== undefined && uncommitted !== "commit" && uncommitted !== "leave") throw new HttpError(400, "uncommitted must be commit or leave");
+      return done(res, await board.moveGoal(param, place as Place, { ...(before !== undefined && before !== null && { before: text(before, "before") }), ...(uncommitted && { uncommitted }) }));
     }
     case "POST /goals/:/run":
       return done(res, await board.run(param));

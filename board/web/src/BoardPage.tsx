@@ -1,11 +1,11 @@
-// A project's board: a column for each place a goal can be. Goals that haven't started
-// can be dragged between Backlog and Ready, and Ready starts them. After that, where a
-// goal is follows from what it does, as the server says.
+// A project's board: a column for each place a goal can be. Where a goal is follows from
+// what it does and where you put it, and the server says where it can be dragged.
 import { useState, type DragEvent, type FormEvent } from "react";
-import { choiceText, send, useUnmerged, type Column, type GoalSummary, type Library, type ProjectSummary } from "./api.ts";
+import { choiceText, send, useUnmerged, type Column, type GoalSummary, type Place, type Library, type ProjectSummary } from "./api.ts";
+import { EndGoal } from "./EndGoal.tsx";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { go, href } from "./router.ts";
-import { COLUMNS, Errors, Icon, Loader, outOf, Status } from "./ui.tsx";
+import { COLUMNS, Errors, Icon, Loader, restedAs, Status } from "./ui.tsx";
 
 export function BoardPage({
   project,
@@ -20,8 +20,12 @@ export function BoardPage({
 }) {
   const [errors, setErrors] = useState<string[]>();
   const [dropOn, setDropOn] = useState<Column>();
+  const [dragged, setDragged] = useState<string>();
+  const [endingId, setEndingId] = useState<string>();
   const unmerged = useUnmerged(project.id, goals);
   const sorted = [...goals].sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+  const ending = goals.find((g) => g.id === endingId && g.moves.includes("complete"));
+  const takes = (column: Column) => goals.some((g) => g.id === dragged && (g.moves as Column[]).includes(column));
   const open = openId ? goals.find((g) => g.id === openId) : undefined;
 
   const drop = async (e: DragEvent, column: Column, before?: string) => {
@@ -29,15 +33,16 @@ export function BoardPage({
     e.stopPropagation();
     setDropOn(undefined);
     const id = e.dataTransfer.getData("text/x-telos-goal");
-    if (!id || (column !== "backlog" && column !== "ready") || id === before) return;
-    const moved = await send("POST", `/api/goals/${id}/move`, { place: column, ...(before && { before }) });
+    if (!id || id === before) return;
+    // It's for good, so it asks first.
+    if (column === "complete") return setEndingId(id);
+    const moved = await send("POST", `/api/goals/${id}/move`, { place: column as Place, ...(before && { before }) });
     setErrors(moved.ok ? undefined : moved.errors);
   };
   const droppable = (column: Column) =>
-    column === "backlog" || column === "ready"
+    takes(column)
       ? {
           onDragOver: (e: DragEvent) => {
-            if (!e.dataTransfer.types.includes("text/x-telos-goal")) return;
             e.preventDefault();
             setDropOn(column);
           },
@@ -67,6 +72,7 @@ export function BoardPage({
           <Errors errors={errors} />
         </div>
       )}
+      {ending && <EndGoal key={ending.id} goal={ending} onClose={() => setEndingId(undefined)} className="toast" />}
       <nav className="col-jump" aria-label="Columns">
         {COLUMNS.map(([id, label, tone]) => (
           <a key={id} href={`#col-${id}`} data-tone={tone} onClick={(e) => (e.preventDefault(), document.getElementById(`col-${id}`)?.scrollIntoView({ inline: "start" }))}>
@@ -78,7 +84,7 @@ export function BoardPage({
         {COLUMNS.map(([id, label, tone]) => {
           const inColumn = sorted.filter((g) => g.column === id);
           return (
-            <section key={id} className={`column${dropOn === id ? " drop-here" : ""}`} id={`col-${id}`} data-tone={tone} {...droppable(id)}>
+            <section key={id} className={`column${dropOn === id && takes(id) ? " drop-here" : ""}`} id={`col-${id}`} data-tone={tone} {...droppable(id)}>
               <header>
                 <span className="dot" />
                 {label}
@@ -86,7 +92,7 @@ export function BoardPage({
               </header>
               <div className="cards">
                 {inColumn.map((goal) => (
-                  <GoalCard key={goal.id} goal={goal} unmerged={unmerged.data?.find((g) => g.id === goal.id)?.base} selected={goal.id === openId} onDrop={id === "backlog" || id === "ready" ? (e) => drop(e, id, goal.id) : undefined} />
+                  <GoalCard key={goal.id} goal={goal} unmerged={unmerged.data?.find((g) => g.id === goal.id)?.base} selected={goal.id === openId} onDrag={setDragged} onDrop={(id === "backlog" || id === "ready") && takes(id) ? (e) => drop(e, id, goal.id) : undefined} />
                 ))}
               </div>
               {id === "backlog" && <AddGoal projectId={project.id} />}
@@ -106,17 +112,17 @@ export function BoardPage({
   );
 }
 
-function GoalCard({ goal, unmerged, selected, onDrop }: { goal: GoalSummary; /** The branch it's still to be merged into. */ unmerged: string | undefined; selected: boolean; onDrop: ((e: DragEvent) => void) | undefined }) {
-  const movable = goal.name === undefined && goal.status !== "running";
+function GoalCard({ goal, unmerged, selected, onDrag, onDrop }: { goal: GoalSummary; /** The branch it's still to be merged into. */ unmerged: string | undefined; selected: boolean; onDrag: (id: string | undefined) => void; onDrop: ((e: DragEvent) => void) | undefined }) {
   // Once it has started, as its goal file names them; before, as they were picked.
   const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map(choiceText))];
   return (
     <a
       className={`goal-card${selected ? " selected" : ""}`}
       href={href("p", goal.projectId, "g", goal.id)}
-      draggable={movable}
-      onDragStart={(e) => e.dataTransfer.setData("text/x-telos-goal", goal.id)}
-      onDragOver={onDrop && ((e) => e.dataTransfer.types.includes("text/x-telos-goal") && e.preventDefault())}
+      draggable={goal.moves.length > 0}
+      onDragStart={(e) => (e.dataTransfer.setData("text/x-telos-goal", goal.id), onDrag(goal.id))}
+      onDragEnd={() => onDrag(undefined)}
+      onDragOver={onDrop && ((e) => e.preventDefault())}
       onDrop={onDrop}
     >
       <div className="title">
@@ -129,21 +135,25 @@ function GoalCard({ goal, unmerged, selected, onDrop }: { goal: GoalSummary; /**
       </div>
       <div className="tags">
         {goal.loop ? <span className="tag code">↻ {goal.loop}</span> : <span className="muted small">No loop yet</span>}
-        {agents.map((agent) => (
-          <span key={agent} className="tag agent">
-            {agent}
-          </span>
-        ))}
       </div>
+      {agents.length > 0 && (
+        <div className="tags">
+          {agents.map((agent) => (
+            <span key={agent} className="tag agent">
+              {agent}
+            </span>
+          ))}
+        </div>
+      )}
       <StepOf goal={goal} />
       <CardState goal={goal} />
     </a>
   );
 }
 
-/** Which of its loop's steps it's in, when there's more than one, until it has passed. */
+/** Which of its loop's steps it's in, when there's more than one, until it's complete. */
 function StepOf({ goal }: { goal: GoalSummary }) {
-  const step = goal.status === "passed" ? undefined : (goal.now?.step ?? goal.waiting?.step ?? goal.outcome?.step);
+  const step = goal.column === "complete" ? undefined : (goal.now?.step ?? goal.waiting?.step ?? goal.outcome?.step);
   const index = step && goal.steps ? goal.steps.indexOf(step) : -1;
   if (!goal.steps || index < 0) return null;
   return (
@@ -175,18 +185,29 @@ function CardState({ goal }: { goal: GoalSummary }) {
         <Status tone="waiting">{waiting?.kind === "question" ? `${waiting.name ?? waiting.agent} asks a question` : "Waiting for your approval"}</Status>
       </div>
     );
+  if (status === "passed")
+    return (
+      <div>
+        <Status tone="success">Passed</Status>
+      </div>
+    );
+  // By you, since nothing else ends one, with what it had come to unless you'd stopped it too.
+  if (goal.column === "complete")
+    return (
+      <div>
+        <Status>Ended{status === "stopped" ? "" : ` · ${restedAs(outcome)}`}</Status>
+      </div>
+    );
+  if (goal.column === "stopped") return <div className="meta">{status === "stopped" ? `You stopped it${outcome?.step ? ` in ${outcome.step}` : ""}` : `Set aside · ${restedAs(outcome)}`}</div>;
   if (status === "interrupted")
     return (
       <div>
         <Status tone="waiting">Interrupted by a restart</Status>
       </div>
     );
-  if (status === "passed") return <div className="meta">Passed{goal.name ? ` · goals/${goal.name}` : ""}</div>;
-  if (status === "stopped") return <div className="meta">You stopped it{outcome?.step ? ` in ${outcome.step}` : ""}</div>;
-  const text = status === "limit" ? outOf(outcome?.limit) : status === "failed" ? "Failed" : "Needs input";
   return (
     <div>
-      <Status tone="error">{text}</Status>
+      <Status tone="error">{restedAs(outcome)}</Status>
     </div>
   );
 }

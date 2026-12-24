@@ -53,6 +53,21 @@ test("reads files as a commit has them", async () => {
   expect(await readAt(repo, commit, "docs/b.md")).toBe("b\n");
 });
 
+test("finds a branch's worktree, and what isn't committed in it", async () => {
+  expect(await Worktree.find(repo, "goals/g")).toBeUndefined();
+  const { worktree } = await worked();
+  const found = await Worktree.find(repo, "goals/g");
+  expect(await found!.uncommitted()).toEqual([]);
+  write(worktree.path, "a.txt", "three\n");
+  mkdirSync(path.join(worktree.path, "new"));
+  write(worktree.path, "new/é b.txt", "new\n");
+  expect(await found!.uncommitted()).toEqual(["a.txt", "new/é b.txt"]);
+  // The repo's own folder isn't a goal's, and a folder that's gone has nothing in it.
+  expect(await Worktree.find(repo, "main")).toBeUndefined();
+  rmSync(worktree.path, { recursive: true, force: true, maxRetries: 5 });
+  expect(await Worktree.find(repo, "goals/g")).toBeUndefined();
+});
+
 test("a worktree commits on its branch, and lists what changed", async () => {
   const { worktree, start } = await worked();
   expect(await worktree.changes(start)).toEqual(["M\ta.txt"]);

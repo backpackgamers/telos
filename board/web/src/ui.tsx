@@ -1,21 +1,27 @@
 // Small pieces every page uses.
 import type { ReactNode } from "react";
-import type { Column } from "./api.ts";
+import type { Column, GoalSummary } from "./api.ts";
 import type { Tone } from "./rounds.ts";
 
-/** The board's columns, in order, with their names and colors. */
 /** What a goal that reached a limit ran out of. "Stopped" is only for a goal you stopped. */
-export function outOf(limit: string | undefined): string {
+function outOf(limit: string | undefined): string {
   return limit === "rounds" ? "Out of rounds" : limit === "tokens" ? "Out of tokens" : limit === "minutes" ? "Out of time" : "Reached a limit";
 }
 
+/** How a goal that didn't pass came to rest: with no outcome, the board stopped while it ran. */
+export function restedAs(outcome: GoalSummary["outcome"]): string {
+  if (!outcome) return "Interrupted by a restart";
+  return outcome.status === "limit" ? outOf(outcome.limit) : outcome.status === "failed" ? "Failed" : outcome.status === "stopped" ? "Stopped" : "Needs input";
+}
+
+/** The board's columns, in order, with their names and colors. */
 export const COLUMNS: [Column, string, Tone][] = [
   ["backlog", "Backlog", "idle"],
   ["ready", "Ready", "idle"],
   ["progress", "In Progress", "working"],
   ["input", "Needs You", "waiting"],
   ["complete", "Complete", "success"],
-  // Only goals you stopped: nothing went wrong, so it isn't red.
+  // Only goals you stopped or set aside, so it isn't red.
   ["stopped", "Stopped", "idle"],
 ];
 
