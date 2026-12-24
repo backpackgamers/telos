@@ -37,10 +37,8 @@ export function BoardPage({
   /** Its loop's steps as they are now: until it starts, they say what its roles do. */
   const stepsOf = (goal: GoalSummary) => loopOf(goal.loop, library.data, repo.data)?.data?.steps;
   const [showOld, setShowOld] = useState(false);
-  const old = new Set(complete.data?.filter((g) => g.old).map((g) => g.id));
-  // Until the server says which are old, none show, so old ones don't come and go.
-  const reading = !complete.data && !complete.error;
-  const shown = goals.filter((g) => g.column !== "complete" || (!reading && (showOld || !old.has(g.id))));
+  const old = goals.filter((g) => g.old).length;
+  const shown = goals.filter((g) => showOld || !g.old);
   const columns = columnsOf(shown, COLUMN_IDS, placed);
   const ending = goals.find((g) => g.id === endingId && g.moves.includes("complete"));
   const dragged = goals.find((g) => g.id === draggedId);
@@ -151,7 +149,7 @@ export function BoardPage({
       >
         <div className="board">
           {COLUMNS.map(([id, label, tone]) => (
-            <ColumnOf key={id} id={id} label={label} tone={tone} goals={columns[id]} blocked={dragged !== undefined && !canMove(dragged, id)} sectionRef={(el) => void (el ? columnEls.current.set(id, el) : columnEls.current.delete(id))} after={id === "backlog" ? <AddGoal projectId={project.id} /> : id === "complete" && old.size > 0 && <button className="add-goal" onClick={() => setShowOld(!showOld)}>{showOld ? "Hide" : "Show"} {old.size} older</button>}>
+            <ColumnOf key={id} id={id} label={label} tone={tone} goals={columns[id]} blocked={dragged !== undefined && !canMove(dragged, id)} sectionRef={(el) => void (el ? columnEls.current.set(id, el) : columnEls.current.delete(id))} after={id === "backlog" ? <AddGoal projectId={project.id} /> : id === "complete" && old > 0 && <button className="add-goal" onClick={() => setShowOld(!showOld)}>{showOld ? "Hide" : "Show"} {old} older</button>}>
               {columns[id].map((goal) => (
                 <SortableCard key={goal.id} goal={goal} steps={stepsOf(goal)} branch={complete.data?.find((g) => g.id === goal.id)?.branch} selected={goal.id === openId} />
               ))}

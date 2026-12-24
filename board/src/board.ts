@@ -139,6 +139,8 @@ export interface GoalSummary {
   now?: Now;
   waiting?: Waiting;
   outcome?: Outcome;
+  /** It's complete, and it's a while since it did anything: the board leaves it out unless asked. */
+  old?: true;
   /**
    * While it isn't running: rounds a person added to its step's maxRounds by sending work
    * back on the last one, which it still has when it's resumed.
@@ -165,8 +167,8 @@ export interface GoalsBranch {
   canDelete: boolean;
 }
 
-/** How long a complete goal with no branch stays on the board after it last did something. */
-const SHOWN_FOR = 48 * 60 * 60 * 1000;
+/** How long a complete goal stays on the board after it last did something. */
+const SHOWN_FOR = 7 * 24 * 60 * 60 * 1000;
 
 /** What's left to do about a complete goal. */
 export interface CompleteGoal {
@@ -176,8 +178,6 @@ export interface CompleteGoal {
   passed: boolean;
   /** While the repo has it. `unmerged` if it has work that `base`, the branch it started from, doesn't. */
   branch?: { name: string; base: string; unmerged: boolean };
-  /** It has no branch, and it's a while since it did anything: the board leaves it out unless asked. */
-  old: boolean;
 }
 
 type GoalBranch = { ok: true; folder: string; branch: string; base: string; startCommit?: string } | { ok: false; errors: string[] };
@@ -702,7 +702,7 @@ export class Board {
 
   /**
    * A project's complete goals: which still have a branch, so there's something to merge or
-   * delete, and which can leave the board. Asked of git each time, since people use it there too.
+   * delete. Asked of git each time, since people use it there too.
    */
   async complete(projectId: string): Promise<CompleteGoal[]> {
     const { store } = this.#options;
@@ -719,12 +719,8 @@ export class Board {
     }
     /** By folder and branch. */
     const found = new Map<string, { unmerged: boolean }>();
-    const unreadable = new Set<string>();
     for (const { folder, base, branches } of groups.values()) {
-      if ((await inspectFolder(folder)).kind !== "repo") {
-        unreadable.add(folder);
-        continue;
-      }
+      if ((await inspectFolder(folder)).kind !== "repo") continue;
       const there = await branchesOf(folder);
       const unmerged = await unmergedInto(folder, base, branches);
       for (const branch of [...there.branches, ...there.inWorktrees]) {
@@ -733,14 +729,11 @@ export class Board {
     }
     return goals.map(({ row, its }) => {
       const branch = its.ok ? found.get(JSON.stringify([its.folder, its.base, its.branch])) : undefined;
-      const age = Date.now() - Date.parse(store.lastEvent(row.id)?.at ?? row.createdAt);
       return {
         id: row.id,
         title: row.title,
         passed: row.outcome?.status === "passed",
         ...(its.ok && branch && { branch: { name: its.branch, base: its.base, ...branch } }),
-        // One whose repo can't be read may still have its branch, so it stays.
-        old: !branch && !(its.ok && unreadable.has(its.folder)) && age > SHOWN_FOR,
       };
     });
   }
@@ -954,6 +947,10 @@ export class Board {
     });
   }
 
+  #isOld(row: GoalRow): boolean {
+    return Date.now() - Date.parse(this.#options.store.lastEvent(row.id)?.at ?? row.createdAt) > SHOWN_FOR;
+  }
+
   #summary(row: GoalRow): GoalSummary {
     const active = this.#active.get(row.id);
     const status: Status = active ? (active.waiting ? "waiting" : "running") : row.outcome ? row.outcome.status : row.started ? "interrupted" : "new";
@@ -977,6 +974,7 @@ export class Board {
       ...(active?.now && !active.waiting && { now: active.now }),
       ...(active?.waiting && { waiting: waiting as Waiting }),
       ...(row.outcome && !active && { outcome: row.outcome }),
+      ...(column === "complete" && this.#isOld(row) && { old: true }),
       ...(!active && this.#extraRounds(row)),
       ...this.#steps(row),
       ...this.#agents(row),

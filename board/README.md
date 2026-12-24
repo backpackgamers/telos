@@ -94,8 +94,9 @@ branch, here or pushed, or the worktree has changes that aren't committed, and s
 bring the branch back. If a program has the worktree open, nothing is deleted.
 
 Cards in Complete show what's left to clean up: a merge icon while the branch has work its
-base doesn't, or a branch icon while there's only the branch to delete. Once its branch is
-gone, a goal leaves the board 48 hours after it last did anything. **Show older**, under the
+base doesn't, or a branch icon while there's only the branch to delete. A goal
+leaves the board 7 days after it last did anything, even if it still has its branch, which
+the project's settings list. **Show older**, under the
 column, brings those back.
 
 **Delete**, at the top of a goal's window, deletes the goal from the board, and its branch and

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -358,7 +358,7 @@ describe("a passed goal", () => {
     });
     const commits = found.ok ? found.changes.commits : 0;
     const { projectId } = (await t.board.goal(id))!;
-    const its = { id, title: "Make it work", passed: true, old: false };
+    const its = { id, title: "Make it work", passed: true };
     expect(await t.board.complete(projectId)).toEqual([{ ...its, branch: { name: "goals/make-it-work", base: "main", unmerged: true } }]);
     expect(commits).toBeGreaterThan(0);
 
@@ -458,25 +458,19 @@ describe("a passed goal", () => {
     expect(await t.board.deleteGoal(id, { branch: true })).toEqual({ ok: true }); // nothing left to ask about
   });
 
-  it("leaves the board after a while, once its branch is gone", async () => {
+  it("leaves the board after a while", async () => {
     const id = await passed();
     const { projectId } = (await t.board.goal(id))!;
-    const old = async () => (await t.board.complete(projectId)).map((g) => g.old);
-    const later = Date.now() + 49 * 60 * 60 * 1000;
-    vi.useFakeTimers({ toFake: ["Date"], now: later });
+    const old = async () => (await t.board.goals(projectId)).map((g) => g.old);
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: now + (7 * 24 - 1) * 60 * 60 * 1000 });
     try {
-      expect(await old()).toEqual([false]); // it has its branch
-      renameSync(t.at("app"), t.at("moved"));
-      expect(await old()).toEqual([false]); // it may have it
-      renameSync(t.at("moved"), t.at("app"));
-      expect(await t.board.deleteBranch(projectId, "goals/make-it-work", { force: true })).toMatchObject({ ok: true });
-      expect(await old()).toEqual([true]);
-      vi.setSystemTime(later - 2 * 60 * 60 * 1000);
-      expect(await old()).toEqual([false]);
+      expect(await old()).toEqual([undefined]);
+      vi.setSystemTime(now + (7 * 24 + 1) * 60 * 60 * 1000);
+      expect(await old()).toEqual([true]); // only left out, and even with its branch
     } finally {
       vi.useRealTimers();
     }
-    expect(await t.board.goals(projectId)).toHaveLength(1); // only left out
   });
 
   it("can be deleted with its branch and worktree, or without them", async () => {
