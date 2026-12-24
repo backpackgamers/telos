@@ -20,6 +20,7 @@ export const COLUMNS: [Column, string, Tone][] = [
 ];
 
 const ICONS = {
+  code: <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M10 12.5 7.5 15l2.5 2.5M14 12.5l2.5 2.5-2.5 2.5" />,
   board: <path d="M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z" />,
   folder: <path d="M3 6h6l2 2h10v11H3z" />,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
@@ -55,11 +56,11 @@ export function Errors({ errors }: { errors: string[] | undefined }) {
   );
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange, plain }: { tabs: [T, string][]; value: T; onChange: (tab: T) => void; plain?: boolean }) {
+export function Tabs<T extends string>({ tabs, value, onChange, plain, end }: { tabs: [T, ReactNode][]; value: T; onChange: (tab: T) => void; plain?: boolean; /** The tab set apart from the others, on the right. */ end?: T }) {
   return (
     <div className="tabs" role="tablist" style={plain ? { border: 0 } : undefined}>
       {tabs.map(([id, label]) => (
-        <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)}>
+        <button key={id} role="tab" className={id === end ? "end" : undefined} aria-selected={value === id} onClick={() => onChange(id)}>
           {label}
         </button>
       ))}

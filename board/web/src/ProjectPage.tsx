@@ -1,16 +1,16 @@
 // A project's settings. Its branches; and its name and Project file, as forms and as YAML:
 // two views of one draft, saved together. They're used by goals that haven't started: a goal
 // that has keeps the goal file it was built with.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { addPlugin, editProject, projectSections, removePlugin, type ProjectSection } from "@telos/builder/project-edit";
-import { send, useFetched, type GoalSummary, type ProjectSummary } from "./api.ts";
-import { BranchPanel } from "./BranchPanel.tsx";
+import { send, useBranches, useFetched, type GoalSummary, type ProjectSummary } from "./api.ts";
+import { BranchBar, BranchPanel } from "./BranchPanel.tsx";
 import { problemText } from "./LibraryPage.tsx";
 import { Plugins } from "./Plugins.tsx";
 import { go } from "./router.ts";
-import { Errors, Tabs } from "./ui.tsx";
+import { Errors, Icon, Loader, Tabs } from "./ui.tsx";
 
-type Tab = "branches" | "plugins" | ProjectSection;
+type Tab = "branches" | "plugins" | "file" | ProjectSection;
 type Values = Record<string, unknown>;
 type Edit = (key: string, value: string | number | boolean | undefined) => void;
 
@@ -20,8 +20,11 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
   const [errors, setErrors] = useState<string[]>();
   const [saved, setSaved] = useState(false);
   const read = projectSections(yaml);
-  // A folder that isn't a repo has no branches, and a file with mistakes has to be fixed first.
-  const [tab, setTab] = useState<Tab>(project.problems.length === 0 && read.ok && read.sections.workspace["isolation"] === "worktree" ? "branches" : "workspace");
+  const [tab, setTab] = useState<Tab>("workspace");
+  const branches = useBranches(project.id);
+  const { reload: reloadBranches } = branches;
+  // Saving the project file may have changed its base or guardrails.
+  useEffect(() => void reloadBranches(), [project.yaml, reloadBranches]);
   const changed = name !== project.name || yaml !== project.yaml;
   const running = goals.filter((g) => g.projectId === project.id && (g.status === "running" || g.status === "waiting"));
 
@@ -33,6 +36,8 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
     setSaved(done.ok);
     if (done.ok) await reload();
   };
+  // None for a project without worktrees, or whose file has mistakes.
+  const branching = branches.data?.ok && { project, found: branches.data, unsaved: yaml !== project.yaml, switched: async (text: string) => (write(text), await reload()), reload: reloadBranches };
   const undo = () => (setName(project.name), setYaml(project.yaml), setErrors(undefined));
   const remove = async () => {
     const count = goals.filter((g) => g.projectId === project.id).length;
@@ -47,16 +52,31 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
     <main className="page">
       <div className="page-inner" style={{ maxWidth: 960 }}>
         <div className="stack tight">
-          <h1>{project.name}</h1>
+          <div className="row wrap" style={{ alignItems: "baseline" }}>
+            <h1>{project.name}</h1>
+            <span className="mono small muted" style={{ overflowWrap: "anywhere" }}>
+              {project.folder}
+            </span>
+          </div>
           <span className="muted small">The project's settings, for goals that haven't started</span>
         </div>
+        {branching && <BranchBar key={branching.found.base} {...branching} onChange={tab === "branches" ? undefined : () => setTab("branches")} />}
         <Tabs<Tab>
-          tabs={[["branches", "Branches"], ["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"], ["plugins", "Plugins"]]}
+          tabs={[["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"], ["plugins", "Plugins"], ["branches", "Branches"], ["file", <span className="row" style={{ gap: 6 }} title="The project file, as text"><Icon name="code" />YAML</span>]]}
+          end="file"
           value={tab}
           onChange={setTab}
         />
         {tab === "branches" ? (
-          <BranchPanel project={project} unsaved={yaml !== project.yaml} switched={async (text) => (write(text), await reload())} />
+          branching ? (
+            <BranchPanel {...branching} />
+          ) : branches.error ? (
+            <Errors errors={[branches.error]} />
+          ) : branches.data && !branches.data.ok ? (
+            <p className="muted">There are no branches to show: {branches.data.errors.join("; ")}.</p>
+          ) : (
+            <Loader />
+          )
         ) : (
           <section className="panel">
             <div className="body stack loose">
@@ -66,10 +86,23 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
                   <input className="input" value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} />
                 </label>
               )}
-              {!read.ok ? (
-                <div className="notice error small">{read.error}. Fix it below to use the form.</div>
+              {tab === "file" ? (
+                <label className="field">
+                  <span>Project file</span>
+                  <textarea className="input code" spellCheck={false} value={yaml} onChange={(e) => write(e.target.value)} />
+                  <span className="hint">
+                    The other tabs' settings as text, with <code>instructions</code>, which has no form.
+                  </span>
+                </label>
+              ) : !read.ok ? (
+                <div className="notice error small spread">
+                  <span>{read.error}. Fix it to use the form.</span>
+                  <button className="btn small" onClick={() => setTab("file")}>
+                    Open the YAML
+                  </button>
+                </div>
               ) : tab === "workspace" ? (
-                <Workspace folder={project.folder} values={read.sections.workspace} edit={edit("workspace")} toBranches={() => setTab("branches")} replace={(change) => write(change(yaml))} />
+                <Workspace folder={project.folder} values={read.sections.workspace} edit={edit("workspace")} replace={(change) => write(change(yaml))} />
               ) : tab === "guardrails" ? (
                 <Guardrails values={read.sections.guardrails} edit={edit("guardrails")} />
               ) : tab === "plugins" ? (
@@ -77,13 +110,6 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
               ) : (
                 <Vars values={read.sections.vars} edit={edit("vars")} />
               )}
-              <label className="field">
-                <span>Project file</span>
-                <textarea className="input code" spellCheck={false} value={yaml} onChange={(e) => write(e.target.value)} />
-                <span className="hint">
-                  The same settings as text, with <code>instructions</code>, which has no form.
-                </span>
-              </label>
               {project.problems.length > 0 && !errors && (
                 <div className="notice error stack tight">
                   <strong>As it's saved, it has mistakes</strong>
@@ -115,7 +141,7 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
   );
 }
 
-function Workspace({ folder, values, edit, toBranches, replace }: { folder: string; values: Values; edit: Edit; toBranches: () => void; replace: (change: (yaml: string) => string) => void }) {
+function Workspace({ folder, values, edit, replace }: { folder: string; values: Values; edit: Edit; replace: (change: (yaml: string) => string) => void }) {
   const found = useFetched<{ kind: string; branch?: string }>(`/api/folder?path=${encodeURIComponent(folder)}`);
   // To go back to, if worktrees are turned off and on again.
   const [before, setBefore] = useState<string>();
@@ -128,13 +154,6 @@ function Workspace({ folder, values, edit, toBranches, replace }: { folder: stri
   };
   return (
     <>
-      <div className="field stack tight">
-        <span className="small">
-          <b>Folder</b>
-        </span>
-        <span className="mono small">{shown(values["path"]) || folder}</span>
-        <span className="hint">For another folder, add another project.</span>
-      </div>
       <label className="check-row">
         <input type="checkbox" checked={worktree} disabled={!worktree && start === undefined} onChange={(e) => change(e.target.checked)} />
         <span className="stack tight">
@@ -146,14 +165,6 @@ function Workspace({ folder, values, edit, toBranches, replace }: { folder: stri
           </span>
         </span>
       </label>
-      {worktree && (
-        <span className="small">
-          Goals start from <span className="mono">{base || "no branch"}</span>.{" "}
-          <button type="button" className="btn small" onClick={toBranches}>
-            Change it in Branches
-          </button>
-        </span>
-      )}
       <TextField label="Setup command" value={values["setup"]} onChange={(text) => edit("setup", text || undefined)} placeholder="pnpm install" hint="Optional. Runs before a goal's first step, such as to install what the project needs." />
     </>
   );
