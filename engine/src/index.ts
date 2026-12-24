@@ -2,6 +2,7 @@ export { claudeRunner, type ClaudeOptions } from "./claude-runner.ts";
 export { copilotRunner, type CopilotOptions } from "./copilot-runner.ts";
 export type { GoalEvent } from "./events.ts";
 export type * from "./goal.ts";
+export { FRONTMATTER } from "./agent-file.ts";
 export { parseFile, type FileError, type FileResult } from "./parse-file.ts";
 export { parseGoal, type ParseResult } from "./parse-goal.ts";
 export { inspectPlugin, loadPlugin, type Plugin } from "./plugin.ts";

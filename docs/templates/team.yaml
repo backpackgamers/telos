@@ -20,14 +20,14 @@ agents:
       - read
       - edit
       - shell: ["${package-manager} *", "git diff*"] # from the project's vars
-    # Text, or a file's path, such as ./coder.md, which other agents can share. Or a
+    # Text, or a file's path, such as ./rules.md, which other agents can share. Or a
     # list of both. ~ at the start is your home folder.
     instructions: You are a careful engineer.
 
-  # An agent file (see agent.yaml): a path ending in .yaml, from this file's folder,
+  # An agent file (see agent.md): a path ending in .md, from this file's folder,
   # or absolute. ~ at the start is your home folder. It's named for its file
   # (agent here), unless it gives a name.
-  reviewer: ./agent.yaml
+  reviewer: ./agent.md
 
   # A plain name is one of the repo's vendor agents, such as
   # .claude/agents/code-reviewer.md or .github/agents/code-reviewer.agent.md, as it is

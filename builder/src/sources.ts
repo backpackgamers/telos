@@ -65,8 +65,9 @@ const team = z.strictObject({
   agents: z.record(vendorName, entry),
 });
 
-/** One agent, as a team defines one. */
+/** One agent, as a team defines one: an agent file's frontmatter. */
 const agentFile = inlineAgent.extend({
+  instructions: z.never("go below the frontmatter").optional(),
   apiVersion,
   kind: z.literal("Agent", "must be Agent"),
   plugins: noPlugins,
@@ -87,5 +88,6 @@ export const LOOP = versions(loop);
 // As written in the files, which is what goes in the goal.
 export type ProjectFile = z.input<typeof project>;
 export type TeamFile = { agents: Record<string, unknown> };
-export type AgentFile = Omit<z.input<typeof agentFile>, "plugins">;
+/** With the instructions from below its frontmatter. */
+export type AgentFile = Omit<z.input<typeof agentFile>, "plugins" | "instructions"> & { instructions: string };
 export type LoopFile = z.input<typeof loop>;

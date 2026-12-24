@@ -21,7 +21,7 @@ export function makeRepo(dir: string): void {
 
 /** A coder, and a loop where it works and a person approves. */
 export const LIBRARY = {
-  "agents/coder.yaml": "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\ninstructions: You code.\n",
+  "agents/coder.md": "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\n---\nYou code.\n",
   "loops/build-approve.yaml":
     "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - id: build\n    agent: coder\n    prompt: Build it.\n    gates:\n      - type: approval\n",
 };

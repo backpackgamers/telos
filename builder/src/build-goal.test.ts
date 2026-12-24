@@ -243,67 +243,74 @@ describe("agents", () => {
   });
 
   it("are fields, an agent file or a vendor agent's name", async () => {
-    write("shared/team.yaml", TEAM.replace(/  coder:\n[^]*?You code\.\n/, "  coder: ./team/coder.md\n"));
+    write("shared/team.yaml", TEAM.replace(/  coder:\n[^]*?You code\.\n/, "  coder: ./team/coder.yaml\n"));
     expect(await errors()).toEqual([
-      'team.yaml:4 agents.coder: "./team/coder.md" isn\'t an agent: define it here, give an agent file\'s path (it ends in .yaml), or name one of the repo\'s agents, such as code-reviewer',
+      'team.yaml:4 agents.coder: "./team/coder.yaml" isn\'t an agent: define it here, give an agent file\'s path (it ends in .md), or name one of the repo\'s agents, such as code-reviewer',
     ]);
   });
 });
 
 describe("agent files", () => {
-  const AGENT = (name: string) => `apiVersion: goals/v1alpha1
+  const AGENT = (name: string) => `---
+apiVersion: goals/v1alpha1
 kind: Agent
 runner: claude-code
 model: \${pm}-model
 tools: [read]
-instructions: ./${name}.md
+---
+
+# ${name}
+
+Use \${pm}, as in ./style.md
 `;
   beforeEach(() => {
-    write("library/agents/backend.yaml", AGENT("backend"));
-    write("library/agents/quality.yaml", AGENT("quality"));
+    write("library/agents/backend.md", AGENT("backend"));
+    write("library/agents/quality.md", AGENT("quality"));
   });
   const team = (coder: string, reviewer: string) => TEAM.replace(/  coder:\n[^]*?You review\.\n/, `  coder: ${coder}\n  reviewer: ${reviewer}\n`);
 
   it("are named for their file, unless they name themselves", async () => {
-    write("library/agents/quality.yaml", AGENT("quality").replace("kind: Agent\n", "kind: Agent\nname: Quality bar\n"));
-    write("shared/team.yaml", team("../library/agents/backend.yaml", "../library/agents/quality.yaml"));
+    write("library/agents/quality.md", AGENT("quality").replace("kind: Agent\n", "kind: Agent\nname: Quality bar\n"));
+    write("shared/team.yaml", team("../library/agents/backend.md", "../library/agents/quality.md"));
     const result = await build();
     const goal = result.ok && parseGoal(result.text);
     expect(goal && goal.ok && [goal.goal.agents.coder?.name, goal.goal.agents.reviewer?.name]).toEqual(["backend", "Quality bar"]);
   });
 
-  it("are read from the team's folder, with their paths from their own", async () => {
-    write("shared/team.yaml", team("../library/agents/backend.yaml", JSON.stringify(at("library/agents/quality.yaml"))));
+  it("are read from the team's folder, with what's below their frontmatter as instructions", async () => {
+    write("shared/team.yaml", team("../library/agents/backend.md", JSON.stringify(at("library/agents/quality.md"))));
     const result = await build();
     expect(result).toMatchObject({
       ok: true,
-      sources: [at("projects/app.yaml"), at("shared/team.yaml"), at("library/agents/backend.yaml"), at("library/agents/quality.yaml"), at("shared/loop.yaml")],
-      text: expect.stringMatching(/^# Built from app\.yaml, team\.yaml, backend\.yaml, quality\.yaml, loop\.yaml\.\n/),
+      sources: [at("projects/app.yaml"), at("shared/team.yaml"), at("library/agents/backend.md"), at("library/agents/quality.md"), at("shared/loop.yaml")],
+      text: expect.stringMatching(/^# Built from app\.yaml, team\.yaml, backend\.md, quality\.md, loop\.yaml\.\n/),
     });
     const goal = result.ok && parseGoal(result.text);
     expect(goal && goal.ok && goal.goal.agents).toEqual({
-      coder: { name: "backend", runner: "claude-code", model: "pnpm-model", tools: expect.objectContaining({ read: true }), skills: [], instructions: ["../../library/agents/backend.md"] },
-      reviewer: expect.objectContaining({ instructions: ["../../library/agents/quality.md"] }),
+      coder: { name: "backend", runner: "claude-code", model: "pnpm-model", tools: expect.objectContaining({ read: true }), skills: [], instructions: ["# backend\n\nUse pnpm, as in ./style.md"] },
+      reviewer: expect.objectContaining({ instructions: ["# quality\n\nUse pnpm, as in ./style.md"] }),
     });
   });
 
   it("can play more than one role", async () => {
-    write("shared/team.yaml", team("../library/agents/backend.yaml", "../library/agents/backend.yaml"));
+    write("shared/team.yaml", team("../library/agents/backend.md", "../library/agents/backend.md"));
     const result = await build();
-    expect(result.ok && result.sources).toEqual([at("projects/app.yaml"), at("shared/team.yaml"), at("library/agents/backend.yaml"), at("shared/loop.yaml")]);
+    expect(result.ok && result.sources).toEqual([at("projects/app.yaml"), at("shared/team.yaml"), at("library/agents/backend.md"), at("shared/loop.yaml")]);
   });
 
   it("say what's wrong, in the team or in the agent file", async () => {
-    write("shared/team.yaml", team("../library/agents/nope.yaml", "../library/agents/quality.yaml"));
-    write("library/agents/quality.yaml", AGENT("quality").replace("tools: [read]", "tools: [fly]\nplugins: [./mine]"));
+    write("shared/team.yaml", team("../library/agents/nope.md", "../library/agents/quality.md"));
+    write("library/agents/quality.md", AGENT("quality").replace("tools: [read]", "tools: [fly]\nplugins: [./mine]"));
     expect(await errors()).toEqual([
-      "team.yaml:4 agents.coder: ../library/agents/nope.yaml isn't there",
-      'quality.yaml:5 tools[0]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: ["pnpm *"]',
-      "quality.yaml:6 plugins: isn't set here: plugins are the project's",
+      "team.yaml:4 agents.coder: ../library/agents/nope.md isn't there",
+      'quality.md:6 tools[0]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: ["pnpm *"]',
+      "quality.md:7 plugins: isn't set here: plugins are the project's",
     ]);
-    write("library/agents/quality.yaml", TEAM);
-    write("shared/team.yaml", team("../library/agents/backend.yaml", "../library/agents/quality.yaml"));
-    expect(await errors()).toEqual(["quality.yaml:2 kind: must be Agent"]);
+    write("library/agents/quality.md", AGENT("quality").replace("kind: Agent", "kind: Team"));
+    write("shared/team.yaml", team("../library/agents/backend.md", "../library/agents/quality.md"));
+    expect(await errors()).toEqual(["quality.md:3 kind: must be Agent"]);
+    write("library/agents/quality.md", AGENT("quality").replace("Use ${pm}", "Use ${nope}"));
+    expect(await errors()).toEqual(["quality.md:9 instructions: ${nope} isn't in the project's vars; for a plain ${nope}, write $${nope}"]);
   });
 });
 
@@ -358,26 +365,25 @@ describe("the repo's vendor agents", () => {
   });
 
   it("can be telos's own, for any vendor, in .telos/agents", async () => {
-    const own = "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: copilot\nmodel: m\ntools: [read, shell: [\"${pm} test\"]]\ninstructions: ./security.md\n";
+    const own = "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: copilot\nmodel: m\ntools: [read, shell: [\"${pm} test\"]]\n---\nYou look for holes.\n";
     write("shared/team.yaml", TEAM.replace(/  reviewer:\n[^]*?You review\.\n/, "  reviewer: security\n"));
-    write("app/.telos/agents/security.yaml", own);
-    write("app/.telos/agents/security.md", "You look for holes.\n");
+    write("app/.telos/agents/security.md", own);
     const result = await build();
-    expect(result.ok && result.sources).toContain(at("app/.telos/agents/security.yaml"));
-    // As any agent file: its vars are filled in, and its paths start from its folder.
+    expect(result.ok && result.sources).toContain(at("app/.telos/agents/security.md"));
+    // As any agent file, with its vars filled in.
     const goal = result.ok && parseGoal(result.text);
-    expect(goal && goal.ok && goal.goal.agents["reviewer"]).toMatchObject({ name: "security", runner: "copilot", model: "m", tools: { shell: ["pnpm test"] }, instructions: ["../../app/.telos/agents/security.md"] });
+    expect(goal && goal.ok && goal.goal.agents["reviewer"]).toMatchObject({ name: "security", runner: "copilot", model: "m", tools: { shell: ["pnpm test"] }, instructions: ["You look for holes."] });
 
-    write("app/.telos/agents/code-reviewer.yaml", own);
-    write("app/.telos/agents/wrong.yaml", own.replace("model: m\n", ""));
-    const twice = '"code-reviewer" is more than one agent (.telos/agents/code-reviewer.yaml and .claude/agents/code-reviewer.md); keep one';
+    write("app/.telos/agents/code-reviewer.md", own);
+    write("app/.telos/agents/wrong.md", own.replace("model: m\n", ""));
+    const twice = '"code-reviewer" is more than one agent (.telos/agents/code-reviewer.md and .claude/agents/code-reviewer.md); keep one';
     expect(await repoParts(file("projects/app.yaml"))).toEqual({
       ok: true,
       loops: [],
       agents: [
-        { name: "code-reviewer", file: ".telos/agents/code-reviewer.yaml", ok: false, errors: [twice] },
-        expect.objectContaining({ name: "security", runner: "copilot", file: ".telos/agents/security.yaml", ok: true, agent: expect.objectContaining({ model: "m" }) }),
-        { name: "wrong", file: ".telos/agents/wrong.yaml", ok: false, errors: [expect.stringMatching(/^\.telos\/agents\/wrong\.yaml.*model/)] },
+        { name: "code-reviewer", file: ".telos/agents/code-reviewer.md", ok: false, errors: [twice] },
+        expect.objectContaining({ name: "security", runner: "copilot", file: ".telos/agents/security.md", ok: true, agent: expect.objectContaining({ model: "m" }) }),
+        { name: "wrong", file: ".telos/agents/wrong.md", ok: false, errors: [expect.stringMatching(/^\.telos\/agents\/wrong\.md.*model/)] },
       ],
     });
     write("shared/team.yaml", TEAM.replace(/  reviewer:\n[^]*?You review\.\n/, "  reviewer: code-reviewer\n"));

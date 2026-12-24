@@ -99,7 +99,7 @@ describe("goals", () => {
     await t.board.updateGoal(id, { roles: { coder: { library: "../coder" } } });
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['"../coder" isn\'t a library agent\'s name'] });
     await t.board.updateGoal(id, { roles: { coder: { library: "gone" } } });
-    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: [`the goal's team:4  agents.coder: ${t.at("config/agents/gone.yaml")} isn't there`] });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: [`the goal's team:4  agents.coder: ${t.at("config/agents/gone.md")} isn't there`] });
   });
 
   it("can follow one of the project repo's loops", async () => {
@@ -459,10 +459,10 @@ describe("the library", () => {
     expect((await t.board.library()).agents.map((a) => a.name)).toEqual(["renamed"]);
     expect(asWritten(path.join(homedir(), ".telos", "agents"))).toBe("~/.telos/agents");
     expect(asWritten(path.resolve(homedir(), "..", "shared"))).toBe(path.resolve(homedir(), "..", "shared").replaceAll(path.sep, "/"));
-    expect(await t.board.saveLibraryFile("agents", "broken", "kind: Agent\n")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
+    expect(await t.board.saveLibraryFile("agents", "broken", "---\nkind: Agent\n---\nx")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
     expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/build-and-review"] });
     // Its agents name the runner there is, and nothing is saved as a default.
-    expect(readFileSync(t.at("config/agents/coder.yaml"), "utf8")).toContain("\nrunner: claude-code\n");
+    expect(readFileSync(t.at("config/agents/coder.md"), "utf8")).toContain("\nrunner: claude-code\n");
     expect(existsSync(t.at("config/config.yaml"))).toBe(false);
   });
 
@@ -578,4 +578,4 @@ it("puts each goal in a column from where it was put and what it does", () => {
   }
 });
 
-const LIBRARY_AGENT = "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\ninstructions: You code.\n";
+const LIBRARY_AGENT = "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\n---\nYou code.\n";

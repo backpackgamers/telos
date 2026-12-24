@@ -27,7 +27,7 @@ them when the goal runs, a repo's from the commit it started at (see
 [the engine's README](../engine/README.md#agents-and-skills)).
 
 The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
-[`team.yaml`](../docs/templates/team.yaml), [`agent.yaml`](../docs/templates/agent.yaml) and
+[`team.yaml`](../docs/templates/team.yaml), [`agent.md`](../docs/templates/agent.md) and
 [`loop.yaml`](../docs/templates/loop.yaml).
 
 - **Variables:** `${test}` in a loop or an agent becomes the project's `vars.test`, so one
@@ -36,13 +36,13 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **A team's `agents` are the loop's:** a loop says `agent: coder`, and the team's
   `agents.coder` says who that is, as in a goal. The goal gets only the agents its loop
   uses. Every one the loop names must be in the team.
-- **Each one** is the agent's fields, an agent file's path (ending in `.yaml`,
+- **Each one** is the agent's fields, an agent file's path (ending in `.md`,
   from the team's folder), or a plain name (letters, digits, `-` and `_`; see
   `isAgentName`). Every agent names its `runner`: there's no default. Its `instructions`
   can name Markdown files, which several agents can share.
-- **Agent files** are one agent each, `kind: Agent`. Their paths start from their own
-  folder. Each is read once, however many roles it plays, and is among the sources.
-- **The repo's agents:** a plain name is one of telos's own, `.telos/agents/<name>.yaml`,
+- **Agent files** are one agent each, in Markdown: `kind: Agent` and its fields in
+  frontmatter, and its instructions below. Each is read once, however many roles it plays, and is among the sources.
+- **The repo's agents:** a plain name is one of telos's own, `.telos/agents/<name>.md`,
   which is an agent file like any other, or a vendor's, from the engine's
   `listRepoAgents`: in each vendor's agents folder (`.claude/agents/<name>.md`, or Copilot's
   `.github/agents/<name>.agent.md` or `<name>.md`), as it is in the repo's folder, committed or not.
@@ -54,7 +54,7 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   which role. Where it comes from depends on how the team gives the agent:
   - **Its fields, in the team:** only a `name` written there. Without one there's none.
   - **An agent file:** the file's own `name`, or else its file's name (`code-reviewer`
-    for `code-reviewer.yaml`).
+    for `code-reviewer.md`).
   - **A vendor agent:** the plain name the team wrote, which is its file's name
     (`code-reviewer` for `.claude/agents/code-reviewer.md`). A `name` in its
     frontmatter isn't read: in Claude Code it helps a session choose an agent, and a

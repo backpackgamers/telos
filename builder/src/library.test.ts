@@ -71,23 +71,23 @@ it("has models that the plan has, in the starter set and for new agents", () => 
 });
 
 it("keeps what's there when the starter set is added again", async () => {
-  write("agents/coder.yaml", "mine");
+  write("agents/coder.md", "mine");
   expect(await addStarterSet(dir, "claude-code")).toEqual(["agents/reviewer", "loops/build-and-review"]);
-  expect(readFileSync(at("agents/coder.yaml"), "utf8")).toBe("mine");
+  expect(readFileSync(at("agents/coder.md"), "utf8")).toBe("mine");
   expect(await addStarterSet(dir, "claude-code")).toEqual([]);
   expect(() => starterSet("other")).toThrow('there\'s no starter set for the runner "other"');
 });
 
 it("says what's wrong with a file, and still lists it", async () => {
-  write("agents/broken.yaml", "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: m\ntools: [fly]\ninstructions: x\n");
-  write("agents/Bad Name.yaml", starterSet("claude-code").agents["coder"]!);
+  write("agents/broken.md", "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: m\ntools: [fly]\n---\n");
+  write("agents/Bad Name.md", starterSet("claude-code").agents["coder"]!);
   write("loops/not-a-loop.yaml", "apiVersion: goals/v1alpha1\nkind: Team\n");
-  write("agents/notes.txt", "not a file it reads");
+  write("agents/notes.yaml", "not a file it reads");
   const library = await readLibrary(dir);
   expect(library.agents.map((a) => a.name)).toEqual(["Bad Name", "broken"]);
   expect(library.agents[0]).toMatchObject({ problems: [{ path: "name", message: expect.stringContaining("the file's name must be") }] });
   expect(library.agents[0]!.data).toBeUndefined();
-  expect(library.agents[1]).toMatchObject({ problems: [{ line: 5, path: "tools[0]" }] });
+  expect(library.agents[1]).toMatchObject({ problems: [{ line: 6, path: "tools[0]" }, { line: 8, path: "instructions", message: "are missing: write them below the frontmatter" }] });
   expect(library.loops).toMatchObject([{ name: "not-a-loop", roles: [], problems: [{ path: "kind", message: "must be Loop" }] }]);
 });
 
@@ -96,7 +96,9 @@ it("saves and deletes agents and loops, if they're right", async () => {
   expect(await saveLibraryFile(dir, "agents", "tester", agents["coder"]!)).toEqual({ ok: true });
   expect((await readLibrary(dir)).agents.map((a) => a.name)).toEqual(["tester"]);
   expect(await saveLibraryFile(dir, "agents", "../escape", agents["coder"]!)).toMatchObject({ ok: false, problems: [{ path: "name" }] });
-  expect(await saveLibraryFile(dir, "loops", "tester", agents["coder"]!)).toMatchObject({ ok: false, problems: [{ path: "kind" }] });
+  expect(await saveLibraryFile(dir, "loops", "tester", agents["coder"]!)).toMatchObject({ ok: false });
+  expect(await saveLibraryFile(dir, "agents", "tester", agents["coder"]!.replace("kind: Agent", "kind: Loop"))).toMatchObject({ ok: false, problems: [{ line: 3, path: "kind", message: "must be Agent" }] });
+  expect(await saveLibraryFile(dir, "agents", "tester", agents["coder"]!.replace("kind: Agent", "kind: Agent\ninstructions: x"))).toMatchObject({ ok: false, problems: [{ line: 4, path: "instructions", message: "go below the frontmatter" }] });
   expect(await deleteLibraryFile(dir, "agents", "tester")).toBe(true);
   expect(await deleteLibraryFile(dir, "agents", "tester")).toBe(false);
   expect(await deleteLibraryFile(dir, "agents", "../x")).toBe(false);
@@ -109,11 +111,11 @@ it("checks files and projects without saving them", () => {
 });
 
 it("names a library agent by its file's name, and makes teams of them", () => {
-  expect(libraryAgent(dir, "coder")).toBe(at("agents", "coder.yaml"));
+  expect(libraryAgent(dir, "coder")).toBe(at("agents", "coder.md"));
   for (const wrong of ["", "../x", "starter/coder"]) expect(() => libraryAgent(dir, wrong)).toThrow("isn't a library agent's name");
-  const team = newTeam({ coder: "/lib/agents/coder.yaml", security: "code-reviewer" });
-  expect(team).toBe("apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: /lib/agents/coder.yaml\n  security: code-reviewer\n");
-  expect(checkLibraryFile("agents", team)).toMatchObject([{ path: "kind", message: "must be Agent" }]);
+  const team = newTeam({ coder: "/lib/agents/coder.md", security: "code-reviewer" });
+  expect(team).toBe("apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: /lib/agents/coder.md\n  security: code-reviewer\n");
+  expect(checkLibraryFile("agents", team)).toMatchObject([{ line: 1, message: expect.stringContaining("has no frontmatter") }]);
 });
 
 it("names a library loop by its file's name", () => {

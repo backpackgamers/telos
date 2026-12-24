@@ -115,22 +115,26 @@ has `agents: { coder: ... }`, and so does the built goal, which the engine reads
 name means the same in all three, so the builder copies steps as they're written.
 "Role" is a word for the docs and the board, not a field.
 
-**An agent file is one agent,** in telos YAML:
+**An agent file is one agent,** in Markdown, with its fields in frontmatter and its
+instructions below:
 
-```yaml
-# ~/.telos/agents/strict-reviewer.yaml
+```markdown
+---
+# ~/.telos/agents/strict-reviewer.md
 apiVersion: goals/v1alpha1
 kind: Agent
 runner: claude-code
 model: claude-opus-5-5
 tools: [read, shell, skills]
 skills: [house-style]
-instructions: ./reviewer.md   # text, or a file's path: shared by pointing at it
+---
+
+You review changes strictly.
 ```
 
-It's neutral, so it runs on any runner it names. Long instructions go in a Markdown file
-that its `instructions` name, and several agents can share that file. Most of what's
-worth sharing is in skills anyway. It has no `plugins`: they're the project's.
+It's neutral, so it runs on any runner it names. It was YAML until 2026-12-23, and
+Markdown replaced that, since most of an agent is its instructions. Its instructions are
+all in the file: what agents share is in skills, or the project's instructions. It has no `plugins`: they're the project's.
 
 **A team says who plays each role,** in one of three ways:
 
@@ -143,19 +147,18 @@ agents:
     model: claude-sonnet-5-5
     tools: [read, edit, shell]
     instructions: ./coder.md
-  reviewer: ./strict-reviewer.yaml   # an agent file: a path
+  reviewer: ./strict-reviewer.md     # an agent file: a path
   security: code-reviewer            # the repo's vendor agent: a name
 ```
 
 - **Fields** are an agent defined in the team, so a quick goal needs one file, as an
   agents file did.
-- **A path** is an agent file. It ends in `.yaml`, and starts from the team's folder.
+- **A path** is an agent file. It ends in `.md`, and starts from the team's folder.
 - **A plain name** is a vendor's agent in the repo, such as `.claude/agents/code-reviewer.md`,
   which works at a terminal with Claude Code too. The builder translates it. Only a team
   names one: an agent file is always telos's own.
 - **A team points only at agent files,** never at another team, so nothing chains.
-- **Every path starts from the file it's in:** a team's from the team's folder, and an
-  agent file's instructions from the agent file's. The builder fills in vars and moves
+- **Every path starts from the file it's in:** a team's from the team's folder. The builder fills in vars and moves
   each path to start from the goal's folder, as now.
 
 **The builder takes only a team:** `buildGoal({ project, team, loop, objective, name,
@@ -169,8 +172,8 @@ absolute paths and names, and passes it as text. It parses nothing and copies no
 apiVersion: goals/v1alpha1
 kind: Team
 agents:
-  coder: /home/me/.telos/agents/coder.yaml
-  reviewer: /home/me/.telos/agents/strict-reviewer.yaml
+  coder: /home/me/.telos/agents/coder.md
+  reviewer: /home/me/.telos/agents/strict-reviewer.md
   security: code-reviewer
 ```
 
@@ -185,7 +188,8 @@ starter set becomes two agent files, a coder and a reviewer, and a loop.
 - **Agents files with a map of `{ file, agent }` choices:** a file of vendor agents'
   names would be right as either kind, with nothing to tell you which to write.
 - **Markdown agent files,** with fields in frontmatter, were built and taken out on
-  2026-12-20: a second way to write the same agent, beside the vendor's Markdown.
+  2026-12-20: a second way to write the same agent. On 2026-12-23 they came back as the
+  only way.
 
 **There's no round trip.** The goal holds telos's form, which each runner turns into its
 CLI's flags (`--model`, `--tools`, the instructions in a file), as now. No runner writes a
@@ -217,7 +221,7 @@ didn't come with. The goal writes each agent's runner, and the engine requires i
   `.claude/agents/*.md`, Copilot `.github/agents/*.agent.md`, and Codex
   `.codex/agents/*.toml`. Each vendor's is looked in,
   and the same name in two is an error.
-- **Telos's own can be in the repo too,** in `.telos/agents/<name>.yaml`: the library's
+- **Telos's own can be in the repo too,** in `.telos/agents/<name>.md`: the library's
   format, for any vendor, named and read as a vendor's agent is. Its loops are in
   `.telos/loops`, and a goal keeps its choice of loop as it does an agent's.
 
@@ -281,7 +285,7 @@ For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
 2. **`Read` alone** becomes `read`, with searching files.
 3. **The board picks an agent for each role,** from the library's agents and the repo's
    vendor agents, mixed as you like.
-4. **Agents and teams,** on 2026-12-21: an agent file is one agent, in telos YAML. A team
+4. **Agents and teams,** on 2026-12-21: an agent file is one agent. A team
    gives each role an agent: defined in it, an agent file, or the repo's vendor agent.
    The builder takes only a team.
 5. **No teams in the library,** for now: the board writes one for each goal.

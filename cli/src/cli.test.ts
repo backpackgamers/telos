@@ -343,9 +343,8 @@ describe("settings", () => {
 describe("building from shared files", () => {
   beforeEach(() => {
     write("lib/loops/build-it.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
-    write("lib/agents/coder.yaml", "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\ninstructions: ../engineer.md\n");
-    write("team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: ./lib/agents/coder.yaml\n");
-    write("lib/engineer.md", "You code.\n");
+    write("lib/agents/coder.md", "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\n---\nYou code.\n");
+    write("team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: ./lib/agents/coder.md\n");
     write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
     write("goals/login.md", "Limit logins.\n");
   });
@@ -354,7 +353,7 @@ describe("building from shared files", () => {
     const args = ["build", "login", "--project", "../project.yaml", "--team", "../team.yaml", "--loop", "../lib/loops/build-it.yaml", "--objective", "login.md"];
     const built = await run(args, { cwd: at("goals") });
     expect(built.code, built.output).toBe(0);
-    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("# Built from project.yaml, team.yaml, coder.yaml, build-it.yaml, login.md.");
+    expect(readFileSync(at("goals/login.yaml"), "utf8")).toContain("# Built from project.yaml, team.yaml, coder.md, build-it.yaml, login.md.");
     const checked = await run(["check", "login.yaml"], { cwd: at("goals") });
     expect(checked.code, checked.output).toBe(0);
 

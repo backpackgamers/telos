@@ -1,4 +1,4 @@
-// The library, a tab of the settings: agents, one to a file, and loops, edited as YAML. It's files, shared
+// The library, a tab of the settings: agents, one to a Markdown file, and loops, in YAML. It's files, shared
 // with `telos build`, so what's here is read again each time the page asks. Whether a
 // file is right is the builder's to say.
 import { useEffect, useState } from "react";
@@ -125,7 +125,7 @@ function FileEditor({ kind, file, template, goals, reload }: { kind: "agents" | 
           <span className="hint">What goals call it, and its file's name. Letters, digits, - and _.</span>
         </label>
         <label className="field">
-          <span>YAML</span>
+          <span>{kind === "agents" ? "Markdown: its settings between the --- lines, then its instructions" : "YAML"}</span>
           <textarea className="input code" spellCheck={false} value={text} onChange={(e) => (setText(e.target.value), setSaved(false))} />
         </label>
         {file && file.problems.length > 0 && !errors && (

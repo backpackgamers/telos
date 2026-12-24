@@ -84,7 +84,7 @@ files, and build each goal from them. To see it work, try the
 
 - [`project.yaml`](docs/templates/project.yaml): the repo, limits and house rules.
 - [`team.yaml`](docs/templates/team.yaml): who plays each role, for any project.
-- [`agent.yaml`](docs/templates/agent.yaml): one agent, which teams can share.
+- [`agent.md`](docs/templates/agent.md): one agent, which teams can share.
 - [`loop.yaml`](docs/templates/loop.yaml): steps and their gates, for any project.
 
 ```sh
@@ -98,10 +98,11 @@ says who each one is, in one of three ways:
 
 - **Defined there,** with its fields. Its `instructions` can be the path of a Markdown
   file, such as `./coder.md`, so several agents can share them.
-- **An agent file's path,** ending in `.yaml`, such as `./reviewer.yaml`: one agent in a
-  file of its own, which several teams can share.
+- **An agent file's path,** ending in `.md`, such as `./reviewer.md`: one agent in a
+  file of its own, which several teams can share. It's Markdown: the agent's fields are
+  its frontmatter, between `---` lines, and its instructions are below.
 - **A plain name** is one of the repo's own agents, as it is in the repo's folder, committed
-  or not: `reviewer: code-reviewer` is `.telos/agents/code-reviewer.yaml`, an agent file
+  or not: `reviewer: code-reviewer` is `.telos/agents/code-reviewer.md`, an agent file
   as above, or a vendor's, `.claude/agents/code-reviewer.md` or
   `.github/agents/code-reviewer.agent.md` for Copilot. A vendor's tools are translated to telos's, and one that telos can't enforce, such as an MCP server or
   a hook, is refused. A name is never looked up anywhere else.
@@ -121,7 +122,7 @@ and `loops/`. They're in `~/.telos` unless `telos config library <folder>` says
 otherwise, such as a folder you sync or a git repo. The board keeps it, and a goal there
 chooses each role's agent from it.
 
-Its files are named by path, like any other: a team's `coder: ~/.telos/agents/coder.yaml`,
+Its files are named by path, like any other: a team's `coder: ~/.telos/agents/coder.md`,
 and `--loop ~/.telos/loops/build-and-review.yaml`. `~` is your home folder.
 A repo can have its own too, in `.telos/agents` and `.telos/loops`, which its goals on the
 board can choose. Skills aren't kept in a library: a repo has its own, and a plugin brings others.

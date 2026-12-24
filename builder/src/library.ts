@@ -6,8 +6,8 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseFile, type FileResult } from "@telos/engine";
 import { stringify } from "yaml";
-import type { z } from "zod";
-import { AGENT, LOOP, PROJECT, type AgentFile, type LoopFile } from "./sources.ts";
+import { parseAgentFile } from "./agent-file.ts";
+import { LOOP, PROJECT, type AgentFile, type LoopFile } from "./sources.ts";
 
 /** What's wrong with a file. `line` is from 1, and missing when it's about the whole file. */
 export interface Problem {
@@ -21,7 +21,7 @@ export type LibraryKind = "agents" | "loops";
 
 /** A file in agents/ or loops/. `data` is there when it has no problems. */
 export interface LibraryFile<T> {
-  /** Its file's name without `.yaml`. */
+  /** Its file's name without `.md` or `.yaml`. */
   name: string;
   /** Absolute. */
   file: string;
@@ -43,7 +43,11 @@ export interface Library {
   loops: LibraryLoop[];
 }
 
-const VERSIONS: Record<LibraryKind, ReadonlyMap<unknown, z.ZodType>> = { agents: AGENT, loops: LOOP };
+/** An agent is mostly its instructions, so it's Markdown. */
+const FILES: Record<LibraryKind, { extension: string; parse: (text: string) => FileResult<unknown> }> = {
+  agents: { extension: ".md", parse: parseAgentFile },
+  loops: { extension: ".yaml", parse: (text) => parseFile(text, LOOP) },
+};
 
 /** Everything in the library, sorted by name. A folder that isn't there is an empty library. */
 export async function readLibrary(dir: string): Promise<Library> {
@@ -73,7 +77,7 @@ export function rolesOf(steps: LoopFile["steps"]): string[] {
 
 /** What's wrong with the text of an agent or loop file. Empty when it's fine. */
 export function checkLibraryFile(kind: LibraryKind, text: string): Problem[] {
-  return problemsOf(parseFile(text, VERSIONS[kind]));
+  return problemsOf(FILES[kind].parse(text));
 }
 
 /** A new project's guardrails, for each of its goals: changed in its YAML. The optional one is there so it's seen. */
@@ -108,7 +112,7 @@ function problemsOf(result: FileResult<unknown>): Problem[] {
 }
 
 /**
- * Saves an agent or a loop as `<kind>/<name>.yaml`, if its name and text are right.
+ * Saves an agent or a loop as `agents/<name>.md` or `loops/<name>.yaml`, if its name and text are right.
  * Replaces one of that name.
  */
 export async function saveLibraryFile(dir: string, kind: LibraryKind, name: string, text: string): Promise<{ ok: true } | { ok: false; problems: Problem[] }> {
@@ -138,7 +142,7 @@ function nameProblem(name: string): Problem | undefined {
   return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name) ? undefined : { path: "name", message: 'must be letters, digits, "-" and "_", starting with a letter or digit' };
 }
 
-const fileOf = (dir: string, kind: LibraryKind, name: string) => path.join(dir, kind, `${name}.yaml`);
+const fileOf = (dir: string, kind: LibraryKind, name: string) => path.join(dir, kind, name + FILES[kind].extension);
 
 /**
  * Models for the starter set, by runner, best first. Each runner names its own, so this is
@@ -162,7 +166,8 @@ export function starterSet(runner: string, has?: string[]): { agents: Record<str
   if (!models) throw new Error(`there's no starter set for the runner "${runner}"; there is for ${starterRunners.join(", ")}`);
   return {
     agents: {
-      coder: `apiVersion: goals/v1alpha1
+      coder: `---
+apiVersion: goals/v1alpha1
 kind: Agent
 runner: ${runner}
 model: ${pick(models.coder, has)}
@@ -170,24 +175,26 @@ tools:
   - read
   - edit
   - shell: ["\${test}", "git diff*", "git status*"] # \${test} is each project's own test command
-# Or the path of a Markdown file, which other agents can share.
-instructions: |
-  You are a careful engineer. You keep changes small, match the code around them, and
-  add tests for what you change. Run \${test} before you finish.
-  Create and change files with your edit tools. The shell runs only the commands you're
-  allowed; if one is refused, your other tools still work.
+---
+
+You are a careful engineer. You keep changes small, match the code around them, and
+add tests for what you change. Run \${test} before you finish.
+Create and change files with your edit tools. The shell runs only the commands you're
+allowed; if one is refused, your other tools still work.
 `,
-      reviewer: `apiVersion: goals/v1alpha1
+      reviewer: `---
+apiVersion: goals/v1alpha1
 kind: Agent
 runner: ${runner}
 model: ${pick(models.reviewer, has)}
 tools:
   - read
   - shell: ["git diff*", "git log*", "git show*"]
-instructions: |
-  You review changes for bugs, missing tests and code that doesn't match the code around
-  it. Point to the file and line of each problem, worst first. Pass the work when nothing
-  needs to change.
+---
+
+You review changes for bugs, missing tests and code that doesn't match the code around
+it. Point to the file and line of each problem, worst first. Pass the work when nothing
+needs to change.
 `,
     },
     loops: {
@@ -219,12 +226,15 @@ export function newTeam(agents: Record<string, string>): string {
 /** What a new file in the library starts as: an agent for `runner`, or a loop. */
 export function libraryTemplates(runner: string, has?: string[]): Record<LibraryKind, string> {
   return {
-    agents: `apiVersion: goals/v1alpha1
+    agents: `---
+apiVersion: goals/v1alpha1
 kind: Agent
 runner: ${runner}
 model: ${STARTER_MODELS[runner] ? pick(STARTER_MODELS[runner].coder, has) : "the-model"}
 tools: [read, edit]
-instructions: You are ... # or the path of a Markdown file
+---
+
+You are ...
 `,
     loops: `apiVersion: goals/v1alpha1
 kind: Loop
@@ -257,14 +267,15 @@ export async function addStarterSet(dir: string, runner: string, has?: string[])
 }
 
 async function readKind<T>(dir: string, kind: LibraryKind): Promise<LibraryFile<T>[]> {
-  const files = (await entries(path.join(dir, kind))).filter((f) => f.endsWith(".yaml")).sort();
+  const { extension, parse } = FILES[kind];
+  const files = (await entries(path.join(dir, kind))).filter((f) => f.endsWith(extension)).sort();
   return Promise.all(
     files.map(async (f) => {
-      const name = f.slice(0, -".yaml".length);
+      const name = f.slice(0, -extension.length);
       const file = path.join(dir, kind, f);
       const text = await readFile(file, "utf8");
       const wrongName = nameProblem(name);
-      const result = parseFile(text, VERSIONS[kind]);
+      const result = parse(text);
       const problems = [...(wrongName ? [{ ...wrongName, message: `the file's name ${wrongName.message}` }] : []), ...problemsOf(result)];
       return { name, file, text, ...(problems.length === 0 && result.ok && { data: result.data as T }), problems };
     }),

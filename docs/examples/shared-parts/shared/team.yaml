@@ -17,4 +17,4 @@ agents:
       Look at files with your other tools.
 
   # An agent of its own file, which other teams could use too.
-  reviewer: ./reviewer.yaml
+  reviewer: ./reviewer.md

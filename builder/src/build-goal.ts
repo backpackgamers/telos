@@ -6,9 +6,10 @@ import path from "node:path";
 import { expandHome, listRepoAgents, parseFile, parseGoal, type FileResult } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
+import { parseAgentFile } from "./agent-file.ts";
 import { readLibrary, type LibraryLoop } from "./library.ts";
 import { repoOf } from "./repo-of.ts";
-import { AGENT, LOOP, PROJECT, TEAM, type AgentFile, type LoopFile, type ProjectFile, type TeamFile } from "./sources.ts";
+import { LOOP, PROJECT, TEAM, type AgentFile, type LoopFile, type ProjectFile, type TeamFile } from "./sources.ts";
 
 /**
  * A file, or its text. Paths written in it start from its folder: `dir` for text, which
@@ -98,11 +99,11 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       return undefined;
     }
   };
-  const read = async <T>(part: Part, label: string, versions: ReadonlyMap<unknown, z.ZodType>, missing?: () => BuildError): Promise<Source<T> | undefined> => {
+  const read = async <T>(part: Part, label: string, parse: (text: string) => FileResult<unknown>, missing?: () => BuildError): Promise<Source<T> | undefined> => {
     const loaded = await load(part, label, missing);
     if (loaded === undefined) return undefined;
     const source = { ...loaded, label: loaded.label ?? label };
-    const result = parseFile(source.text, versions);
+    const result = parse(source.text);
     if (result.ok) return { ...source, data: result.data as T, errorAt: result.errorAt };
     // In the wrong kind of file, everything else is wrong too.
     const kind = result.errors.filter((e) => e.path === "kind");
@@ -111,9 +112,9 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   };
 
   const objectivePart = await load(parts.objective, undefined);
-  const project = await read<ProjectFile>(parts.project, "project", PROJECT);
-  const team = await read<TeamFile>(parts.team, "team", TEAM);
-  const loop = await read<LoopFile>(parts.loop, "loop", LOOP);
+  const project = await read<ProjectFile>(parts.project, "project", (text) => parseFile(text, PROJECT));
+  const team = await read<TeamFile>(parts.team, "team", (text) => parseFile(text, TEAM));
+  const loop = await read<LoopFile>(parts.loop, "loop", (text) => parseFile(text, LOOP));
   if (errors.length > 0 || !project || !team || !loop || objectivePart === undefined) return { ok: false, errors };
   const objective = objectivePart.text;
   const objectiveAt = objectivePart.label !== undefined ? { file: objectivePart.label } : {};
@@ -208,7 +209,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     const wrong = (message: string) => void errors.push({ file: team.label, ...team.errorAt(at, message) });
     let found: { fields: object; from: string } | undefined;
     let file: string | undefined;
-    if (/\.ya?ml$/i.test(written)) {
+    if (/\.md$/i.test(written)) {
       // An agent file, from the team's folder.
       file = locate(team, written, at);
       if (file === undefined) continue;
@@ -223,18 +224,18 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       else if (agent.file.startsWith(`${OWN_AGENTS}/`)) file = path.join(repoRoot, agent.file);
       else found = { fields: { name: written, runner: agent.runner, ...agent.agent }, from: path.join(repoRoot, agent.file) };
     } else {
-      wrong(`"${written}" isn't an agent: define it here, give an agent file's path (it ends in .yaml), or name one of the repo's agents, such as code-reviewer`);
+      wrong(`"${written}" isn't an agent: define it here, give an agent file's path (it ends in .md), or name one of the repo's agents, such as code-reviewer`);
       continue;
     }
     if (file !== undefined) {
       if (!agentFiles.has(file)) {
-        const source = await read<AgentFile>({ file }, file, AGENT, () => ({ file: team.label, ...team.errorAt(at, `${written} isn't there`) }));
+        const source = await read<AgentFile>({ file }, file, parseAgentFile, () => ({ file: team.label, ...team.errorAt(at, `${written} isn't there`) }));
         let agent: { fields: object; from: string } | undefined;
         if (source) {
           const { apiVersion: _, kind: __, ...fields } = source.data;
           // Named for its file, unless it names itself: its key in the goal is its role.
-          const named = { name: path.basename(file).replace(/\.ya?ml$/i, ""), ...fields };
-          agent = { fields: await moveAgent(source, fill(source, named, []), []), from: file };
+          const named = { name: path.basename(file).replace(/\.md$/i, ""), ...fields };
+          agent = { fields: fill(source, named, []), from: file };
         }
         agentFiles.set(file, agent);
       }
@@ -311,7 +312,7 @@ async function partsIn(root: string): Promise<({ ok: true } & RepoParts) | { ok:
   if (!vendors.ok) return vendors;
   const { agents, loops } = await readLibrary(path.join(root, OWN));
   const own = agents.map(({ name, data, problems }): RepoAgent => {
-    const entry = { name, file: `${OWN_AGENTS}/${name}.yaml` };
+    const entry = { name, file: `${OWN_AGENTS}/${name}.md` };
     const twice = vendors.agents.find((a) => a.name === name);
     if (twice) return { ...entry, ok: false, errors: [`"${name}" is more than one agent (${entry.file} and ${twice.file}); keep one`] };
     if (!isAgentName(name)) return { ...entry, ok: false, errors: [`"${name}" isn't an agent's name: letters, digits, "-" and "_"`] };

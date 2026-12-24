@@ -6,8 +6,7 @@ Two projects that share their team and their loop:
 |---|---|
 | `calculator.yaml`, `greeter.yaml` | The projects. Each has its own repo and test command |
 | `shared/team.yaml` | Who plays `coder` and `reviewer`: the coder is defined there |
-| `shared/reviewer.yaml` | The reviewer, in an agent file of its own |
-| `shared/reviewer.md` | The reviewer's instructions, in their own file |
+| `shared/reviewer.md` | The reviewer, in an agent file of its own |
 | `shared/build-and-review.yaml` | The loop: build, run the tests, review |
 | `multiply.md`, `farewell.md` | The objectives: what each goal asks for |
 | `make-apps.mjs` | Makes a small repo for each project, in `apps/` |
