@@ -31,6 +31,18 @@ p { margin: 0; }
 .hidden { display: none !important; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
+/* Scrollbars, all of them: a thin thumb on whatever is behind it. */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
+}
+@media (pointer: fine) {
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  /* The clear border is what keeps it thin, and easy to grab. */
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar) content-box; border: 3px solid transparent; border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: var(--text-secondary); }
+}
+
 /* ---------- Header ---------- */
 .app-header {
   display: flex; align-items: center; gap: 16px;
@@ -120,6 +132,7 @@ textarea.input.code { font-family: ui-monospace, Consolas, monospace; font-size:
 :root {
   --raised: var(--surface-hover);
   --raised-border: color-mix(in srgb, var(--text-secondary) 22%, var(--surface-hover));
+  --scrollbar: color-mix(in srgb, var(--text-secondary) 45%, transparent);
 }
 
 /* ---------- Status ---------- */
@@ -253,6 +266,12 @@ pre.block {
 .column[data-tone="success"] > header .dot { background: var(--status-success); }
 .column[data-tone="error"] > header .dot { background: var(--status-error); }
 .column .cards { display: grid; gap: 8px; padding: 0 8px 8px; overflow-y: auto; align-content: start; }
+/* Its scrollbar is in the 12px gap beside the column, whose room is always kept, so cards are as wide with it as without. */
+@media (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    .column .cards { margin-right: -12px; scrollbar-gutter: stable; }
+  }
+}
 .goal-card {
   display: grid; gap: 8px; padding: 10px 12px; cursor: pointer;
   background: var(--raised); border: 1px solid var(--raised-border); border-radius: 8px;
