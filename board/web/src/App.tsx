@@ -68,9 +68,9 @@ export function App() {
   return (
     <>
       <header className="app-header">
-        <a className="brand" href={href()} aria-label="telos board">
-          <img className="dark-logo" src="/brand/assets/continuum/svg/continuum-lockup-dark.svg" alt="telos" />
-          <img className="light-logo" src="/brand/assets/continuum/svg/continuum-lockup-light.svg" alt="telos" />
+        <a className="brand" href={href()} aria-label="Telos board">
+          <img src="/brand/assets/continuum/svg/continuum.svg" alt="" />
+          Telos
         </a>
         {list && list.length > 0 && shown && <ProjectPicker projects={list} current={shown} />}
         {!connected && goals && <span className="status error">Not connected to the board</span>}

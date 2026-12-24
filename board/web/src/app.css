@@ -37,11 +37,8 @@ p { margin: 0; }
   height: 56px; padding: 0 16px; flex: none;
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; }
-.brand img { height: 40px; display: block; }
-.brand .light-logo { display: none; }
-[data-theme="light"] .brand .dark-logo { display: none; }
-[data-theme="light"] .brand .light-logo { display: block; }
+.brand { display: flex; align-items: center; gap: 9px; color: var(--text-primary); font-size: 22px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
+.brand img { height: 22px; display: block; }
 .project-picker {
   display: flex; align-items: center; gap: 8px;
   padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
@@ -401,7 +398,8 @@ input.input, select.input { max-width: 100%; }
 @media (max-width: 640px) {
   body { font-size: 15px; padding-bottom: 60px; }
   .app-header { gap: 10px; padding: 0 12px; }
-  .brand img { height: 34px; }
+  .brand { gap: 7px; font-size: 19px; }
+  .brand img { height: 19px; }
   .project-picker { min-width: 0; max-width: 55vw; margin-left: auto; }
 
   /* The nav is a tab bar at the bottom, where a thumb reaches it. */
