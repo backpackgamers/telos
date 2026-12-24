@@ -172,6 +172,8 @@ agents aren't used, like any agent the goal doesn't define.
   folder.
 - **No instructions of their own:** Claude Code ignores a plugin's `CLAUDE.md`. List
   the file in the goal's `instructions` instead.
+- **Before there's a goal,** `inspectPlugin(dir)` gives a plugin's name and skills, or why
+  it can't be used, as the board's Plugins tab shows.
 
 ### Tools
 
@@ -313,8 +315,9 @@ An agent gets its tools and nothing else. Checked with Claude Code 2.1.347 on Wi
 - **File tools stay in the workspace**, for reading too, and can't write Claude Code's
   settings.
 - **The repo can't widen an agent:** its `.claude/settings.json` (rules and hooks) and
-  its MCP servers aren't loaded. Neither is its `CLAUDE.md`: list it in
-  `instructions` if agents need it.
+  its MCP servers aren't loaded. Claude Code doesn't load its `CLAUDE.md` either: the
+  engine gives it to the agent itself, from the commit the goal started at (see "Agents
+  and skills").
 - **`fetch` with sites** is checked before every fetch (`src/web-hook.ts`), because the CLI
   fetches some documentation sites whatever its rules say.
 

@@ -160,6 +160,14 @@
   back; then it ends, and may be resumed. Each section says what the caller calls, what it
   gets back, and what the engine does inside.
 </p>
+<p class="lede">
+  <b>Not here:</b> the engine's rules, such as what's committed or put back, how limits count,
+  and how Claude and Copilot are kept to an agent's tools, are in the
+  <a href="../README.md">engine's README</a>. What a vendor provides is in
+  <a href="vendor-api.html">vendor-api.html</a>, what's known about each vendor in
+  <a href="other-vendors.md">other-vendors.md</a>, and what a goal file can say in
+  <a href="../../docs/templates/goal.yaml">goal.yaml</a>.
+</p>
 
 <!-- 0. At a glance -->
 <section>
@@ -287,7 +295,7 @@ guardrails:
           <dt>Tools</dt><dd>read, edit, shell (true or commands), search, fetch (true or sites), skills. Neutral: each runner translates them</dd>
           <dt>Step</dt><dd>id, agent, prompt, gates</dd>
           <dt>Gate</dt><dd><code>check</code> (command), <code>review</code> (agent, prompt) or <code>approval</code></dd>
-          <dt>Guardrails</dt><dd>maxRounds (per step), maxTokens, maxMinutes</dd>
+          <dt>Guardrails</dt><dd>maxRounds (per step), maxTokens, maxMinutes, and requireFeatureBranch?: not to start on or from the repo's main branch</dd>
         </dl>
       </div>
       <div class="card" style="margin-top:18px">
@@ -298,6 +306,7 @@ guardrails:
           <dt>findRepoAgent(root, name, ref?)</dt><dd>A repo's own vendor agent, such as <code>.claude/agents/&lt;name&gt;.md</code> or <code>.github/agents/&lt;name&gt;.agent.md</code>, as a neutral <code>VendorAgent</code> to copy into a goal</dd>
           <dt>listRepoAgents(root, ref?)</dt><dd>All of them, each usable or why not: <code>RepoAgentEntry[]</code></dd>
           <dt>supportedRunners()</dt><dd>The runners telos has: <code>["claude-code", "copilot"]</code></dd>
+          <dt>inspectPlugin(dir)</dt><dd>A plugin's name and skills, or why a goal can't use it. For a form, before there's a goal</dd>
           <dt>checkSetup(runners?)</dt><dd>Whether git and each vendor are installed, signed in and on a plan, and as whom. Uses no tokens</dd>
           <dt>checkStart(goal, runners?)</dt><dd>Why a resolved goal can't start on this computer, if it can't, and warnings that don't stop it. <code>runGoal</code> checks it too</dd>
           <dt>expandHome(path)</dt><dd><code>~</code> at the start → the home folder</dd>
@@ -363,7 +372,7 @@ guardrails:
       <ol>
         <li><b>Checks the saved state,</b> if resuming: it must match the schema, or the goal is refused.</li>
         <li><b>Loads the goal's plugins</b> with <code>loadPlugin</code>, skills only. One with hooks, MCP or anything else that runs code is refused.</li>
-        <li><b>Finds the workspace:</b> the folder, and for a worktree the branch and the commit the work starts from. Resuming, it must be where it was. It only reads: <code>runGoal</code> makes the branch and worktree.</li>
+        <li><b>Finds the workspace:</b> the folder, and for a worktree the branch and the commit the work starts from. Resuming, it must be where it was. With <code>requireFeatureBranch</code>, a goal that hasn't started is refused if its branch or base is <code>main</code>, <code>master</code> or the remote's default branch, or without a worktree, if the folder is on one. It only reads: <code>runGoal</code> makes the branch and worktree.</li>
         <li><b>Reads instructions:</b> the goal's, and for each vendor the repo's <code>AGENTS.md</code> and its own file, such as <code>CLAUDE.md</code>, with the files they import. Files in the repo are read from the start commit, so the goal's own commits can't change them.</li>
         <li><b>Reads skills:</b> the repo's, from the vendor's folder and <code>.agents/skills</code>, and the plugins'. An agent with the <code>skills</code> tool is offered them.</li>
         <li><b>Checks each agent's runner</b> exists and can enforce its tools, through its vendor's <code>checkTools</code>. A runner refuses what it can't enforce, before anything runs.</li>
@@ -772,6 +781,7 @@ const result = await runGoal(resolved.goal, {
       <tr><th>partsV1alpha1</th><td class="sig2">{ text, vendorName, gitRef, agent, inlineAgent, instructions, step, guardrails }</td><td class="st">1 Write or build</td></tr>
       <tr><th>findRepoAgent</th><td class="sig2">(root, name, ref?) → Promise&lt;RepoAgentResult&gt;</td><td class="st">1 Write or build</td></tr>
       <tr><th>listRepoAgents</th><td class="sig2">(root, ref?) → Promise&lt;{ ok, agents: RepoAgentEntry[] } | { ok: false, errors }&gt;</td><td class="st">1 Write or build</td></tr>
+      <tr><th>inspectPlugin</th><td class="sig2">(dir) → Promise&lt;{ ok, name, skills } | { ok: false, error }&gt;</td><td class="st">1 Write or build</td></tr>
       <tr><th>checkSetup</th><td class="sig2">(runners?) → Promise&lt;Setup&gt;</td><td class="st">1 Write or build</td></tr>
       <tr><th>checkStart</th><td class="sig2">(goal, runners?) → Promise&lt;{ problems, warnings }&gt;</td><td class="st">4 Run, <i>before</i></td></tr>
       <tr><th>supportedRunners</th><td class="sig2">() → string[]</td><td class="st">1 Write or build</td></tr>
@@ -790,12 +800,13 @@ const result = await runGoal(resolved.goal, {
       <tr class="grp"><td colspan="3">Types</td></tr>
       <tr><th>Goal, Workspace, Agent, Tools, Step, Gate, Guardrails</th><td class="sig2">What parseGoal makes</td><td class="st">1 Write or build</td></tr>
       <tr><th>RepoAgentResult, RepoAgentEntry, VendorAgent</th><td class="sig2">A repo's vendor agents</td><td class="st">1 Write or build</td></tr>
+      <tr><th>Setup, GitSetup, RunnerStatus</th><td class="sig2">What checkSetup returns</td><td class="st">1 Write or build</td></tr>
       <tr><th>FileResult, FileError, ParseResult</th><td class="sig2">Parse results and errors</td><td class="st">1 and 2</td></tr>
       <tr><th>ResolveOptions, ResolveResult, ResolveError</th><td class="sig2">resolveGoal's options and result</td><td class="st">3 Resolve</td></tr>
       <tr><th>ResolvedGoal, ResolvedWorkspace, ResolvedAgent, ResolvedSkill</th><td class="sig2">A goal with nothing left to look up</td><td class="st">3 Resolve</td></tr>
       <tr><th>Plugin</th><td class="sig2">name, dir, files</td><td class="st">3 Resolve, <i>inside</i></td></tr>
       <tr><th>RunGoalOptions</th><td class="sig2">runGoal's options</td><td class="st">4 Run</td></tr>
-      <tr><th>Runner, RunRequest, RunResult, RunEvent, Tokens, ClaudeOptions</th><td class="sig2">The runner interface: <a href="vendor-api.html">vendor-api.html</a></td><td class="st">4 Run</td></tr>
+      <tr><th>Runner, RunRequest, RunResult, RunEvent, Tokens, ClaudeOptions, CopilotOptions</th><td class="sig2">The runner interface: <a href="vendor-api.html">vendor-api.html</a></td><td class="st">4 Run</td></tr>
       <tr><th>GoalEvent</th><td class="sig2">An event</td><td class="st">5 While it runs</td></tr>
       <tr><th>QuestionRequest, ApprovalRequest, Approval</th><td class="sig2">What answer and approve get and give</td><td class="st">5 While it runs</td></tr>
       <tr><th>GoalStats, StepStats, RoundStats, AgentStats, Usage</th><td class="sig2">What summarize returns</td><td class="st">6 Show it</td></tr>
