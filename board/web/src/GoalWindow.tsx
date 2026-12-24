@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
+import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useOnReturn, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
@@ -371,7 +371,7 @@ export function AgentTags({ fields }: { fields: object }) {
 // ---------- After it starts ----------
 
 function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Promise<void>; goal: GoalDetail; project: ProjectSummary; onClose: () => void }) {
-  const [tab, setTab] = useState<"loop" | "changes" | "goal">("loop");
+  const [tab, setTab] = useState<"loop" | "workspace" | "goal">("loop");
   const [asFile, setAsFile] = useState(false);
   const [errors, setErrors] = useState<string[]>();
   const live = goal.status === "running" || goal.status === "waiting";
@@ -422,7 +422,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
         <Tabs
           tabs={[
             ["loop", "Loop"],
-            ...(goal.plan?.branch ? [["changes", "Changes"] as ["changes", string]] : []),
+            ["workspace", "Workspace"],
             ["goal", "Goal"],
           ]}
           value={tab}
@@ -466,7 +466,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
             <Rounds goal={goal} view={view} live={live} />
           </>
         )}
-        {tab === "changes" && <Changes goal={goal} onMerged={onMerged} />}
+        {tab === "workspace" && <Workspace goal={goal} live={live} onMerged={onMerged} />}
         {tab === "goal" && (
           <section className="panel">
             <div className="body stack">
@@ -540,6 +540,69 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
 }
 
 /** What the goal's branch changed since it left its base, and merging, pushing or deleting it once it's complete. */
+/** Where the goal works, and what it changed there if it has a branch. */
+function Workspace({ goal, live, onMerged }: { goal: GoalDetail; live: boolean; onMerged: () => Promise<void> }) {
+  const { data, error, reload } = useFetched<Result<{ path: string; terminal: boolean }>>(`/api/goals/${goal.id}/folder`);
+  const ready = goal.events.filter((e) => e.type === "workspace_ready").length;
+  useEffect(() => void reload(), [ready, reload]);
+  useOnReturn(reload);
+  const branch = goal.plan?.branch;
+  return (
+    <>
+      <Errors errors={error ? [error] : undefined} />
+      {data?.ok && <Folder goalId={goal.id} {...data} live={live} />}
+      {/* With a branch, what's below says it was deleted. */}
+      {data && !data.ok && !branch && <p className="hint">There's nothing to show: {data.errors.join("; ")}.</p>}
+      {/* Deleting the branch there deletes the folder too. */}
+      {branch && <Changes goal={goal} onMerged={async () => void (await Promise.all([reload(), onMerged()]))} />}
+    </>
+  );
+}
+
+/** The folder a goal works in, and opening it on this computer. */
+function Folder({ goalId, path, terminal, live }: { goalId: string; path: string; terminal: boolean; live: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const [errors, setErrors] = useState<string[]>();
+  const open = async (where: "folder" | "terminal") => {
+    const done = await send("POST", `/api/goals/${goalId}/open`, { in: where });
+    setErrors(done.ok ? undefined : done.errors);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(path);
+    } catch {
+      return setErrors(["the browser wouldn't copy it: select the path instead"]);
+    }
+    setErrors(undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <div className="stack tight">
+      <div className="spread">
+        <span className="mono small muted" style={{ overflowWrap: "anywhere", flex: "1 1 260px" }}>
+          {path}
+        </span>
+        <div className="row">
+          <button className="btn small" title="Open the goal's folder" onClick={() => void open("folder")}>
+            Folder
+          </button>
+          {terminal && (
+            <button className="btn small" title="Open a terminal in the goal's folder" onClick={() => void open("terminal")}>
+              Terminal
+            </button>
+          )}
+          <button className="btn small" onClick={() => void copy()}>
+            {copied ? "Copied" : "Copy path"}
+          </button>
+        </div>
+      </div>
+      {live && <span className="hint">The goal isn't done: anything you change there becomes part of its work.</span>}
+      <Errors errors={errors} />
+    </div>
+  );
+}
+
 function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise<void> }) {
   const found = useFetched<Result<{ changes: BranchChanges }>>(`/api/goals/${goal.id}/changes`);
   const [merging, setMerging] = useState<{ busy?: boolean; done?: string; link?: string; error?: string; files?: string[] }>({});
@@ -745,17 +808,6 @@ function Outcome({ goal }: { goal: GoalDetail }) {
           </div>
         </ShowMore>
       )}
-      {outcome.path && (
-        <p className="hint">
-          The work is in <code>{outcome.path}</code>
-          {outcome.branch && (
-            <>
-              , on <code>{outcome.branch}</code>
-            </>
-          )}
-          .
-        </p>
-      )}
     </>
   );
   if (ended)
@@ -764,7 +816,7 @@ function Outcome({ goal }: { goal: GoalDetail }) {
         <strong>Ended</strong>
         <p>Before that: {restedAs(outcome)}.</p>
         {details}
-        {goal.plan?.branch && <p className="hint">See what it changed, and merge it, in Changes.</p>}
+        {goal.plan?.branch && <p className="hint">See what it changed, and merge it, in Workspace.</p>}
       </section>
     );
   switch (status) {
@@ -773,7 +825,7 @@ function Outcome({ goal }: { goal: GoalDetail }) {
         <section className="notice success stack tight">
           <strong>Passed</strong>
           {details}
-          {goal.plan?.branch && <p className="hint">See what it changed, and merge it, in Changes.</p>}
+          {goal.plan?.branch && <p className="hint">See what it changed, and merge it, in Workspace.</p>}
         </section>
       );
     case "stopped":

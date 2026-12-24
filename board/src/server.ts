@@ -200,6 +200,14 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     }
     case "POST /goals/:/run":
       return done(res, await board.run(param));
+    case "GET /goals/:/folder":
+      return send(res, 200, await board.folder(param));
+    case "POST /goals/:/open": {
+      const where = (await body(req))["in"];
+      if (where !== "folder" && where !== "terminal") throw new HttpError(400, 'say what to open it in: { in: "folder" } or "terminal"');
+      const opened = await board.openFolder(param, where);
+      return send(res, opened.ok ? 200 : 409, opened);
+    }
     case "GET /goals/:/changes": {
       const found = await board.changes(param);
       return send(res, 200, found);

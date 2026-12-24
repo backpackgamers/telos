@@ -577,7 +577,7 @@ several projects. Not chosen yet.
   its agent was told, its findings, and what the round changed.
 - **Questions and approvals.** An approval shows the diffs of the whole step, or of only its
   last round.
-- **Its Changes tab:** all it changed, with diffs, and merging a complete goal's branch into its
+- **Its Workspace tab:** its folder, to open in the file manager or a terminal, all it changed, with diffs, and merging a complete goal's branch into its
   base, pushing it for a pull request, or deleting it with its worktree. A goal can be deleted
   with its branch too.
 - **Both vendors.** Goals have run on the board with Claude Code and, since 2026-12-24, with
@@ -589,7 +589,7 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 **Decided on the way,** so it isn't built again:
 
 - **Diffs aren't saved,** in the database or anywhere: git has them. Once a goal's branch is
-  deleted its Changes tab is empty, and a round's changes last as long as git keeps the commits.
+  deleted its Workspace tab has no changes to show, and a round's changes last as long as git keeps the commits.
 - **Which commits a round made comes from its `commit` events,** with `roundCommits`. The
   engine saves nothing more for it.
 
@@ -622,9 +622,8 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
     one answer for where a goal's work is.
 9. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
     (diffs, for the board) both list what changed since a commit. One could use the other.
-10. A goal's Result still says which worktree its work is in after that was deleted.
-11. A cost under a cent shows as $0.00.
-12. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
+10. A cost under a cent shows as $0.00.
+11. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
     only shown.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after

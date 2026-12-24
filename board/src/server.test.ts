@@ -96,6 +96,9 @@ it("runs a goal from the page, and streams it", async () => {
   expect(await json(fetch(`${base}/api/goals/${id}`))).toMatchObject({ status: "passed", column: "complete", outcome: { status: "passed" }, stats: { status: "passed" } });
   // What its branch changed, and merging it into main.
   expect(await json(fetch(`${base}/api/goals/${id}/changes`))).toMatchObject({ ok: true, changes: { branch: "goals/make-it-work", merged: false, files: [{ path: "made.txt" }] } });
+  expect(await json(fetch(`${base}/api/goals/${id}/folder`))).toMatchObject({ ok: true, path: expect.stringContaining("make-it-work") });
+  expect(await json(post(`/api/goals/${id}/open`, { in: "folder" }))).toEqual({ ok: true });
+  expect((await post(`/api/goals/${id}/open`, { in: "cmd.exe" })).status).toBe(400);
   expect(await json(post(`/api/goals/${id}/merge`))).toMatchObject({ ok: true, kind: "fast-forward" });
   // A passed goal won't run again, but its limits are only refused while it runs.
   expect(await json(send("PATCH", `/api/goals/${id}/limits`, { maxMinutes: 90 }))).toEqual({ ok: true });

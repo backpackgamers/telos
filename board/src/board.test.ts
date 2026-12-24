@@ -508,6 +508,18 @@ describe("a passed goal", () => {
     expect(goals).toEqual([{ ...its, base: "feature", canMerge: false, canDelete: true }]); // no base to count from
   });
 
+  it("opens the folder it worked in, until that's deleted", async () => {
+    expect(await t.board.folder("nope")).toEqual({ ok: false, errors: ["there's no such goal"] });
+    const id = await passed();
+    const tree = t.at("worktrees", "app-goals-make-it-work");
+    expect(await t.board.folder(id)).toEqual({ ok: true, path: tree, terminal: expect.any(Boolean) });
+    expect(await t.board.openFolder(id, "terminal")).toEqual({ ok: true });
+    expect(t.opened).toEqual([`terminal ${tree}`]);
+    await t.board.deleteBranch(t.board.projects()[0]!.id, "goals/make-it-work", { force: true });
+    expect(await t.board.openFolder(id, "folder")).toEqual({ ok: false, errors: [`its folder is gone: ${tree}`] });
+    expect(t.opened).toHaveLength(1);
+  });
+
   it("has its branch deleted with its worktree, asking first if there's work to lose", async () => {
     const id = await passed();
     const { projectId } = (await t.board.goal(id))!;

@@ -2,7 +2,7 @@
 // in this process. What a goal does is the engine's, and what a file means is the
 // builder's: this keeps goals, builds them when they start, and waits for a person when
 // the engine asks.
-import { rm } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import {
@@ -65,6 +65,7 @@ import { branchChanges, branchesOf, changesBetween, commitsAhead, hasBranch, ins
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
+import { HAS_TERMINAL, openFolder, type OpenIn } from "./open.ts";
 import type { GoalRow, Outcome, Place, ProjectRow, Choice, Store } from "./store.ts";
 
 export type { Place, Choice } from "./store.ts";
@@ -79,6 +80,8 @@ export interface BoardOptions {
   configDir: string;
   /** By the name agents use. Default: the engine's. */
   runners?: Record<string, Runner>;
+  /** Opens a folder for the person at this computer. Default: with the system's programs. */
+  openFolder?: (folder: string, where: OpenIn) => Promise<void>;
 }
 
 /**
@@ -726,6 +729,28 @@ export class Board {
         this.#notify(id);
       });
     return { ok: true };
+  }
+
+  /** Where a started goal works, if that's still there: its worktree, or the project's folder. `terminal` is whether one can be opened there. */
+  async folder(id: string): Promise<{ ok: true; path: string; terminal: boolean } | { ok: false; errors: string[] }> {
+    const { store } = this.#options;
+    if (!store.goal(id)) return { ok: false, errors: ["there's no such goal"] };
+    const ready = store.events(id).findLast((e) => e.type === "workspace_ready");
+    if (!ready) return { ok: false, errors: ["it hasn't started, so it has no folder yet"] };
+    const there = await stat(ready.path).then((s) => s.isDirectory(), () => false);
+    return there ? { ok: true, path: ready.path, terminal: HAS_TERMINAL } : { ok: false, errors: [`its folder is gone: ${ready.path}`] };
+  }
+
+  /** Opens a started goal's folder on this computer. */
+  async openFolder(id: string, where: OpenIn): Promise<Done> {
+    const folder = await this.folder(id);
+    if (!folder.ok) return folder;
+    try {
+      await (this.#options.openFolder ?? openFolder)(folder.path, where);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, errors: [messageOf(err)] };
+    }
   }
 
   /** What a started goal's branch changed since it left its base, and whether the base has it. */

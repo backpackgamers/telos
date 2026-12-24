@@ -82,7 +82,10 @@ Drag a card to say what happens to its goal:
 
 ## Merging, and pull requests
 
-A goal's **Changes** tab shows what it changed on its branch, with diffs. Once it's
+A goal's **Workspace** tab says which folder it works in, while that's there, and **Folder**
+and **Terminal** open it on this computer, to try the work. On Linux there's only **Folder**, which needs `xdg-open`.
+
+Below that is what it changed on its branch, with diffs. Once it's
 complete, **Merge into** merges the branch into its base, in the project's own folder.
 The folder must have the base checked out and no uncommitted changes, so the merge
 can't mix with your work. A conflict is aborted, leaving the folder as it was, and
