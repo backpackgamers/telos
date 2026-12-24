@@ -131,10 +131,10 @@ textarea.input.code { font-family: ui-monospace, Consolas, monospace; font-size:
   white-space: nowrap;
 }
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
-.status.working    { --c: var(--status-working-text);    --dot: var(--status-working); }
-.status.validating { --c: var(--status-validating-text); --dot: var(--status-validating); }
-.status.reviewing  { --c: var(--status-reviewing-text);  --dot: var(--status-reviewing); }
-.status.waiting    { --c: var(--status-waiting-text);    --dot: var(--status-waiting); }
+:is(.status, .does).working { --c: var(--status-working-text);    --dot: var(--status-working); }
+:is(.status, .does).validating { --c: var(--status-validating-text); --dot: var(--status-validating); }
+:is(.status, .does).reviewing { --c: var(--status-reviewing-text);  --dot: var(--status-reviewing); }
+:is(.status, .does).waiting { --c: var(--status-waiting-text);    --dot: var(--status-waiting); }
 .status.success    { --c: var(--status-success-text);    --dot: var(--status-success); }
 .status.error      { --c: var(--status-error-text);      --dot: var(--status-error); }
 .status.plain::before { display: none; }
@@ -147,13 +147,13 @@ textarea.input.code { font-family: ui-monospace, Consolas, monospace; font-size:
   font-size: 12px; color: var(--text-secondary); background: var(--background); white-space: nowrap;
 }
 .tag.tool { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
-/* A card's loop and agents, and who does each part of a round: what's run in grey, an agent
-   in the working color. */
-.tag.code, .tag.agent { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; border: 0; border-radius: 4px; padding: 2px 7px; }
+/* A card's loop in grey. Its agents, and who does each part of a round, in the color of what
+   they do, the same as a status's. */
+.tag.code, .tag.does { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; border: 0; border-radius: 4px; padding: 2px 7px; }
 /* As groundctrl's: the loop a little lighter than the card (slate-700 at 60% on dark), in
-   slate-300; the agent in sky-300 on sky-950, the palette's selected color. */
+   slate-300. */
 .tag.code { background: color-mix(in srgb, var(--text-secondary) 15%, var(--raised)); color: color-mix(in srgb, var(--text-primary) 50%, var(--text-secondary)); }
-.tag.agent { background: var(--primary-selected); color: var(--status-working-text); }
+.tag.does:not(.code) { background: color-mix(in srgb, var(--dot) 30%, transparent); color: var(--c); }
 
 /* ---------- Surfaces ---------- */
 .card {

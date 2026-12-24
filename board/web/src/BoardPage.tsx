@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { closestCorners, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { nameOf, send, useComplete, type Column, type CompleteGoal, type GoalSummary, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
+import { loopOf, nameOf, send, useComplete, useRepoParts, works, type Column, type CompleteGoal, type GoalSummary, type LoopSteps, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
 import { EndGoal } from "./EndGoal.tsx";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
@@ -33,6 +33,9 @@ export function BoardPage({
   const byKeyboard = useRef(false);
   const columnEls = useRef(new Map<Column, HTMLElement>());
   const complete = useComplete(project.id, goals);
+  const repo = useRepoParts(project.id);
+  /** Its loop's steps as they are now: until it starts, they say what its roles do. */
+  const stepsOf = (goal: GoalSummary) => loopOf(goal.loop, library.data, repo.data)?.data?.steps;
   const [showOld, setShowOld] = useState(false);
   const old = new Set(complete.data?.filter((g) => g.old).map((g) => g.id));
   // Until the server says which are old, none show, so old ones don't come and go.
@@ -150,7 +153,7 @@ export function BoardPage({
           {COLUMNS.map(([id, label, tone]) => (
             <ColumnOf key={id} id={id} label={label} tone={tone} goals={columns[id]} blocked={dragged !== undefined && !canMove(dragged, id)} sectionRef={(el) => void (el ? columnEls.current.set(id, el) : columnEls.current.delete(id))} after={id === "backlog" ? <AddGoal projectId={project.id} /> : id === "complete" && old.size > 0 && <button className="add-goal" onClick={() => setShowOld(!showOld)}>{showOld ? "Hide" : "Show"} {old.size} older</button>}>
               {columns[id].map((goal) => (
-                <SortableCard key={goal.id} goal={goal} branch={complete.data?.find((g) => g.id === goal.id)?.branch} selected={goal.id === openId} />
+                <SortableCard key={goal.id} goal={goal} steps={stepsOf(goal)} branch={complete.data?.find((g) => g.id === goal.id)?.branch} selected={goal.id === openId} />
               ))}
             </ColumnOf>
           ))}
@@ -159,7 +162,7 @@ export function BoardPage({
         <DragOverlay dropAnimation={null}>
           {dragged && (
             <div className="goal-card lifted">
-              <CardBody goal={dragged} branch={complete.data?.find((g) => g.id === dragged.id)?.branch} />
+              <CardBody goal={dragged} steps={stepsOf(dragged)} branch={complete.data?.find((g) => g.id === dragged.id)?.branch} />
             </div>
           )}
         </DragOverlay>
@@ -203,11 +206,12 @@ const staysPut = () => null;
 
 interface CardProps {
   goal: GoalSummary;
+  steps: LoopSteps | undefined;
   /** Once it's complete, while it has one: to merge or delete. */
   branch: CompleteGoal["branch"];
 }
 
-function SortableCard({ goal, branch, selected }: CardProps & { selected: boolean }) {
+function SortableCard({ goal, steps, branch, selected }: CardProps & { selected: boolean }) {
   const movable = goal.moves.length > 0;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: goal.id, disabled: { draggable: !movable } });
   return (
@@ -220,15 +224,18 @@ function SortableCard({ goal, branch, selected }: CardProps & { selected: boolea
       // The browser's own dragging, of a link, would take over.
       draggable={false}
     >
-      <CardBody goal={goal} branch={branch} />
+      <CardBody goal={goal} steps={steps} branch={branch} />
     </a>
   );
 }
 
-function CardBody({ goal, branch }: CardProps) {
-  // Only their names, as its goal file has once it has started.
+function CardBody({ goal, steps, branch }: CardProps) {
+  // As its goal file has them once it has started. Grey until it's known what they do.
   const left = branch && (branch.unmerged ? `Not merged into ${branch.base} yet` : `Its branch ${branch.name} is still here, to delete when you're done with it`);
-  const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map(nameOf))];
+  const roles = Object.entries(goal.roles);
+  const agents = goal.agents
+    ? goal.agents.map(({ name, reviews }) => ({ name, tone: reviews ? "reviewing" : "working" }))
+    : [...new Set(roles.map(([, choice]) => nameOf(choice)))].map((name) => ({ name, tone: !steps ? "code" : roles.some(([role, choice]) => nameOf(choice) === name && works(role, steps)) ? "working" : "reviewing" }));
   return (
     <>
       <div className="title">
@@ -244,9 +251,9 @@ function CardBody({ goal, branch }: CardProps) {
       </div>
       {agents.length > 0 && (
         <div className="tags">
-          {agents.map((agent) => (
-            <span key={agent} className="tag agent">
-              {agent}
+          {agents.map(({ name, tone }) => (
+            <span key={name} className={`tag does ${tone}`}>
+              {name}
             </span>
           ))}
         </div>

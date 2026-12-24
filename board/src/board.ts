@@ -145,8 +145,8 @@ export interface GoalSummary {
   extraRounds?: { step: string; rounds: number };
   /** Its loop's steps, by id, once it has started, if there's more than one: so a card can say which it's in. */
   steps?: string[];
-  /** Who its agents are, as its goal file names them, once it has started. */
-  agents?: string[];
+  /** Who its agents are, as its goal file names them, once it has started. `reviews` if that's all it does. */
+  agents?: { name: string; reviews: boolean }[];
 }
 
 /** A project's branches, with those that are goals'. */
@@ -970,9 +970,13 @@ export class Board {
     };
   }
 
-  #agents(row: GoalRow): { agents: string[] } | undefined {
-    const agents = row.goalText === undefined ? undefined : planOf(row.goalText)?.agents;
-    return agents && { agents: [...new Set(Object.entries(agents).map(([role, agent]) => agent.name ?? role))] };
+  #agents(row: GoalRow): Pick<GoalSummary, "agents"> | undefined {
+    const plan = row.goalText === undefined ? undefined : planOf(row.goalText);
+    if (!plan) return undefined;
+    const nameOf = (role: string) => plan.agents[role]?.name ?? role;
+    // One agent can play several roles.
+    const work = new Set(plan.steps.map((step) => nameOf(step.agent)));
+    return { agents: [...new Set(Object.keys(plan.agents).map(nameOf))].map((name) => ({ name, reviews: !work.has(name) })) };
   }
 
   #steps(row: GoalRow): { steps: string[] } | undefined {

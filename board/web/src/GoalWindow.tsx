@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { choiceText, deleteBranch, nameOf, send, useFetched, useGoal, useRepoParts, type BranchChanges, type GoalDetail, type Library, type LibraryView, type ProjectSummary, type Result, type Choice } from "./api.ts";
+import { choiceText, deleteBranch, loopOf, nameOf, send, useFetched, useGoal, useRepoParts, works, type BranchChanges, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
@@ -62,7 +62,7 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
   const repo = useRepoParts(goal.projectId);
   const [errors, setErrors] = useState<string[]>();
   const [busy, setBusy] = useState(false);
-  const chosen = loop && ("library" in loop ? library : repo.data?.ok ? repo.data : undefined)?.loops.find((l) => l.name === nameOf(loop));
+  const chosen = loopOf(loop, library, repo.data);
   const changed = title !== goal.title || objective !== goal.objective || JSON.stringify(loop) !== JSON.stringify(goal.loop) || JSON.stringify(roles) !== JSON.stringify(goal.roles);
 
   const save = async (): Promise<boolean> => {
@@ -213,8 +213,6 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
   );
 }
 
-type LoopSteps = NonNullable<Library["loops"][number]["data"]>["steps"];
-
 function LoopSummary({ steps }: { steps: LoopSteps }) {
   return (
     <div className="card stack tight">
@@ -244,12 +242,12 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
 
 /** A role, in the color of what it does in the loop, as LoopSummary has it. */
 function RoleName({ role, steps }: { role: string; steps: LoopSteps }) {
-  const works = steps.some((step) => step.agent === role);
+  const working = works(role, steps);
   const reviews = steps.some((step) => step.gates?.some((gate) => gate.type === "review" && gate.agent === role));
   return (
     <div className="row wrap small">
-      <Status tone={works ? "working" : "reviewing"}>{role}</Status>
-      {works && reviews && <Status tone="reviewing">also reviews</Status>}
+      <Status tone={working ? "working" : "reviewing"}>{role}</Status>
+      {working && reviews && <Status tone="reviewing">also reviews</Status>}
     </div>
   );
 }
@@ -893,10 +891,10 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   );
 }
 
-/** Who does a part, as a tag: an agent in the working color, a check's command or you in grey. */
+/** Who does a part, as a tag in the color of what it does. How it went is the status beside it. */
 function Who({ kind, who }: { kind: Part["kind"]; who: string }) {
-  if (kind === "approval") return <span className="tag code">you</span>;
-  return <span className={`tag ${kind === "check" ? "code" : "agent"}`}>{who}</span>;
+  const tone = { work: "working", check: "validating", review: "reviewing", approval: "waiting" }[kind];
+  return <span className={`tag does ${tone}`}>{kind === "approval" ? "you" : who}</span>;
 }
 
 /** Each step's rounds, and the log of the part you pick. */

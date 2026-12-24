@@ -87,6 +87,14 @@ export async function deleteBranch(projectId: string, branch: string, { goals }:
   return done.ok ? { ok: true, text: `Deleted ${branch}. To bring the branch back: git branch ${branch} ${done.commit.slice(0, 10)}` } : done;
 }
 
+export type LoopSteps = NonNullable<RepoParts["loops"][number]["data"]>["steps"];
+/** A chosen loop, from the library or the project's repo, once that's loaded. */
+export function loopOf(loop: Choice | undefined, library: LibraryView | undefined, repo: Result<RepoParts> | undefined) {
+  return loop && ("library" in loop ? library : repo?.ok ? repo : undefined)?.loops.find((l) => l.name === nameOf(loop));
+}
+/** Whether a role does a step's work, rather than only reviewing it. */
+export const works = (role: string, steps: LoopSteps) => steps.some((step) => step.agent === role);
+
 export const nameOf = (choice: Choice) => ("library" in choice ? choice.library : choice.repo);
 
 /** An agent or a loop, as the page says it. */

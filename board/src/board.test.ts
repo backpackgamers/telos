@@ -276,6 +276,17 @@ describe("a goal with several steps", () => {
   });
 });
 
+it("says on a goal's summary which of its agents only review", async () => {
+  t.write("config/agents/reviewer.md", LIBRARY_AGENT);
+  t.write("config/loops/reviewed.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - id: build\n    agent: coder\n    prompt: Build it.\n    gates: [{ type: approval }, { type: review, agent: coder, prompt: Check it. }, { type: review, agent: reviewer, prompt: Check it. }]\n");
+  const { id } = await t.goal();
+  await t.board.updateGoal(id, { loop: { library: "reviewed" }, roles: { coder: { library: "coder" }, reviewer: { library: "reviewer" } } });
+  expect((await t.board.goal(id))!.agents).toBeUndefined();
+  await t.board.moveGoal(id, "ready");
+  await t.until(id, "waiting");
+  expect((await t.board.goal(id))!.agents).toEqual([{ name: "coder", reviews: false }, { name: "reviewer", reviews: true }]);
+});
+
 describe("a goal's limits", () => {
   it("can be raised once it has stopped, so resuming goes on past one", async () => {
     let runs = 0;
