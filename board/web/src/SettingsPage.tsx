@@ -1,14 +1,16 @@
-// Settings for every project: the library, and whether this computer can run goals.
+// Settings for every project: the library's agents and loops, and whether this computer can run goals.
 import type { ReactNode } from "react";
 import { go } from "./router.ts";
 import { Tabs } from "./ui.tsx";
 
-export function SettingsPage({ tab, children }: { tab: "library" | "doctor"; children: ReactNode }) {
+export type SettingsTab = "agents" | "loops" | "doctor";
+
+export function SettingsPage({ tab, children }: { tab: SettingsTab; children: ReactNode }) {
   return (
     <main className="page">
       <div className="page-inner">
         <h1>Settings</h1>
-        <Tabs tabs={[["library", "Library"], ["doctor", "Doctor"]]} value={tab} onChange={(to) => go(to)} />
+        <Tabs tabs={[["agents", "Agents"], ["loops", "Loops"], ["doctor", "Doctor"]]} value={tab} onChange={(to) => (to === "doctor" ? go(to) : go("library", to))} />
         {children}
       </div>
     </main>

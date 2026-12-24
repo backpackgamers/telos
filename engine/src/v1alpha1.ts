@@ -37,11 +37,13 @@ const workspace = z.discriminatedUnion(
   { error: "must be worktree or none" },
 );
 
+const EMPTY = "is an empty list: name at least one, or give the tool without a list to allow any";
+
 const tool = z.union(
   [
     z.enum(["read", "edit", "shell", "search", "fetch", "skills"]),
-    z.strictObject({ shell: z.array(text).min(1) }),
-    z.strictObject({ fetch: z.array(text).min(1) }),
+    z.strictObject({ shell: z.array(text).min(1, EMPTY) }),
+    z.strictObject({ fetch: z.array(text).min(1, EMPTY) }),
     // It used to be one tool, so say what it became.
     z.literal("web"),
     z.strictObject({ web: z.unknown() }),

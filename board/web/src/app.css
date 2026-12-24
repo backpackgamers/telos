@@ -367,6 +367,10 @@ button.part:hover { border-color: color-mix(in srgb, var(--text-secondary) 60%, 
 .branches { border: 1px solid var(--border); border-radius: 8px; }
 .branches > div + div, .branches-from > div { border-top: 1px solid var(--border); }
 .branches-from { margin-left: 20px; border-left: 1px solid var(--border); }
+textarea.input.instructions { min-height: 220px; }
+.tools { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tools > legend { padding: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.tools .only { margin-left: 24px; }
 .branch-row { padding: 8px 10px; }
 /* Each button in a column of its own, down every list, whichever a branch has. */
 .branch-actions { display: grid; grid-template-columns: auto repeat(3, 32px); }
@@ -405,9 +409,6 @@ button.part:hover { border-color: color-mix(in srgb, var(--text-secondary) 60%, 
 .list a:hover, .list button:hover { background: var(--surface-hover); }
 .list .on { background: color-mix(in srgb, var(--primary) 16%, transparent); }
 .list .sub { font-size: 12px; color: var(--text-secondary); }
-.subnav { display: flex; gap: 4px; }
-.subnav a { padding: 6px 12px; border-radius: 8px; text-decoration: none; color: var(--text-secondary); font-weight: 500; }
-.subnav a[aria-current="page"] { background: var(--surface); color: var(--text-primary); border: 1px solid var(--border); }
 table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-secondary); padding: 8px 10px; border-bottom: 1px solid var(--border); }
 table.table td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; }

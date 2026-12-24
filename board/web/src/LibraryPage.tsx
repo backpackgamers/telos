@@ -1,16 +1,16 @@
-// The library, a tab of the settings: agents, one to a Markdown file, and loops, in YAML. It's files, shared
+// The library, in two tabs of the settings: agents, one to a Markdown file, and loops, in YAML. It's files, shared
 // with `telos build`, so what's here is read again each time the page asks. Whether a
 // file is right is the builder's to say.
 import { useEffect, useState } from "react";
-import { send, type GoalSummary, type Library, type LibraryFile, type LibraryView, type Problem } from "./api.ts";
+import { send, type GoalSummary, type Library, type LibraryFile, type LibraryView, type Problem, type Setup } from "./api.ts";
 import { StarterSet } from "./AddProject.tsx";
+import { AgentForm } from "./AgentForm.tsx";
 import { go, href } from "./router.ts";
 import { Errors, Status } from "./ui.tsx";
 
 type Kind = "agents" | "loops";
 
-export function LibraryPage({ kind: given, name, library, goals }: { kind: string | undefined; name: string | undefined; library: { data: LibraryView | undefined; reload: () => Promise<void> }; goals: GoalSummary[] }) {
-  const kind: Kind = given === "loops" ? given : "agents";
+export function LibraryPage({ kind, name, library, setup, goals }: { kind: Kind; name: string | undefined; library: { data: LibraryView | undefined; reload: () => Promise<void> }; setup: Setup | undefined; goals: GoalSummary[] }) {
   const [filter, setFilter] = useState("");
   const { data } = library;
   // The files can change outside the board: read them again when you come here.
@@ -26,16 +26,6 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
 
   return (
     <>
-      <div className="spread">
-        <nav className="subnav" aria-label="Library">
-          {(["agents", "loops"] as const).map((k) => (
-            <a key={k} href={href("library", k)} aria-current={kind === k ? "page" : undefined}>
-              {k[0]!.toUpperCase() + k.slice(1)}
-            </a>
-          ))}
-        </nav>
-        {data && <code className="small muted">{data.dir}</code>}
-      </div>
       {data && <StarterSet library={data} reload={library.reload} />}
       <div className={`split${name ? " has-detail" : ""}`}>
         <div className="stack">
@@ -67,10 +57,14 @@ export function LibraryPage({ kind: given, name, library, goals }: { kind: strin
             ))}
             {data && items.length === 0 && <p className="empty">None yet.</p>}
           </div>
-          <p className="hint">Skills aren't kept here: an agent uses its project repo's skills, and those of the plugins the project lists.</p>
+          {data && (
+            <p className="hint">
+              Files in <code>{`${data.shownDir}/${kind}`}</code>, for every project.
+            </p>
+          )}
         </div>
         {data && (adding || (name && items.some((i) => i.name === name))) && (
-          <FileEditor key={`${kind}/${name}`} kind={kind} file={adding ? undefined : findFile(data, kind, name!)} template={data.templates[kind]} goals={goals} reload={library.reload} />
+          <FileEditor key={`${kind}/${name}`} kind={kind} file={adding ? undefined : findFile(data, kind, name!)} template={data.templates[kind]} setup={setup} goals={goals} reload={library.reload} />
         )}
         {data && name && !adding && !items.some((i) => i.name === name) && <p className="muted">The library has no {kind === "agents" ? "agent" : "loop"} "{name}".</p>}
       </div>
@@ -82,11 +76,14 @@ function findFile(library: Library, kind: "agents" | "loops", name: string): Lib
   return (kind === "agents" ? library.agents : library.loops).find((f) => f.name === name);
 }
 
-function FileEditor({ kind, file, template, goals, reload }: { kind: "agents" | "loops"; file: LibraryFile<unknown> | undefined; template: string; goals: GoalSummary[]; reload: () => Promise<void> }) {
+function FileEditor({ kind, file, template, setup, goals, reload }: { kind: Kind; file: LibraryFile<unknown> | undefined; template: string; setup: Setup | undefined; goals: GoalSummary[]; reload: () => Promise<void> }) {
   const [name, setName] = useState(file?.name ?? "");
   const [text, setText] = useState(file?.text ?? template);
   const [errors, setErrors] = useState<string[]>();
   const [saved, setSaved] = useState(false);
+  // Loops have no form yet.
+  const [asText, setAsText] = useState(kind === "loops");
+  const write = (to: string) => (setText(to), setSaved(false));
   const one = kind === "agents" ? "agent" : "loop";
   // Goals that haven't started get the library's copy when they do.
   const users = file ? goals.filter((g) => g.name === undefined && ((kind === "loops" ? [g.loop] : Object.values(g.roles)).some((choice) => choice && "library" in choice && choice.library === file.name))) : [];
@@ -117,6 +114,16 @@ function FileEditor({ kind, file, template, goals, reload }: { kind: "agents" | 
           <h2>{file ? file.name : `A new ${one}`}</h2>
           {file && <span className="muted small mono">{file.file}</span>}
         </div>
+        {kind === "agents" && (
+          <div className="toggle" role="group" aria-label="Show">
+            <button type="button" className={asText ? "" : "on"} aria-pressed={!asText} onClick={() => setAsText(false)}>
+              Form
+            </button>
+            <button type="button" className={asText ? "on" : ""} aria-pressed={asText} onClick={() => setAsText(true)}>
+              Markdown
+            </button>
+          </div>
+        )}
       </header>
       <div className="body stack">
         <label className="field">
@@ -124,10 +131,14 @@ function FileEditor({ kind, file, template, goals, reload }: { kind: "agents" | 
           <input className="input mono" value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} placeholder={kind === "agents" ? "coder" : "build-and-review"} />
           <span className="hint">What goals call it, and its file's name. Letters, digits, - and _.</span>
         </label>
-        <label className="field">
-          <span>{kind === "agents" ? "Markdown: its settings between the --- lines, then its instructions" : "YAML"}</span>
-          <textarea className="input code" spellCheck={false} value={text} onChange={(e) => (setText(e.target.value), setSaved(false))} />
-        </label>
+        {asText ? (
+          <label className="field">
+            <span>{kind === "agents" ? "Markdown: its settings between the --- lines, then its instructions" : "YAML"}</span>
+            <textarea className="input code" spellCheck={false} value={text} onChange={(e) => write(e.target.value)} />
+          </label>
+        ) : (
+          <AgentForm text={text} onChange={write} setup={setup} onText={() => setAsText(true)} />
+        )}
         {file && file.problems.length > 0 && !errors && (
           <div className="notice error stack tight">
             <strong>As it's saved, it has mistakes</strong>

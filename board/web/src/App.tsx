@@ -51,8 +51,8 @@ export function App() {
     screen = <AddProject first={list.length === 0} library={library.data} reloadLibrary={library.reload} onAdded={async (id) => (await projects.reload(), go("p", id))} />;
   else if (section === "library")
     screen = (
-      <SettingsPage tab="library">
-        <LibraryPage kind={id} name={sub} library={library} goals={goals} />
+      <SettingsPage tab={id === "loops" ? id : "agents"}>
+        <LibraryPage key={id} kind={id === "loops" ? id : "agents"} name={sub} library={library} setup={setup.data} goals={goals} />
       </SettingsPage>
     );
   else if (section === "doctor")
