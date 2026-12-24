@@ -191,7 +191,7 @@ pre.block {
 /* A limit's meter: sky while there's room, amber past 80%, rose at the limit. */
 .meter { height: 5px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 4px; }
 .meter > i { display: block; height: 100%; width: var(--v); border-radius: inherit; background: var(--status-working); }
-.meter.near > i { background: var(--status-reviewing); }
+.meter.near > i { background: var(--status-waiting); }
 .meter.full > i { background: var(--status-error); }
 /* One pip per round, colored by how it went, like the rounds grid. Empty pips are rounds left. */
 .pips { display: flex; gap: 4px; margin-top: 4px; }
@@ -214,8 +214,8 @@ pre.block {
 .board-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .board-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px 0; }
 .board {
-  /* Every column the same width, whatever the window's: wider than six fit, the board scrolls. */
-  flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, 288px); justify-content: start;
+  /* Every column the same width, whatever the window's: wider than six fit, they're in the middle; narrower, the board scrolls. */
+  flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, 288px); justify-content: safe center;
   gap: 12px; padding: 12px 16px 16px; overflow-x: auto;
 }
 .column {
@@ -514,8 +514,12 @@ button:disabled { opacity: .55; cursor: default; }
 textarea.input.code { min-height: 320px; }
 .errors { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 12.5px; color: var(--status-error-text); }
 .over-board { cursor: default; }
-.goal-card[draggable="true"] { cursor: grab; }
-.column.drop-here { outline: 2px dashed var(--primary); outline-offset: -2px; }
+/* Dragging a card: it follows the pointer, fades where it was, and dims the columns it can't go to. */
+.column .drop-area { display: grid; gap: 8px; align-content: start; }
+.goal-card.movable { cursor: grab; }
+.goal-card.dragging { opacity: .3; }
+.goal-card.lifted { cursor: grabbing; border-color: color-mix(in srgb, var(--text-secondary) 60%, var(--raised)); box-shadow: 0 16px 32px rgb(0 0 0 / .45); }
+.column.blocked { opacity: .4; }
 .picker { position: relative; min-width: 0; }
 /* A long path is cut short, not the name. */
 .project-picker { max-width: 100%; white-space: nowrap; }

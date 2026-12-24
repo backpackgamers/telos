@@ -1,11 +1,17 @@
 // A project's board: a column for each place a goal can be. Where a goal is follows from
 // what it does and where you put it, and the server says where it can be dragged.
-import { useState, type DragEvent, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { closestCorners, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type UniqueIdentifier } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { choiceText, send, useUnmerged, type Column, type GoalSummary, type Place, type Library, type ProjectSummary } from "./api.ts";
 import { EndGoal } from "./EndGoal.tsx";
 import { GoalWindow } from "./GoalWindow.tsx";
+import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
 import { go, href } from "./router.ts";
 import { COLUMNS, Errors, Icon, Loader, restedAs, Status } from "./ui.tsx";
+
+const COLUMN_IDS = COLUMNS.map(([id]) => id);
 
 export function BoardPage({
   project,
@@ -19,37 +25,81 @@ export function BoardPage({
   library: { data: Library | undefined; reload: () => Promise<void> };
 }) {
   const [errors, setErrors] = useState<string[]>();
-  const [dropOn, setDropOn] = useState<Column>();
-  const [dragged, setDragged] = useState<string>();
+  /** The card being dragged, or dropped and on its way: where it's shown meanwhile. */
+  const [placed, setPlaced] = useState<Placed>();
+  const [draggedId, setDraggedId] = useState<string>();
   const [endingId, setEndingId] = useState<string>();
+  /** With the keyboard, a card stays where it is until it's dropped. */
+  const byKeyboard = useRef(false);
+  const columnEls = useRef(new Map<Column, HTMLElement>());
   const unmerged = useUnmerged(project.id, goals);
-  const sorted = [...goals].sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+  const columns = columnsOf(goals, COLUMN_IDS, placed);
   const ending = goals.find((g) => g.id === endingId && g.moves.includes("complete"));
-  const takes = (column: Column) => goals.some((g) => g.id === dragged && (g.moves as Column[]).includes(column));
+  const dragged = goals.find((g) => g.id === draggedId);
   const open = openId ? goals.find((g) => g.id === openId) : undefined;
 
-  const drop = async (e: DragEvent, column: Column, before?: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDropOn(undefined);
-    const id = e.dataTransfer.getData("text/x-telos-goal");
-    if (!id || id === before) return;
+  const sensors = useSensors(
+    // A click still opens the card: dragging takes a move of 5px.
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    // Enter opens it, as it does any link.
+    useSensor(KeyboardSensor, { keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] }, coordinateGetter: (event, args) => {
+      const all = args.context.droppableContainers;
+      // sortableKeyboardCoordinates only uses these two. The arrows skip columns it can't go to.
+      const allowed = { getEnabled: () => allowedTargets(all.getEnabled()), get: (id: UniqueIdentifier) => all.get(id) } as typeof all;
+      return sortableKeyboardCoordinates(event, { ...args, context: { ...args.context, droppableContainers: allowed } });
+    } }),
+  );
+
+  /** What it's over: a column, or a card in one. */
+  const columnOver = (id: UniqueIdentifier) => COLUMN_IDS.find((c) => c === id || columns[c].some((g) => g.id === id));
+  const allowedTargets = <T extends { id: UniqueIdentifier }>(targets: T[]) =>
+    targets.filter((t) => {
+      const column = columnOver(t.id);
+      return !dragged || !column || canMove(dragged, column);
+    });
+  /** What's nearest in the column under the pointer, however few cards it has. Nothing where it can't go, so it goes back. */
+  const collisions: CollisionDetection = (args) => {
+    const targets = allowedTargets(args.droppableContainers);
+    const x = args.pointerCoordinates?.x;
+    const column = COLUMN_IDS.find((c) => {
+      const box = columnEls.current.get(c)?.getBoundingClientRect();
+      return x !== undefined && box && x >= box.left && x <= box.right;
+    });
+    if (!column) return closestCorners({ ...args, droppableContainers: targets }); // the keyboard, or between columns
+    return closestCorners({ ...args, droppableContainers: targets.filter((t) => columnOver(t.id) === column) });
+  };
+
+  const dragOver = ({ active, over }: DragOverEvent) => {
+    if (!over || !dragged || byKeyboard.current) return;
+    const id = String(active.id);
+    const to = columnOver(over.id);
+    // Into another column, which makes room. Within one, the cards move by themselves.
+    if (!to || to === columnOver(id) || !canMove(dragged, to)) return;
+    setPlaced({ id, to, ...(over.id !== to && { before: String(over.id) }) });
+  };
+  const putBack = () => {
+    setDraggedId(undefined);
+    setPlaced(undefined);
+  };
+  const dragEnd = async ({ active, over }: DragEndEvent) => {
+    putBack();
+    const id = String(active.id);
+    const to = over ? columnOver(over.id) : undefined;
+    if (!over || !to || !dragged || !canMove(dragged, to)) return;
+    const before = isOrdered(to) ? landsBefore(columns[to].map((g) => g.id), id, String(over.id)) : undefined;
+    if (to === dragged.column) {
+      const was = columnsOf(goals, COLUMN_IDS)[to];
+      if (!isOrdered(to) || was[was.findIndex((g) => g.id === id) + 1]?.id === before) return;
+    }
     // It's for good, so it asks first.
-    if (column === "complete") return setEndingId(id);
-    const moved = await send("POST", `/api/goals/${id}/move`, { place: column as Place, ...(before && { before }) });
+    if (to === "complete") return setEndingId(id);
+    // Kept there until the server has it, so it doesn't jump back and forth.
+    const there: Placed = { id, to, ...(before !== undefined && { before }) };
+    setPlaced(there);
+    const moved = await send("POST", `/api/goals/${id}/move`, { place: to as Place, ...(before !== undefined && { before }) });
+    setPlaced((now) => (now === there ? undefined : now));
     setErrors(moved.ok ? undefined : moved.errors);
   };
-  const droppable = (column: Column) =>
-    takes(column)
-      ? {
-          onDragOver: (e: DragEvent) => {
-            e.preventDefault();
-            setDropOn(column);
-          },
-          onDragLeave: () => setDropOn(undefined),
-          onDrop: (e: DragEvent) => drop(e, column),
-        }
-      : {};
 
   const board = (
     <main className="board-wrap">
@@ -76,30 +126,39 @@ export function BoardPage({
       <nav className="col-jump" aria-label="Columns">
         {COLUMNS.map(([id, label, tone]) => (
           <a key={id} href={`#col-${id}`} data-tone={tone} onClick={(e) => (e.preventDefault(), document.getElementById(`col-${id}`)?.scrollIntoView({ inline: "start" }))}>
-            {label} <span>{sorted.filter((g) => g.column === id).length}</span>
+            {label} <span>{columns[id].length}</span>
           </a>
         ))}
       </nav>
-      <div className="board">
-        {COLUMNS.map(([id, label, tone]) => {
-          const inColumn = sorted.filter((g) => g.column === id);
-          return (
-            <section key={id} className={`column${dropOn === id && takes(id) ? " drop-here" : ""}`} id={`col-${id}`} data-tone={tone} {...droppable(id)}>
-              <header>
-                <span className="dot" />
-                {label}
-                <span className="n">{inColumn.length}</span>
-              </header>
-              <div className="cards">
-                {inColumn.map((goal) => (
-                  <GoalCard key={goal.id} goal={goal} unmerged={unmerged.data?.find((g) => g.id === goal.id)?.base} selected={goal.id === openId} onDrag={setDragged} onDrop={(id === "backlog" || id === "ready") && takes(id) ? (e) => drop(e, id, goal.id) : undefined} />
-                ))}
-              </div>
-              {id === "backlog" && <AddGoal projectId={project.id} />}
-            </section>
-          );
-        })}
-      </div>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisions}
+        onDragStart={({ active, activatorEvent }) => {
+          byKeyboard.current = activatorEvent instanceof KeyboardEvent;
+          setDraggedId(String(active.id));
+        }}
+        onDragOver={dragOver}
+        onDragEnd={dragEnd}
+        onDragCancel={putBack}
+      >
+        <div className="board">
+          {COLUMNS.map(([id, label, tone]) => (
+            <ColumnOf key={id} id={id} label={label} tone={tone} goals={columns[id]} blocked={dragged !== undefined && !canMove(dragged, id)} sectionRef={(el) => void (el ? columnEls.current.set(id, el) : columnEls.current.delete(id))} after={id === "backlog" && <AddGoal projectId={project.id} />}>
+              {columns[id].map((goal) => (
+                <SortableCard key={goal.id} goal={goal} unmerged={unmerged.data?.find((g) => g.id === goal.id)?.base} selected={goal.id === openId} />
+              ))}
+            </ColumnOf>
+          ))}
+        </div>
+        {/* The card itself, under the pointer. */}
+        <DragOverlay dropAnimation={null}>
+          {dragged && (
+            <div className="goal-card lifted">
+              <CardBody goal={dragged} unmerged={unmerged.data?.find((g) => g.id === dragged.id)?.base} />
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
     </main>
   );
 
@@ -112,19 +171,60 @@ export function BoardPage({
   );
 }
 
-function GoalCard({ goal, unmerged, selected, onDrag, onDrop }: { goal: GoalSummary; /** The branch it's still to be merged into. */ unmerged: string | undefined; selected: boolean; onDrag: (id: string | undefined) => void; onDrop: ((e: DragEvent) => void) | undefined }) {
+function ColumnOf({ id, label, tone, goals, blocked, sectionRef, after, children }: { id: Column; label: string; tone: string; goals: GoalSummary[]; /** A card is being dragged that can't go here. */ blocked: boolean; sectionRef: (el: HTMLElement | null) => void; after: ReactNode; children: ReactNode }) {
+  const { setNodeRef } = useDroppable({ id });
+  return (
+    <section className={`column${blocked ? " blocked" : ""}`} id={`col-${id}`} data-tone={tone} ref={sectionRef}>
+      <header>
+        <span className="dot" />
+        {label}
+        <span className="n">{goals.length}</span>
+      </header>
+      <div className="cards">
+        {/* No padding of its own: the keyboard's arrows compare its edges with the cards'. */}
+        <SortableContext id={id} items={goals.map((g) => g.id)} strategy={isOrdered(id) ? verticalListSortingStrategy : staysPut}>
+          <div className="drop-area" ref={setNodeRef}>
+            {children}
+          </div>
+        </SortableContext>
+      </div>
+      {after}
+    </section>
+  );
+}
+
+/** For the columns whose order isn't yours: their cards don't make way for each other. */
+const staysPut = () => null;
+
+interface CardProps {
+  goal: GoalSummary;
+  /** The branch it's still to be merged into. */
+  unmerged: string | undefined;
+}
+
+function SortableCard({ goal, unmerged, selected }: CardProps & { selected: boolean }) {
+  const movable = goal.moves.length > 0;
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: goal.id, disabled: { draggable: !movable } });
+  return (
+    <a
+      ref={setNodeRef}
+      className={`goal-card${selected ? " selected" : ""}${movable ? " movable" : ""}${isDragging ? " dragging" : ""}`}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      href={href("p", goal.projectId, "g", goal.id)}
+      {...(movable && { "aria-describedby": attributes["aria-describedby"], "aria-roledescription": "draggable card", ...listeners })}
+      // The browser's own dragging, of a link, would take over.
+      draggable={false}
+    >
+      <CardBody goal={goal} unmerged={unmerged} />
+    </a>
+  );
+}
+
+function CardBody({ goal, unmerged }: CardProps) {
   // Once it has started, as its goal file names them; before, as they were picked.
   const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map(choiceText))];
   return (
-    <a
-      className={`goal-card${selected ? " selected" : ""}`}
-      href={href("p", goal.projectId, "g", goal.id)}
-      draggable={goal.moves.length > 0}
-      onDragStart={(e) => (e.dataTransfer.setData("text/x-telos-goal", goal.id), onDrag(goal.id))}
-      onDragEnd={() => onDrag(undefined)}
-      onDragOver={onDrop && ((e) => e.preventDefault())}
-      onDrop={onDrop}
-    >
+    <>
       <div className="title">
         {goal.title}
         {unmerged !== undefined && (
@@ -147,7 +247,7 @@ function GoalCard({ goal, unmerged, selected, onDrag, onDrop }: { goal: GoalSumm
       )}
       <StepOf goal={goal} />
       <CardState goal={goal} />
-    </a>
+    </>
   );
 }
 

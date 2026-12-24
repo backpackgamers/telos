@@ -474,7 +474,11 @@ export class Board {
     if (!moves.includes(place)) return { ok: false, errors: [whyNot(column, place)] };
     if (place === "complete") return this.#end(id, uncommitted);
     if (place === "stopped") {
-      if (!this.stop(id)) store.setPlace(id, place);
+      const active = this.#active.get(id);
+      if (active) {
+        active.stop.abort();
+        await active.done;
+      } else store.setPlace(id, place);
       this.#notify(id);
       return { ok: true };
     }
