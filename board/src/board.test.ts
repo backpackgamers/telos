@@ -334,12 +334,15 @@ describe("a passed goal", () => {
       changes: { branch: "goals/make-it-work", base: "main", merged: false, files: [{ path: "made.txt", status: "A", added: expect.any(Number), deleted: 0, diff: expect.stringContaining("diff --git a/made.txt b/made.txt") }] },
     });
     const commits = found.ok ? found.changes.commits : 0;
+    const { projectId } = (await t.board.goal(id))!;
+    expect(await t.board.unmerged(projectId)).toEqual([{ id, title: expect.any(String), base: "main" }]);
     expect(commits).toBeGreaterThan(0);
 
     expect(await t.board.merge(id)).toEqual({ ok: true, kind: "fast-forward", commits });
     expect(readFileSync(t.at("app/made.txt"), "utf8")).toContain("Build it.");
     // Still what the goal changed, from where it started.
     expect(await t.board.changes(id)).toMatchObject({ ok: true, changes: { merged: true, commits: 0, files: [{ path: "made.txt" }] } });
+    expect(await t.board.unmerged(projectId)).toEqual([]);
     expect(await t.board.merge(id)).toEqual({ ok: true, kind: "up-to-date", commits: 0 });
   });
 
@@ -370,13 +373,22 @@ describe("a passed goal", () => {
     expect(await t.board.push(id)).toEqual({ ok: true, remote: "origin" });
     expect(app("ls-remote", "--heads", "origin")).toContain("refs/heads/goals/make-it-work");
     expect(await t.board.changes(id)).toMatchObject({ changes: { merged: false } });
+
+    // As a pull request does when it's squashed: main has the changes, not the commits.
+    const { projectId } = (await t.board.goal(id))!;
+    expect(await t.board.unmerged(projectId)).toHaveLength(1);
+    app("merge", "-q", "--squash", "goals/make-it-work");
+    app("commit", "-q", "-m", "squashed");
+    expect(await t.board.unmerged(projectId)).toEqual([]);
+    app("branch", "-m", "main", "trunk"); // nowhere to merge it now
+    expect(await t.board.unmerged(projectId)).toEqual([]);
   });
 
   it("starts from the branch the project is switched to", async () => {
     const id = await passed();
     const { id: projectId } = t.board.projects()[0]!;
     expect(await t.board.switchProject(projectId, "feature", { create: true })).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature\n") });
-    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], mainBranches: ["main"], canPush: true, blocked: false });
+    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], mainBranches: ["main"], canPush: true, unpushed: false, blocked: false });
     expect(await t.board.pushProject(projectId)).toMatchObject({ ok: false, errors: [expect.stringContaining("no remote")] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
     // One that started before keeps its base.

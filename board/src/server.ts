@@ -114,6 +114,8 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       return send(res, 200, await board.repoAgents(param));
     case "GET /projects/:/branches":
       return send(res, 200, await board.branches(param));
+    case "GET /projects/:/unmerged":
+      return send(res, 200, await board.unmerged(param));
     case "POST /projects/:/branch": {
       const { branch, create, from } = await body(req);
       if (typeof create !== "boolean") throw new HttpError(400, "say whether the branch is new: { branch, create }");

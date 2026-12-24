@@ -38,7 +38,7 @@ it("switches the folder and the file together, and keeps the rest of the file", 
   git("branch", "-D", "y");
   // The folder is on it already, so only the file changes.
   expect(await switchProject({ text: TEXT, dir }, "feature/x", { create: false })).toMatchObject({ ok: true });
-  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], mainBranches: ["main"], canPush: true, blocked: false });
+  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], mainBranches: ["main"], canPush: true, unpushed: false, blocked: false });
 });
 
 it("writes any branch's name so it's read back the same", async () => {
@@ -68,14 +68,16 @@ it("pushes its base for a pull request, but not the remote's default branch", as
 
   const switched = await switchProject({ text: TEXT, dir }, "feature/x", { create: true });
   const feature = { text: switched.ok ? switched.text : "", dir };
-  expect(await projectBranches(feature)).toMatchObject({ canPush: true });
+  expect(await projectBranches(feature)).toMatchObject({ canPush: true, unpushed: false }); // the same as main
   expect(await pushProject(feature)).toEqual({ ok: true, branch: "feature/x", remote: "origin" });
   expect(git("ls-remote", "--heads", "origin")).toContain("refs/heads/feature/x");
   git("commit", "-q", "--allow-empty", "-m", "one");
   writeFileSync(path.join(dir, "app/b.txt"), "b");
   git("add", ".");
   git("commit", "-q", "-m", "two");
+  expect(await projectBranches(feature)).toMatchObject({ unpushed: true });
   expect(await pushProject(feature, { squash: "Both" })).toMatchObject({ ok: true, branch: "feature/x" });
+  expect(await projectBranches(feature)).toMatchObject({ unpushed: false });
   expect(git("log", "--format=%s", "origin/feature/x")).toBe("Both\nfirst");
 });
 

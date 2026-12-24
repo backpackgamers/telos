@@ -83,7 +83,9 @@ To put several goals in one pull request, make a branch for them in the project'
 **Branches** tab. It starts from the repo's default branch unless you choose another. **Create and
 switch** checks it out in the project folder and sets `base` in the
 project file, so new goals start from it and merge into it. The bar above the project's tabs shows it, and what
-would stop goals from using it. **Push branch** there pushes it with the goals
+would stop goals from using it. It also counts the
+passed goals still to be merged into it, which have a merge icon on their cards. **Push branch** there, highlighted
+when there are changes to push, pushes it with the goals
 merged so far, as one commit if you choose. It isn't offered for the remote's default branch, such as `main`.
 
 The project's other settings are forms over its project file, which the **YAML** tab shows as text: one draft,

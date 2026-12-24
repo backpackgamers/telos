@@ -1,4 +1,5 @@
 // Pushing a branch, so a pull request can be opened for it. The only git here that sends anything.
+import { addsNothing } from "./branch.ts";
 import { commitOf, hasBranch } from "./repo.ts";
 import { git, gitOrThrow, runGit } from "./run.ts";
 
@@ -49,6 +50,14 @@ export async function pushSquashed(folder: string, branch: string, message: stri
   if (!made.ok) return { ok: false, error: `git couldn't make the commit: ${made.stderr.trim()}` };
   // It isn't the branch's upstream: the two have different commits.
   return push(folder, remote, branch, [remote, `${made.stdout.trim()}:refs/heads/${branch}`]);
+}
+
+/** Whether `branch` has changes to push: that its remote's doesn't have, or else the remote's main branch, as the repo last knew them. */
+export async function hasUnpushed(folder: string, branch: string): Promise<boolean> {
+  const remote = (await hasBranch(folder, branch)) && (await remoteFor(folder, branch));
+  if (!remote) return false;
+  const there = (await commitOf(folder, `refs/remotes/${remote}/${branch}`)) ?? (await mainAt(folder, remote, branch));
+  return !there || !(await addsNothing(folder, `refs/heads/${branch}`, there));
 }
 
 const NO_REMOTE = "the repo has no remote to push to: add one with git remote add origin <url>";

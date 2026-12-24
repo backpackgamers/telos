@@ -2,7 +2,7 @@
 // nothing: what a goal is doing, and what's wrong with a file, come from the server.
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats, RepoAgentEntry, Setup } from "@telos/engine";
-import type { GoalDetail, GoalSummary, LibraryView, ProjectBranches, ProjectSummary, RoleChoice, Update, Used } from "../../src/board.ts";
+import type { GoalDetail, GoalSummary, LibraryView, ProjectBranches, ProjectSummary, RoleChoice, UnmergedGoal, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RepoAgentEntry, RunnerStatus, Setup, Step } from "@telos/engine";
@@ -52,6 +52,25 @@ export const useSetup = () => useFetched<Setup>("/api/setup");
 export const useRepoAgents = (projectId: string) => useFetched<RepoAgents>(`/api/projects/${projectId}/agents`);
 /** The branch a project's goals start from, and what it can switch to. */
 export const useBranches = (projectId: string) => useFetched<Result<ProjectBranches>>(`/api/projects/${projectId}/branches`);
+/** A project's passed goals that are still to be merged. */
+export function useUnmerged(projectId: string, goals: GoalSummary[]) {
+  const found = useFetched<UnmergedGoal[]>(`/api/projects/${projectId}/unmerged`);
+  const { reload } = found;
+  const passed = goals.filter((g) => g.projectId === projectId && g.status === "passed").map((g) => g.id).join();
+  useEffect(() => void reload(), [passed, reload]);
+  useOnReturn(reload);
+  return found;
+}
+
+/** Reads again when you come back to the page, since you may have used git meanwhile. */
+export function useOnReturn(reload: () => Promise<void>): void {
+  useEffect(() => {
+    const again = () => void reload();
+    addEventListener("focus", again);
+    return () => removeEventListener("focus", again);
+  }, [reload]);
+}
+
 export type RepoAgents = { ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: string[] };
 
 /** A role's agent, as the page says it. */

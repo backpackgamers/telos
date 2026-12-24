@@ -55,7 +55,7 @@ import {
   type Setup,
   type Step,
 } from "@telos/engine";
-import { branchChanges, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, type BranchChanges } from "@telos/git";
+import { branchChanges, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, type BranchChanges } from "@telos/git";
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
@@ -135,6 +135,13 @@ export interface GoalSummary {
   steps?: string[];
   /** Who its agents are, as its goal file names them, once it has started. */
   agents?: string[];
+}
+
+/** A passed goal with work that `base`, the branch it started from, doesn't have. */
+export interface UnmergedGoal {
+  id: string;
+  title: string;
+  base: string;
 }
 
 type GoalBranch = { ok: true; folder: string; branch: string; base: string; startCommit?: string } | { ok: false; errors: string[] };
@@ -543,6 +550,27 @@ export class Board {
     if (!branch.ok) return branch;
     const result = await this.#inFolder(() => mergeBranch(branch.folder, branch.branch, branch.base));
     return result.ok ? result : { ok: false, errors: [result.error], ...(result.files && { files: result.files }) };
+  }
+
+  /** A project's goals that passed and are still to be merged. Asked of git each time, since people merge there too. */
+  async unmerged(projectId: string): Promise<UnmergedGoal[]> {
+    const goals = this.#options.store.goals(projectId).flatMap(({ id, title }) => {
+      const its = this.#passedBranch(id, "merge", "merged");
+      return its.ok ? [{ id, title, ...its }] : [];
+    });
+    // Those with the same base are one question.
+    const groups = new Map<string, typeof goals>();
+    for (const goal of goals) {
+      const key = JSON.stringify([goal.folder, goal.base]);
+      groups.set(key, [...(groups.get(key) ?? []), goal]);
+    }
+    const unmerged: UnmergedGoal[] = [];
+    for (const group of groups.values()) {
+      const { folder, base } = group[0]!;
+      const branches = await unmergedInto(folder, base, group.map((g) => g.branch));
+      unmerged.push(...group.filter((g) => branches.includes(g.branch)).map(({ id, title }) => ({ id, title, base })));
+    }
+    return unmerged;
   }
 
   /** Pushes a passed goal's branch to the repo's remote, with a link to open a pull request if there is one. */

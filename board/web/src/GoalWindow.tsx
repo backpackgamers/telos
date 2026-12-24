@@ -7,7 +7,7 @@ import { latestPart, logLines, timeline, type Part, type StepView } from "./roun
 import { ago, COLUMNS, Errors, formatTokens, Loader, outOf, Pushed, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
 
-export function GoalWindow({ id, project, library, onClose }: { id: string; project: ProjectSummary; library: Library | undefined; onClose: () => void }) {
+export function GoalWindow({ id, project, library, onMerged, onClose }: { onMerged: () => Promise<void>; id: string; project: ProjectSummary; library: Library | undefined; onClose: () => void }) {
   const goal = useGoal(id);
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) && onClose();
@@ -26,7 +26,7 @@ export function GoalWindow({ id, project, library, onClose }: { id: string; proj
       ) : goal.name === undefined ? (
         <GoalForm goal={goal} library={library} onClose={onClose} />
       ) : (
-        <StartedGoal goal={goal} project={project} onClose={onClose} />
+        <StartedGoal goal={goal} project={project} onMerged={onMerged} onClose={onClose} />
       )}
     </aside>
   );
@@ -283,7 +283,7 @@ export function AgentTags({ fields, from }: { fields: object; from?: string }) {
 
 // ---------- After it starts ----------
 
-function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: ProjectSummary; onClose: () => void }) {
+function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Promise<void>; goal: GoalDetail; project: ProjectSummary; onClose: () => void }) {
   const [tab, setTab] = useState<"loop" | "changes" | "goal">("loop");
   const [asFile, setAsFile] = useState(false);
   const [errors, setErrors] = useState<string[]>();
@@ -364,7 +364,7 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
             <Rounds view={view} live={live} />
           </>
         )}
-        {tab === "changes" && <Changes goal={goal} />}
+        {tab === "changes" && <Changes goal={goal} onMerged={onMerged} />}
         {tab === "goal" && (
           <section className="panel">
             <div className="body stack">
@@ -438,7 +438,7 @@ function StartedGoal({ goal, project, onClose }: { goal: GoalDetail; project: Pr
 }
 
 /** What the goal's branch changed since it left its base, and merging or pushing it once it has passed. */
-function Changes({ goal }: { goal: GoalDetail }) {
+function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise<void> }) {
   const found = useFetched<Result<{ changes: BranchChanges }>>(`/api/goals/${goal.id}/changes`);
   const [merging, setMerging] = useState<{ busy?: boolean; done?: string; link?: string; error?: string; files?: string[] }>({});
   const { reload } = found;
@@ -454,7 +454,7 @@ function Changes({ goal }: { goal: GoalDetail }) {
     if (merged.ok) setMerging({ done: merged.kind === "up-to-date" ? `${changes.base} already has it.` : `Merged into ${changes.base}${merged.kind === "fast-forward" ? ", fast-forward" : ", with a merge commit"}. Nothing was pushed.` });
     // A conflict, or what's in the way, names its files.
     else setMerging({ error: merged.errors.join("; "), ...("files" in merged && Array.isArray(merged.files) && { files: merged.files as string[] }) });
-    await reload();
+    await Promise.all([reload(), onMerged()]);
   };
   const push = async () => {
     if (!confirm(`Push ${changes.branch} to the repo's remote?`)) return;

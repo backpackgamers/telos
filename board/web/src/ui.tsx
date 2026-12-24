@@ -24,6 +24,7 @@ const ICONS = {
   board: <path d="M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z" />,
   folder: <path d="M3 6h6l2 2h10v11H3z" />,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
+  merge: <><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M6 21V9a9 9 0 0 0 9 9" /></>,
   chevron: <path d="m6 9 6 6 6-6" />,
 };
 

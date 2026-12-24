@@ -3,7 +3,7 @@
 // that has keeps the goal file it was built with.
 import { useEffect, useState } from "react";
 import { addPlugin, editProject, projectSections, removePlugin, type ProjectSection } from "@telos/builder/project-edit";
-import { send, useBranches, useFetched, type GoalSummary, type ProjectSummary } from "./api.ts";
+import { send, useBranches, useFetched, useOnReturn, useUnmerged, type GoalSummary, type ProjectSummary } from "./api.ts";
 import { BranchBar, BranchPanel } from "./BranchPanel.tsx";
 import { problemText } from "./LibraryPage.tsx";
 import { Plugins } from "./Plugins.tsx";
@@ -25,6 +25,8 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
   const { reload: reloadBranches } = branches;
   // Saving the project file may have changed its base or guardrails.
   useEffect(() => void reloadBranches(), [project.yaml, reloadBranches]);
+  useOnReturn(reloadBranches);
+  const unmerged = useUnmerged(project.id, goals);
   const changed = name !== project.name || yaml !== project.yaml;
   const running = goals.filter((g) => g.projectId === project.id && (g.status === "running" || g.status === "waiting"));
 
@@ -38,6 +40,8 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
   };
   // None for a project without worktrees, or whose file has mistakes.
   const branching = branches.data?.ok && { project, found: branches.data, unsaved: yaml !== project.yaml, switched: async (text: string) => (write(text), await reload()), reload: reloadBranches };
+  // The first time. Without worktrees there's no bar to wait for.
+  const branchesLoading = read.ok && read.sections.workspace["isolation"] === "worktree" && ((!branches.data && !branches.error) || (branches.data?.ok === true && !unmerged.data && !unmerged.error));
   const undo = () => (setName(project.name), setYaml(project.yaml), setErrors(undefined));
   const remove = async () => {
     const count = goals.filter((g) => g.projectId === project.id).length;
@@ -60,7 +64,12 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
           </div>
           <span className="muted small">The project's settings, for goals that haven't started</span>
         </div>
-        {branching && <BranchBar key={branching.found.base} {...branching} onChange={tab === "branches" ? undefined : () => setTab("branches")} />}
+        {branchesLoading && (
+          <section className="card branch-loading" aria-label="Reading the project's branches">
+            <Loader />
+          </section>
+        )}
+        {branching && !branchesLoading && <BranchBar key={branching.found.base} {...branching} unmerged={unmerged.data?.filter((g) => g.base === branching.found.base) ?? []} onChange={tab === "branches" ? undefined : () => setTab("branches")} />}
         <Tabs<Tab>
           tabs={[["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"], ["plugins", "Plugins"], ["branches", "Branches"], ["file", <span className="row" style={{ gap: 6 }} title="The project file, as text"><Icon name="code" />YAML</span>]]}
           end="file"

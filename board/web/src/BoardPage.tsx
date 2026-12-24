@@ -2,10 +2,10 @@
 // can be dragged between Backlog and Ready, and Ready starts them. After that, where a
 // goal is follows from what it does, as the server says.
 import { useState, type DragEvent, type FormEvent } from "react";
-import { choiceText, send, type Column, type GoalSummary, type Library, type ProjectSummary } from "./api.ts";
+import { choiceText, send, useUnmerged, type Column, type GoalSummary, type Library, type ProjectSummary } from "./api.ts";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { go, href } from "./router.ts";
-import { COLUMNS, Errors, Loader, outOf, Status } from "./ui.tsx";
+import { COLUMNS, Errors, Icon, Loader, outOf, Status } from "./ui.tsx";
 
 export function BoardPage({
   project,
@@ -20,6 +20,7 @@ export function BoardPage({
 }) {
   const [errors, setErrors] = useState<string[]>();
   const [dropOn, setDropOn] = useState<Column>();
+  const unmerged = useUnmerged(project.id, goals);
   const sorted = [...goals].sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
   const open = openId ? goals.find((g) => g.id === openId) : undefined;
 
@@ -85,7 +86,7 @@ export function BoardPage({
               </header>
               <div className="cards">
                 {inColumn.map((goal) => (
-                  <GoalCard key={goal.id} goal={goal} selected={goal.id === openId} onDrop={id === "backlog" || id === "ready" ? (e) => drop(e, id, goal.id) : undefined} />
+                  <GoalCard key={goal.id} goal={goal} unmerged={unmerged.data?.find((g) => g.id === goal.id)?.base} selected={goal.id === openId} onDrop={id === "backlog" || id === "ready" ? (e) => drop(e, id, goal.id) : undefined} />
                 ))}
               </div>
               {id === "backlog" && <AddGoal projectId={project.id} />}
@@ -100,12 +101,12 @@ export function BoardPage({
   return (
     <div className="over-board" onClick={(e) => e.target === e.currentTarget && go("p", project.id)}>
       {board}
-      <GoalWindow key={open.id} id={open.id} project={project} library={library.data} onClose={() => go("p", project.id)} />
+      <GoalWindow key={open.id} id={open.id} project={project} library={library.data} onMerged={unmerged.reload} onClose={() => go("p", project.id)} />
     </div>
   );
 }
 
-function GoalCard({ goal, selected, onDrop }: { goal: GoalSummary; selected: boolean; onDrop: ((e: DragEvent) => void) | undefined }) {
+function GoalCard({ goal, unmerged, selected, onDrop }: { goal: GoalSummary; /** The branch it's still to be merged into. */ unmerged: string | undefined; selected: boolean; onDrop: ((e: DragEvent) => void) | undefined }) {
   const movable = goal.name === undefined && goal.status !== "running";
   // Once it has started, as its goal file names them; before, as they were picked.
   const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map(choiceText))];
@@ -118,7 +119,14 @@ function GoalCard({ goal, selected, onDrop }: { goal: GoalSummary; selected: boo
       onDragOver={onDrop && ((e) => e.dataTransfer.types.includes("text/x-telos-goal") && e.preventDefault())}
       onDrop={onDrop}
     >
-      <div className="title">{goal.title}</div>
+      <div className="title">
+        {goal.title}
+        {unmerged !== undefined && (
+          <span className="to-merge" role="img" aria-label={`Not merged into ${unmerged} yet`} title={`Not merged into ${unmerged} yet`}>
+            <Icon name="merge" />
+          </span>
+        )}
+      </div>
       <div className="tags">
         {goal.loop ? <span className="tag code">↻ {goal.loop}</span> : <span className="muted small">No loop yet</span>}
         {agents.map((agent) => (

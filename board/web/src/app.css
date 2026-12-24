@@ -241,7 +241,9 @@ pre.block {
 }
 .goal-card:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
 .goal-card.selected { outline: 2px solid var(--primary); outline-offset: -1px; }
-.goal-card .title { font-weight: 600; }
+.goal-card .title { font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+.to-merge .icon { color: var(--status-waiting-text); }
+.goal-card .to-merge { height: 16px; margin-top: 2px; }
 .goal-card .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .goal-card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--text-secondary); }
 .goal-card .now { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
@@ -504,6 +506,8 @@ input.input, select.input { max-width: 100%; }
 .telos-continuum-loader { --telos-loader-size: 22px; }
 
 /* ---------- The page's own ---------- */
+/* The height of the branch it's reading, so the page doesn't move. */
+.branch-loading { min-height: 75px; align-content: center; }
 /* React's root, between body and the page: it takes the page's height, as body does. */
 #root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 button:disabled { opacity: .55; cursor: default; }

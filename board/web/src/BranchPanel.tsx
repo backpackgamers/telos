@@ -1,9 +1,10 @@
 // The branch a project's goals start from. What's done here is done to the repo at once,
 // unlike the project's other settings, which wait to be saved.
 import { useState } from "react";
-import { send, type ProjectBranches, type ProjectSummary } from "./api.ts";
+import { send, type ProjectBranches, type ProjectSummary, type UnmergedGoal } from "./api.ts";
 import { BranchList } from "./BranchList.tsx";
-import { Errors, Pushed } from "./ui.tsx";
+import { href } from "./router.ts";
+import { Errors, Icon, Pushed } from "./ui.tsx";
 
 interface Props {
   project: ProjectSummary;
@@ -31,10 +32,10 @@ function useSwitch({ project, switched, reload }: Props) {
   return { busy, setBusy, errors, setErrors, change };
 }
 
-/** Above the project's tabs: the branch new goals start from, what's wrong with it, and pushing it. */
-export function BranchBar({ onChange, ...props }: Props & { /** Missing where branches are shown already. */ onChange?: (() => void) | undefined }) {
-  const { project, found, unsaved } = props;
-  const { base, current, canPush, blocked } = found;
+/** Above the project's tabs: the branch new goals start from, what's wrong with it or left to do, and pushing it. */
+export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed goals to merge into it. */ unmerged: UnmergedGoal[]; /** Missing where branches are shown already. */ onChange?: (() => void) | undefined }) {
+  const { project, found, unsaved, reload } = props;
+  const { base, current, canPush, unpushed, blocked } = found;
   const { busy, setBusy, errors, setErrors, change } = useSwitch(props);
   const [pushing, setPushing] = useState<{ squash: boolean; message: string }>();
   const [pushed, setPushed] = useState<{ text: string; link?: string }>();
@@ -46,6 +47,7 @@ export function BranchBar({ onChange, ...props }: Props & { /** Missing where br
     setErrors(done.ok ? undefined : done.errors);
     if (done.ok) setPushing(undefined);
     if (done.ok) setPushed({ text: `Pushed ${done.branch} to ${done.remote}${pushing.squash ? " as one commit" : ""}.`, ...(done.link && { link: done.link }) });
+    await reload();
     setBusy(false);
   };
 
@@ -59,8 +61,13 @@ export function BranchBar({ onChange, ...props }: Props & { /** Missing where br
           </strong>
         </div>
         <div className="row">
+          {unmerged.length > 0 && (
+            <a className="btn small to-merge" href={unmerged.length === 1 ? href("p", project.id, "g", unmerged[0]!.id) : href("p", project.id)} title={`Passed, and not merged into ${base} yet:\n${unmerged.map((g) => g.title).join("\n")}`}>
+              <Icon name="merge" /> {unmerged.length} to merge
+            </a>
+          )}
           {canPush && (
-            <button className="btn small" onClick={() => (setPushing({ squash: false, message: "" }), setPushed(undefined), setErrors(undefined))} disabled={busy || unsaved || !!pushing} title={`Push ${base}, with the goals merged into it, for one pull request`}>
+            <button className={`btn small${unpushed ? " primary" : ""}`} onClick={() => (setPushing({ squash: false, message: "" }), setPushed(undefined), setErrors(undefined))} disabled={busy || unsaved || !!pushing} title={`Push ${base}, with the goals merged into it, for one pull request.${unpushed ? " It has changes that weren't pushed." : ""}`}>
               Push branch
             </button>
           )}

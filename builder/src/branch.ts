@@ -1,7 +1,7 @@
 // The branch a project's goals start from: its file's `base`, and the branch its folder is
 // on. Switching changes both, since goals branch from one and are merged in the other.
 import { parseFile } from "@telos/engine";
-import { branchChanges, branchesOf, commitsOnlyOn, defaultBranch, deleteBranch, isMainBranch, mainBranchFor, pushBranch, pushSquashed, switchBranch, type BranchChanges } from "@telos/git";
+import { branchChanges, branchesOf, commitsOnlyOn, defaultBranch, deleteBranch, hasUnpushed, isMainBranch, mainBranchFor, pushBranch, pushSquashed, switchBranch, type BranchChanges } from "@telos/git";
 import { editProject } from "./project-edit.ts";
 import { repoOf } from "./repo-of.ts";
 import { PROJECT, type ProjectFile } from "./sources.ts";
@@ -25,6 +25,8 @@ export interface ProjectBranches {
   defaultBranch?: string;
   /** Whether `base` can be pushed for a pull request: not when it's the remote's default branch, which one would merge into. */
   canPush: boolean;
+  /** Whether it has changes that weren't pushed, as far as the repo knows. */
+  unpushed: boolean;
   /** Whether goals can't start from `base`, since the project's guardrails require a feature branch: the engine refuses them. */
   blocked: boolean;
 }
@@ -36,7 +38,9 @@ export async function projectBranches(project: ProjectText): Promise<({ ok: true
   const blocked = repo.data.guardrails.requireFeatureBranch === true && (await isMainBranch(repo.root, repo.base));
   const usual = await defaultBranch(repo.root, repo.base);
   const mainBranches = found.branches.filter((b) => ["main", "master", usual].includes(b));
-  return { ok: true, base: repo.base, ...found, mainBranches, ...(usual !== undefined && { defaultBranch: usual }), canPush: found.branches.includes(repo.base) && usual !== repo.base, blocked };
+  const canPush = found.branches.includes(repo.base) && usual !== repo.base;
+  const unpushed = canPush && (await hasUnpushed(repo.root, repo.base));
+  return { ok: true, base: repo.base, ...found, mainBranches, ...(usual !== undefined && { defaultBranch: usual }), canPush, unpushed, blocked };
 }
 
 /**

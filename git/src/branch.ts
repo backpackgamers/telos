@@ -65,6 +65,23 @@ export async function isMerged(folder: string, branch: string, into: string): Pr
   return !(await hasBranch(folder, branch)) || (await runGit(folder, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, into])).ok;
 }
 
+/** Those of `branches` with work that the branch `into` doesn't have. None if there's no such branch. */
+export async function unmergedInto(folder: string, into: string, branches: string[]): Promise<string[]> {
+  const found = await runGit(folder, ["for-each-ref", "--format=%(refname:lstrip=2)", `--no-merged=refs/heads/${into}`, "refs/heads"]);
+  const unmerged: string[] = [];
+  for (const branch of found.ok ? found.stdout.split("\n").map((line) => line.trim()) : []) {
+    if (branches.includes(branch) && !(await addsNothing(folder, `refs/heads/${branch}`, `refs/heads/${into}`))) unmerged.push(branch);
+  }
+  return unmerged;
+}
+
+/** Whether merging `commit` would change nothing in `into`: it has its commits, or the same changes, as after a squash. */
+export async function addsNothing(folder: string, commit: string, into: string): Promise<boolean> {
+  if ((await runGit(folder, ["merge-base", "--is-ancestor", commit, into])).ok) return true;
+  const merged = await runGit(folder, ["merge-tree", "--write-tree", into, commit]);
+  return merged.ok && merged.stdout.trim() === (await gitOrThrow(folder, ["rev-parse", `${into}^{tree}`])).trim();
+}
+
 /** Commits only `branch` has: no other branch here, and none a remote was last seen with. */
 export async function commitsOnlyOn(folder: string, branch: string): Promise<number> {
   return Number((await gitOrThrow(folder, ["rev-list", "--count", `refs/heads/${branch}`, "--not", `--exclude=${branch}`, "--branches", "--remotes"])).trim());
