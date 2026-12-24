@@ -121,29 +121,17 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
               )}
             </header>
             <div className="body stack">
-              <select className="input" value={loop ? choiceValue(loop) : ""} onChange={(e) => setLoop(choiceOf(e.target.value))}>
-                <option value="">Choose a loop</option>
-                {repo.data?.ok &&
-                  repo.data.loops.map((l) => (
-                    <option key={choiceValue({ repo: l.name })} value={choiceValue({ repo: l.name })}>
-                      .telos/loops/{l.name}.yaml
-                      {l.problems.length > 0 ? " (has mistakes)" : ""}
-                    </option>
-                  ))}
-                {library?.loops.map((l) => (
-                  <option key={choiceValue({ library: l.name })} value={choiceValue({ library: l.name })}>
-                    {library.shownDir}/loops/{l.name}.yaml
-                    {l.problems.length > 0 ? " (has mistakes)" : ""}
-                  </option>
-                ))}
-                {/* One chosen before, that's gone now, or isn't loaded yet. */}
-                {loop && !chosen && (
-                  <option value={choiceValue(loop)}>
-                    {"repo" in loop ? `.telos/loops/${loop.repo}.yaml` : library ? `${library.shownDir}/loops/${loop.library}.yaml` : loop.library}
-                    {("library" in loop ? library : repo.data) ? " (not there)" : ""}
-                  </option>
-                )}
-              </select>
+              <Picker
+                label="Loop"
+                none="Choose a loop"
+                value={loop}
+                onChange={setLoop}
+                loaded={Boolean(loop && ("library" in loop ? library : repo.data))}
+                parts={[
+                  ...(repo.data?.ok ? repo.data.loops : []).map((l) => ({ choice: { repo: l.name }, dir: ".telos/loops", wrong: l.problems.length > 0 && "has mistakes" })),
+                  ...(library?.loops ?? []).map((l) => ({ choice: { library: l.name }, dir: `${library!.shownDir}/loops`, wrong: l.problems.length > 0 && "has mistakes" })),
+                ]}
+              />
               {chosen?.data && <LoopSummary steps={chosen.data.steps} />}
               {library && library.loops.length === 0 && !(repo.data?.ok && repo.data.loops.length > 0) && (
                 <p className="hint">
@@ -171,24 +159,17 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
                       <div className="tool-line" key={role}>
                         <b>{role}</b>
                         <div className="stack tight">
-                          <select className="input" value={choice ? choiceValue(choice) : ""} onChange={(e) => setRoles({ ...roles, [role]: choiceOf(e.target.value) })}>
-                            <option value="">Choose an agent</option>
-                            {repo.data?.ok &&
-                              repo.data.agents.map((a) => (
-                                <option key={choiceValue({ repo: a.name })} value={choiceValue({ repo: a.name })}>
-                                  {a.file}
-                                  {a.ok ? "" : " (can't be used)"}
-                                </option>
-                              ))}
-                            {library?.agents.map((a) => (
-                              <option key={choiceValue({ library: a.name })} value={choiceValue({ library: a.name })}>
-                                {library.shownDir}/agents/{a.name}.yaml
-                                {a.problems.length > 0 ? " (has mistakes)" : ""}
-                              </option>
-                            ))}
-                            {/* One chosen before, that's gone now, or isn't loaded yet. */}
-                            {choice && !fromLibrary && !fromRepo && <option value={choiceValue(choice)}>{"library" in choice && library ? `${library.shownDir}/agents/${choice.library}.yaml` : choiceText(choice)}{("library" in choice ? library : repo.data) ? " (not there)" : ""}</option>}
-                          </select>
+                          <Picker
+                            label={role}
+                            none="Choose an agent"
+                            value={choice}
+                            onChange={(to) => setRoles({ ...roles, [role]: to })}
+                            loaded={Boolean(choice && ("library" in choice ? library : repo.data))}
+                            parts={[
+                              ...(repo.data?.ok ? repo.data.agents : []).map((a) => ({ choice: { repo: a.name }, dir: a.file.slice(0, a.file.lastIndexOf("/")), wrong: !a.ok && "can't be used" })),
+                              ...(library?.agents ?? []).map((a) => ({ choice: { library: a.name }, dir: `${library!.shownDir}/agents`, wrong: a.problems.length > 0 && "has mistakes" })),
+                            ]}
+                          />
                           {fromLibrary?.data && <AgentTags fields={fromLibrary.data} />}
                           {fromRepo && (fromRepo.ok ? <AgentTags fields={fromRepo.agent} /> : <Errors errors={fromRepo.errors} />)}
                         </div>
@@ -256,6 +237,49 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+interface PickerProps {
+  label: string;
+  /** What it says when nothing's chosen. */
+  none: string;
+  value: Choice | undefined;
+  onChange: (value: Choice | undefined) => void;
+  /** Where the chosen one would be has been read, so it's gone if it isn't in `parts`. */
+  loaded: boolean;
+  parts: { choice: Choice; dir: string; /** Why it can't be used. */ wrong: string | false }[];
+}
+
+/** Picks a loop or an agent by name, from the folders they're in. The chosen one's folder is above it. */
+function Picker({ label, none, value, onChange, loaded, parts }: PickerProps) {
+  const chosen = value && parts.find((p) => choiceValue(p.choice) === choiceValue(value));
+  return (
+    <div className="stack tight">
+      {chosen && <span className="muted small mono">{chosen.dir}/</span>}
+      <select className="input" aria-label={label} value={value ? choiceValue(value) : ""} onChange={(e) => onChange(choiceOf(e.target.value))}>
+        <option value="">{none}</option>
+        {[...new Set(parts.map((p) => p.dir))].map((dir) => (
+          <optgroup key={dir} label={dir}>
+            {parts
+              .filter((p) => p.dir === dir)
+              .map((p) => (
+                <option key={choiceValue(p.choice)} value={choiceValue(p.choice)}>
+                  {nameOf(p.choice)}
+                  {p.wrong && ` (${p.wrong})`}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+        {/* One chosen before, that's gone now, or isn't loaded yet. */}
+        {value && !chosen && (
+          <option value={choiceValue(value)}>
+            {choiceText(value)}
+            {loaded && " (not there)"}
+          </option>
+        )}
+      </select>
     </div>
   );
 }
