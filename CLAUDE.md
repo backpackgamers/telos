@@ -17,8 +17,8 @@ build others until asked. Do keep every change from making them harder to add:
 - **Vendor-specific code stays behind two interfaces:** `Runner`
   (`engine/src/runner.ts`) runs an agent, and `Vendor` (`engine/src/vendors.ts`) says
   where its files are and how to read them. CLI flags, output formats, tool names and
-  `.claude` paths belong in their vendor's implementation, not in `run-goal.ts`, `cli/`,
-  `builder/` or `event-viewer/`.
+  `.claude` paths belong in their vendor's folder, `engine/src/claude/` or
+  `engine/src/copilot/`, not in `run-goal.ts`, `cli/`, `builder/` or `event-viewer/`.
 - **The goal format, events and saved state are neutral.** Tools are `read`, `edit`,
   `shell`, `search` and `fetch`, and the runner translates them.
 - **What a vendor may not have is optional**, such as cost, turns and reopening a

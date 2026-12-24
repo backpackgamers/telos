@@ -256,7 +256,7 @@ doesn't have one. For Claude Code:
   enforced. A field it doesn't know is refused too, so a new one is never quietly
   dropped.
 
-For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
+For Copilot (`src/copilot/agents.ts`), built 2026-12-23, the same, except:
 
 - **Tools,** in any case: `read` and `search` (of files) are `read`; `edit` is `edit`;
   `execute` and `shell` are `shell`, always unlimited, since Copilot has no rules in an
@@ -271,7 +271,7 @@ For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
    runner, and the default runner goes (an old `defaultRunner` setting is ignored).
    Loops are named by path, and the builder finds nothing in the library by name and
    does nothing with library skills. `~` in paths. Claude Code's reader is
-   `src/claude-agents.ts`, and `listRepoAgents` finds them. Agents files took
+   `src/claude/agents.ts`, and `listRepoAgents` finds them. Agents files took
    fields or a vendor agent's name, and the board picked `<team>/<agent>`: step 2
    replaces both.
 2. **Built on 2026-12-21. Agents and teams:** the Agent and Team kinds, and the Agents

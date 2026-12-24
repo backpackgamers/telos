@@ -1,7 +1,7 @@
 // Whether Copilot can run agents here. It has no command that says, so this asks as its SDK
 // does: JSON-RPC with the CLI, over stdin and stdout. It calls no model.
-import { askProgram } from "./process.ts";
-import type { RunnerStatus } from "./runner.ts";
+import { askProgram } from "../process.ts";
+import type { RunnerStatus } from "../runner.ts";
 
 const QUESTIONS = ["status.get", "auth.getStatus", "account.getCurrentAuth", "models.list"] as const;
 

@@ -1,7 +1,7 @@
 // Whether this computer can run goals: git, and each vendor's CLI. Nothing here uses tokens.
 import { gitSetup, type GitSetup } from "@telos/git";
-import { claudeRunner } from "./claude-runner.ts";
-import { copilotRunner } from "./copilot-runner.ts";
+import { claudeRunner } from "./claude/runner.ts";
+import { copilotRunner } from "./copilot/runner.ts";
 import { homedir } from "node:os";
 import type { ResolvedGoal } from "./resolve-goal.ts";
 import type { Runner, RunnerStatus } from "./runner.ts";

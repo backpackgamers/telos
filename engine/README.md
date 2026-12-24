@@ -321,7 +321,7 @@ An agent gets its tools and nothing else. Checked with Claude Code 2.1.347 on Wi
   its MCP servers aren't loaded. Claude Code doesn't load its `CLAUDE.md` either: the
   engine gives it to the agent itself, from the commit the goal started at (see "Agents
   and skills").
-- **`fetch` with sites** is checked before every fetch (`src/web-hook.ts`), because the CLI
+- **`fetch` with sites** is checked before every fetch (`src/claude/web-hook.ts`), because the CLI
   fetches some documentation sites whatever its rules say.
 
 What to know about `shell`:
@@ -347,7 +347,7 @@ systems aren't tried.
   that Copilot keeps in a plain file, not in the system's keychain, isn't copied.
 - **Listed commands are exact,** and stricter than Claude Code's: read-only ones that aren't
   listed don't run either. Every command in a line has to be listed. Copilot's own rules are
-  looser, so `src/copilot-hook.ts` checks each command first. A run in which one got past it fails.
+  looser, so `src/copilot/hook.ts` checks each command first. A run in which one got past it fails.
 - **`search`** is in Copilot's built-in GitHub server, so that's on for agents with `search`, and
   none of its other tools are there. If it's off, as an organization's policy can make it, the
   run fails and says so.

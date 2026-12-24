@@ -1,6 +1,6 @@
 // An agent's tools, as Claude Code's flags. real/claude.test.ts checks that the
 // real CLI enforces what's here: run it after changing this file.
-import type { Tools } from "./goal.ts";
+import type { Tools } from "../goal.ts";
 
 export interface ClaudeTools {
   /** The only built-in tools that exist for the agent (--tools). */

@@ -3,7 +3,7 @@
 // `pnpm test` allows `pnpm test --anything` too, and `node check.mjs` allows any node.
 // If this fails, Copilot denies the command.
 import { readFileSync } from "node:fs";
-import { commandProblem } from "./command-list.ts";
+import { commandProblem } from "../command-list.ts";
 
 const listed = JSON.parse(readFileSync(process.argv[2]!, "utf8")) as string[];
 const { toolArgs } = JSON.parse(readFileSync(0, "utf8")) as { toolArgs: string | { command: string } };

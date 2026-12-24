@@ -1,7 +1,7 @@
 // Whether Claude Code can run agents here, from `claude auth status`, and its models, asked
 // for as its SDK does. It calls no model.
-import { askProgram } from "./process.ts";
-import type { RunnerStatus } from "./runner.ts";
+import { askProgram } from "../process.ts";
+import type { RunnerStatus } from "../runner.ts";
 
 export async function claudeStatus(command: string[]): Promise<RunnerStatus> {
   const [auth, versioned, models] = await Promise.all([askProgram([...command, "auth", "status"]), askProgram([...command, "--version"]), modelsOf(command)]);

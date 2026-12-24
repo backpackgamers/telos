@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { claudeRunner } from "../src/claude-runner.ts";
+import { claudeRunner } from "../src/claude/runner.ts";
 import type { Tools } from "../src/goal.ts";
 import type { RunEvent, RunRequest } from "../src/runner.ts";
 

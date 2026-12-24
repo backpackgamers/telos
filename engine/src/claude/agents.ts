@@ -1,6 +1,6 @@
 // Claude Code's agent files (.claude/agents/<name>.md), translated into a telos agent.
-import { readAgentFile } from "./agent-file.ts";
-import type { VendorAgentResult } from "./vendors.ts";
+import { readAgentFile } from "../agent-file.ts";
+import type { VendorAgentResult } from "../vendors.ts";
 
 const IGNORED = ["name", "description", "color"];
 const REFUSED = ["hooks", "mcpServers", "permissionMode", "disallowedTools", "memory"];

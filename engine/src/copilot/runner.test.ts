@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { copilotRunner, type CopilotOptions } from "./copilot-runner.ts";
-import { copilotTools } from "./copilot-tools.ts";
-import type { Tools } from "./goal.ts";
-import type { ResolvedAgent } from "./resolve-goal.ts";
-import type { RunEvent, RunRequest } from "./runner.ts";
+import { copilotRunner, type CopilotOptions } from "./runner.ts";
+import { copilotTools } from "./tools.ts";
+import type { Tools } from "../goal.ts";
+import type { ResolvedAgent } from "../resolve-goal.ts";
+import type { RunEvent, RunRequest } from "../runner.ts";
 
 const NONE: Tools = { read: false, edit: false, shell: false, search: false, fetch: false, skills: false };
 const agent: ResolvedAgent = { runner: "copilot", model: "m", instructions: "You code.", tools: { ...NONE, read: true, shell: ["git diff *"] }, repoInstructions: [], skills: [], offeredSkills: [] };
@@ -183,11 +183,11 @@ describe("copilotRunner", () => {
   });
 });
 
-describe("copilot-hook", () => {
+describe("hook", () => {
   const hook = (input: unknown) => {
     const listed = path.join(root, "commands.json");
     writeFileSync(listed, JSON.stringify(["git diff *"]));
-    return spawnSync(process.execPath, [path.join(import.meta.dirname, "copilot-hook.ts"), listed], { input: JSON.stringify(input), encoding: "utf8" });
+    return spawnSync(process.execPath, [path.join(import.meta.dirname, "hook.ts"), listed], { input: JSON.stringify(input), encoding: "utf8" });
   };
 
   it("denies a command that isn't listed, and fails when it can't tell", () => {

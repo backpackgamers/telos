@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readClaudeAgent } from "./claude-agents.ts";
-import { readCopilotAgent } from "./copilot-agents.ts";
+import { readClaudeAgent } from "./claude/agents.ts";
+import { readCopilotAgent } from "./copilot/agents.ts";
 import { expandHome } from "./files.ts";
 import { listRepoAgents } from "./repo-agents.ts";
 

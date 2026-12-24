@@ -7,13 +7,13 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { commandProblem } from "./command-list.ts";
-import { copilotStatus } from "./copilot-status.ts";
-import { copilotTools, SEARCH, type CopilotTools } from "./copilot-tools.ts";
-import { minus, NOTHING, plus, readUsageFile, UsageLog, type Used } from "./copilot-usage.ts";
-import { killTree, OWN_GROUP } from "./process.ts";
-import { toolDetail } from "./tool-detail.ts";
-import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
+import { commandProblem } from "../command-list.ts";
+import { copilotStatus } from "./status.ts";
+import { copilotTools, SEARCH, type CopilotTools } from "./tools.ts";
+import { minus, NOTHING, plus, readUsageFile, UsageLog, type Used } from "./usage.ts";
+import { killTree, OWN_GROUP } from "../process.ts";
+import { toolDetail } from "../tool-detail.ts";
+import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "../runner.ts";
 
 export interface CopilotOptions {
   /** The program and any first arguments. Default: `copilot` on the PATH. Tests give a fake CLI. */
@@ -129,7 +129,7 @@ async function prepareHome(home: string, configDir: string, commands?: string[])
   await mkdir(hooks);
   const listed = path.join(home, "commands.json");
   await writeFile(listed, JSON.stringify(commands));
-  const parts = [process.execPath, path.join(import.meta.dirname, "copilot-hook.ts"), listed];
+  const parts = [process.execPath, path.join(import.meta.dirname, "hook.ts"), listed];
   const hook = {
     type: "command",
     matcher: "powershell|bash",
@@ -329,7 +329,7 @@ class OutputReader {
   heard = false;
   /** When each model call ended, of those that worked: a failed one has no record. */
   readonly calls: number[] = [];
-  /** A command that ran though it isn't listed: then copilot-hook.ts didn't do its work. */
+  /** A command that ran though it isn't listed: then hook.ts didn't do its work. */
   escaped: string | undefined;
   /** The agent was to have it, and Copilot doesn't. */
   noSearch = false;

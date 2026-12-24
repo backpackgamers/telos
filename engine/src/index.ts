@@ -1,5 +1,5 @@
-export { claudeRunner, type ClaudeOptions } from "./claude-runner.ts";
-export { copilotRunner, type CopilotOptions } from "./copilot-runner.ts";
+export { claudeRunner, type ClaudeOptions } from "./claude/runner.ts";
+export { copilotRunner, type CopilotOptions } from "./copilot/runner.ts";
 export type { GoalEvent } from "./events.ts";
 export type * from "./goal.ts";
 export { FRONTMATTER } from "./agent-file.ts";

@@ -4,11 +4,11 @@ import { mkdtemp, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { claudeStatus } from "./claude-status.ts";
-import { claudeTools } from "./claude-tools.ts";
-import { killTree, OWN_GROUP } from "./process.ts";
-import { toolDetail } from "./tool-detail.ts";
-import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
+import { claudeStatus } from "./status.ts";
+import { claudeTools } from "./tools.ts";
+import { killTree, OWN_GROUP } from "../process.ts";
+import { toolDetail } from "../tool-detail.ts";
+import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "../runner.ts";
 
 export interface ClaudeOptions {
   /** The program and any first arguments. Tests give a fake CLI. */

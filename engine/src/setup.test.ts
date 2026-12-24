@@ -3,8 +3,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { claudeRunner } from "./claude-runner.ts";
-import { copilotRunner } from "./copilot-runner.ts";
+import { claudeRunner } from "./claude/runner.ts";
+import { copilotRunner } from "./copilot/runner.ts";
 import type { GoalEvent } from "./events.ts";
 import type { ResolvedAgent, ResolvedGoal } from "./resolve-goal.ts";
 import { runGoal } from "./run-goal.ts";
@@ -30,7 +30,7 @@ const missing: [string] = [path.join(tmpdir(), "no-such-program")];
 describe("Claude Code's status", () => {
   const status = (says: object | string) => {
     vi.stubEnv("FAKE_STATUS", typeof says === "string" ? says : JSON.stringify(says));
-    return claudeRunner({ command: fake("fake-claude.mjs") }).status!();
+    return claudeRunner({ command: fake("claude/fake-claude.mjs") }).status!();
   };
 
   it("is installed, then signed in, then the plan", async () => {
@@ -49,7 +49,7 @@ describe("Claude Code's status", () => {
 describe("Copilot's status", () => {
   const status = (answers: object) => {
     vi.stubEnv("FAKE_STATUS", JSON.stringify({ "status.get": { version: "1.0.0" }, ...answers }));
-    return copilotRunner({ command: fake("fake-copilot.mjs"), configDir: root }).status!();
+    return copilotRunner({ command: fake("copilot/fake-copilot.mjs"), configDir: root }).status!();
   };
   const signedIn = { "auth.getStatus": { isAuthenticated: true, login: "ada" }, "account.getCurrentAuth": { authInfo: { copilotUser: { copilot_plan: "business", chat_enabled: true } } } };
 

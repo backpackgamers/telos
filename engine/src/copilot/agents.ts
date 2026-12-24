@@ -1,6 +1,6 @@
 // Copilot's agent files (.github/agents/<name>.agent.md or <name>.md), translated into a telos agent.
-import { readAgentFile } from "./agent-file.ts";
-import type { VendorAgentResult } from "./vendors.ts";
+import { readAgentFile } from "../agent-file.ts";
+import type { VendorAgentResult } from "../vendors.ts";
 
 /** For a session choosing an agent, or for an editor. */
 const IGNORED = ["name", "description", "target", "disable-model-invocation", "user-invocable", "infer", "metadata", "argument-hint", "handoffs"];

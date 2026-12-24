@@ -1,9 +1,9 @@
 // Where each vendor keeps skills in a repo, and what its runner can enforce. Adding a
 // vendor starts with a row in VENDORS: see docs/other-vendors.md.
-import { readClaudeAgent } from "./claude-agents.ts";
-import { claudeTools } from "./claude-tools.ts";
-import { readCopilotAgent } from "./copilot-agents.ts";
-import { copilotTools } from "./copilot-tools.ts";
+import { readClaudeAgent } from "./claude/agents.ts";
+import { claudeTools } from "./claude/tools.ts";
+import { readCopilotAgent } from "./copilot/agents.ts";
+import { copilotTools } from "./copilot/tools.ts";
 import type { Tools } from "./goal.ts";
 
 export interface Vendor {

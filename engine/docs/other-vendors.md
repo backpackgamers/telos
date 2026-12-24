@@ -6,6 +6,9 @@ them again first.
 
 ## What adding a vendor takes
 
+Its code goes in a folder of its own, as in `src/claude/` and `src/copilot/`. Only
+`vendors.ts`, `setup.ts` and `index.ts` import from one, besides tests.
+
 1. **A row in `VENDORS`** (`src/vendors.ts`): its skills folder, its instructions file
    beside `AGENTS.md` (Codex has none of its own: give `AGENTS.md`, which is given
    once), how that file imports others, and which tools its runner can enforce.
@@ -27,9 +30,9 @@ them again first.
    extensions, and `read`, which translates one into a telos agent (neutral tools, a
    model, skills and instructions) or says what in it can't be used. `listRepoAgents`
    (`src/repo-agents.ts`) lists every vendor's, for the builder; a name in two is an error. A vendor without `agents` simply has no agents to name. Claude Code's reader is
-   `src/claude-agents.ts`: it refuses an agent with no `tools` (in Claude Code that means
+   `src/claude/agents.ts`: it refuses an agent with no `tools` (in Claude Code that means
    every tool), a model to `inherit`, any tool it has no name for, and fields such as
-   `hooks` and `mcpServers` that telos can't enforce. Copilot's is `src/copilot-agents.ts`.
+   `hooks` and `mcpServers` that telos can't enforce. Copilot's is `src/copilot/agents.ts`.
    Both share `src/agent-file.ts`. There's no shared folder for agents, as `.agents/skills`
    is for skills: none in agents.md's, Copilot's or Codex's skills docs (2026-12-23).
 4. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
@@ -64,7 +67,7 @@ exactly what's asked, never more: where it can't, it refuses. Claude Code's and
 Copilot's are built; Codex's and OpenCode's are for reference. Antigravity CLI
 isn't here: on Windows it couldn't enforce any of them (see "Antigravity CLI, tried").
 
-| | Claude Code (`claude-runner.ts`) | Copilot CLI (`copilot-runner.ts`) | Codex | OpenCode |
+| | Claude Code (`src/claude/runner.ts`) | Copilot CLI (`src/copilot/runner.ts`) | Codex | OpenCode |
 |---|---|---|---|---|
 | Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | A `COPILOT_HOME` of its own, `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | A permission profile with the network off, `windows.sandbox="mxc"` on Windows, `AGENTS.md` and its skills off | `OPENCODE_CONFIG_CONTENT` with `"*": "deny"` (denied tools are gone), `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS` |
 | Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | In the profile, as `"read"` | `external_directory`: `"<folder>/**": "allow"`, else `"deny"` |
@@ -298,7 +301,7 @@ its own agent described it on 2026-12-22:
   reopened, and a reopened session costs a premium request more. A killed run writes
   none.
 
-How the runner reads usage (`src/copilot-usage.ts`, built 2026-12-23). The session log is
+How the runner reads usage (`src/copilot/usage.ts`, built 2026-12-23). The session log is
 Copilot's private file, so an update could move or change it. A runner that then saw no
 records would report no tokens, and `maxTokens` would stop nothing. So it checks the
 log against the two documented outputs:
@@ -399,7 +402,7 @@ virus scanner might:
 
 Not tried: a server on a real network, and a folder that OneDrive or the like syncs.
 
-Its status (`src/copilot-status.ts`, tried 2026-12-23, 1.0.129): there's no command for it, so
+Its status (`src/copilot/status.ts`, tried 2026-12-23, 1.0.129): there's no command for it, so
 telos asks as Copilot's SDK does, with JSON-RPC to `copilot --headless --stdio`, flags its help
 doesn't list. `auth.getStatus` has the login and where it's from, `account.getCurrentAuth` the
 plan by GitHub's own name (`individual` is Pro, unless `access_type_sku` says free or student), and `models.list` the models. It takes about a second, and works in a private
@@ -706,7 +709,7 @@ reviews. Two things to know:
   A runner's optional `status()` says whether it's installed, signed in and on a plan, and
   which models it has, without calling a model. One that can't tell says `unknown`, which
   stops nothing.
-- **Claude Code's models** (`src/claude-status.ts`, tried 2026-12-23, 2.1.357) come as its SDK's
+- **Claude Code's models** (`src/claude/status.ts`, tried 2026-12-23, 2.1.357) come as its SDK's
   do: an `initialize` control request on `--input-format=stream-json`, in under a second and
   without calling a model. The list isn't complete: `claude-haiku-4-5` and `claude-sonnet-4-6`
   weren't on it, and ran. So `moreModels` is set, and a name that's not on it is only a warning.

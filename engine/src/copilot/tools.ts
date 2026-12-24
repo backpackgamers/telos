@@ -1,7 +1,7 @@
 // An agent's tools, as Copilot CLI's flags. real/copilot.test.ts checks that the real
 // CLI enforces what's here: run it after changing this file.
-import { commandProblem } from "./command-list.ts";
-import type { Tools } from "./goal.ts";
+import { commandProblem } from "../command-list.ts";
+import type { Tools } from "../goal.ts";
 
 export interface CopilotTools {
   /** The only tools that exist for the agent (--available-tools). */
@@ -10,7 +10,7 @@ export interface CopilotTools {
   allowed: string[];
   /** Sites web_fetch may open (--allow-url). `true` is any. */
   sites: true | string[];
-  /** The only commands the shell may run, which copilot-hook.ts checks. Missing: any, or it has no shell. */
+  /** The only commands the shell may run, which hook.ts checks. Missing: any, or it has no shell. */
   commands?: string[];
 }
 
@@ -53,7 +53,7 @@ function siteOf(written: string): string {
 
 /**
  * Copilot's rules for a listed command. They're never narrower than the list, and as
- * near to it as they can be: copilot-hook.ts does the rest. Git, pnpm and the like go by
+ * near to it as they can be: hook.ts does the rest. Git, pnpm and the like go by
  * their subcommand; for other programs a rule can only name the program.
  */
 function rulesFor(listed: string): string[] {
