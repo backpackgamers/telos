@@ -3,7 +3,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { folderFiles, isFile, type Files } from "./files.ts";
+import { folderFiles, isFile, isFolder, type Files } from "./files.ts";
 
 export interface Plugin {
   name: string;
@@ -62,4 +62,21 @@ export async function loadPlugin(dir: string): Promise<Plugin> {
   }
   if (!NAME.test(name)) throw new Error(`is named "${name}", which must be letters, digits, "-" and "_"`);
   return { name, dir, files: folderFiles(dir) };
+}
+
+/** Its skills' names: each folder in skills/ with a SKILL.md. */
+export async function pluginSkills(plugin: Plugin): Promise<string[]> {
+  const names = (await plugin.files.list("skills")).flatMap((file) => /^([^/]+)\/SKILL\.md$/.exec(file)?.[1] ?? []);
+  return names.filter((name) => NAME.test(name)).sort();
+}
+
+/** What a goal would get from the plugin at `dir`, or why it can't be used. For a form, before there's a goal. */
+export async function inspectPlugin(dir: string): Promise<{ ok: true; name: string; skills: string[] } | { ok: false; error: string }> {
+  if (!(await isFolder(dir))) return { ok: false, error: "isn't a folder" };
+  try {
+    const plugin = await loadPlugin(dir);
+    return { ok: true, name: plugin.name, skills: await pluginSkills(plugin) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }

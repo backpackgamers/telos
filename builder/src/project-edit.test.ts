@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { parse } from "yaml";
-import { editProject, projectSections } from "./project-edit.ts";
+import { addPlugin, editProject, projectSections, removePlugin } from "./project-edit.ts";
 
 const TEXT = `# Ours
 apiVersion: goals/v1alpha1
@@ -65,4 +65,22 @@ it("says why a form can't show a file, and leaves it as it is", () => {
     expect(editProject(text, "vars", "a", "b")).toBe(text);
   }
   expect(projectSections(TEXT)).toMatchObject({ ok: true, sections: { workspace: { path: "../app", base: "main" }, guardrails: { maxRounds: 3 }, vars: { test: "pnpm test" } } });
+});
+
+it("adds plugins to the list, and takes them away, however it's laid out", () => {
+  const one = addPlugin(TEXT, "C:\\plugins\\backend");
+  expect(one).toBe(`${TEXT}plugins:\n  - C:\\plugins\\backend\n`);
+  const two = addPlugin(`${one}# the end\n`, "../my plugins #2");
+  expect(two).toBe(`${one}  - "../my plugins #2"\n# the end\n`);
+  expect(removePlugin(two, 1)).toBe(`${one}# the end\n`);
+  expect(removePlugin(one, 0)).toBe(TEXT);
+  expect(removePlugin(one, 5)).toBe(one);
+
+  for (const text of ["plugins: [a, b] # two\n", "plugins:\n- a # one\n- b\nkind: Project\n", "plugins:\nkind: Project\n", "plugins: []\n"]) {
+    const { plugins } = parse(text) as { plugins: string[] | null };
+    const before = plugins ?? [];
+    expect(parse(addPlugin(text, "c"))).toMatchObject({ plugins: [...before, "c"] });
+    if (before.length > 0) expect(parse(removePlugin(text, 0))).toMatchObject({ plugins: ["b"] });
+  }
+  expect(projectSections("plugins: a")).toEqual({ ok: false, error: "plugins must be a list of folders" });
 });

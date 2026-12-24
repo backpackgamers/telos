@@ -2,14 +2,15 @@
 // two views of one draft, saved together. They're used by goals that haven't started: a goal
 // that has keeps the goal file it was built with.
 import { useState } from "react";
-import { editProject, projectSections, type ProjectSection } from "@telos/builder/project-edit";
+import { addPlugin, editProject, projectSections, removePlugin, type ProjectSection } from "@telos/builder/project-edit";
 import { send, useFetched, type GoalSummary, type ProjectSummary } from "./api.ts";
 import { BranchPanel } from "./BranchPanel.tsx";
 import { problemText } from "./LibraryPage.tsx";
+import { Plugins } from "./Plugins.tsx";
 import { go } from "./router.ts";
 import { Errors, Tabs } from "./ui.tsx";
 
-type Tab = "branches" | ProjectSection;
+type Tab = "branches" | "plugins" | ProjectSection;
 type Values = Record<string, unknown>;
 type Edit = (key: string, value: string | number | boolean | undefined) => void;
 
@@ -50,7 +51,7 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
           <span className="muted small">The project's settings, for goals that haven't started</span>
         </div>
         <Tabs<Tab>
-          tabs={[["branches", "Branches"], ["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"]]}
+          tabs={[["branches", "Branches"], ["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"], ["plugins", "Plugins"]]}
           value={tab}
           onChange={setTab}
         />
@@ -71,6 +72,8 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
                 <Workspace folder={project.folder} values={read.sections.workspace} edit={edit("workspace")} toBranches={() => setTab("branches")} replace={(change) => write(change(yaml))} />
               ) : tab === "guardrails" ? (
                 <Guardrails values={read.sections.guardrails} edit={edit("guardrails")} />
+              ) : tab === "plugins" ? (
+                <Plugins projectId={project.id} plugins={read.plugins} onAdd={(path) => write(addPlugin(yaml, path))} onRemove={(index) => write(removePlugin(yaml, index))} />
               ) : (
                 <Vars values={read.sections.vars} edit={edit("vars")} />
               )}
@@ -78,7 +81,7 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
                 <span>Project file</span>
                 <textarea className="input code" spellCheck={false} value={yaml} onChange={(e) => write(e.target.value)} />
                 <span className="hint">
-                  The same settings as text, with those that have no form: <code>instructions</code> and <code>plugins</code>.
+                  The same settings as text, with <code>instructions</code>, which has no form.
                 </span>
               </label>
               {project.problems.length > 0 && !errors && (

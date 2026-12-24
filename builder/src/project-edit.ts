@@ -1,13 +1,13 @@
 // Reading and changing one value of a project file's text, for a form beside the text. The
 // rest of the file, comments included, stays as it was. It needs only yaml, so a page can
 // use it as you type: what's right in a project is checkProject's.
-import { isMap, isNode, isScalar, parseDocument, stringify, type Document, type Pair, type YAMLMap } from "yaml";
+import { isMap, isNode, isScalar, isSeq, parseDocument, stringify, type Document, type Pair, type YAMLMap } from "yaml";
 
 export type ProjectSection = "workspace" | "guardrails" | "vars";
 type Sections = Record<ProjectSection, Record<string, unknown>>;
 
 /** Its sections as they're written, right or not. An error if a form can't show them. */
-export function projectSections(text: string): { ok: true; sections: Sections } | { ok: false; error: string } {
+export function projectSections(text: string): { ok: true; sections: Sections; plugins: string[] } | { ok: false; error: string } {
   const doc = parseDocument(text);
   const wrong = doc.errors[0];
   if (wrong) return { ok: false, error: `The YAML can't be read: ${wrong.message.split("\n")[0]!.replace(/:$/, "")}` };
@@ -24,7 +24,9 @@ export function projectSections(text: string): { ok: true; sections: Sections } 
     if (!isObject(section)) return { ok: false, error: `${name} must be names and values` };
     sections[name] = section;
   }
-  return { ok: true, sections };
+  const plugins = file["plugins"] ?? [];
+  if (!Array.isArray(plugins) || !plugins.every((p) => typeof p === "string")) return { ok: false, error: "plugins must be a list of folders" };
+  return { ok: true, sections, plugins };
 }
 
 /** The text with `section`'s `key` set to `value`, or without it when that's undefined. Text that can't be read is left as it is. */
@@ -46,6 +48,49 @@ export function editProject(text: string, section: ProjectSection, key: string, 
     if (value !== undefined) isMap(doc.get(section, true)) ? doc.setIn([section, key], value) : doc.set(section, doc.createNode({ [key]: value }));
     else doc.deleteIn([section, key]);
   } else doc.delete(section);
+  return doc.toString({ lineWidth: 0 });
+}
+
+/** The text with this plugin's folder at the end of its list. */
+export function addPlugin(text: string, folder: string): string {
+  const read = projectSections(text);
+  if (!read.ok) return text;
+  const doc = parseDocument(text);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const list = doc.get("plugins", true);
+  const last = isSeq(list) && !list.flow ? list.items.at(-1) : undefined;
+  let edited: string | undefined;
+  if (!doc.has("plugins")) edited = `${text}${text === "" || text.endsWith("\n") ? "" : eol}plugins:${eol}  - ${written(folder)}${eol}`;
+  else if (isNode(last) && last.range) {
+    const at = lineEnd(text, last.range[1]);
+    const dash = text.lastIndexOf("-", last.range[0] - 1);
+    const indent = text.slice(text.lastIndexOf("\n", dash - 1) + 1, dash);
+    edited = `${text.slice(0, at)}${text[at - 1] === "\n" ? "" : eol}${indent}- ${written(folder)}${eol}${text.slice(at)}`;
+  }
+  const plugins = [...read.plugins, folder];
+  if (edited !== undefined && reads(edited, { ...(doc.toJS() as object), plugins })) return edited;
+  doc.set("plugins", doc.createNode(plugins));
+  return doc.toString({ lineWidth: 0 });
+}
+
+/** The text without the plugin at this place in its list, and without the list when that was the last. */
+export function removePlugin(text: string, index: number): string {
+  const read = projectSections(text);
+  if (!read.ok || read.plugins[index] === undefined) return text;
+  const doc = parseDocument(text);
+  const wanted = doc.toJS() as Record<string, unknown>;
+  const plugins = read.plugins.toSpliced(index, 1);
+  if (plugins.length > 0) wanted["plugins"] = plugins;
+  else delete wanted["plugins"];
+  const list = doc.get("plugins", true);
+  const item = isSeq(list) && !list.flow ? list.items[index] : undefined;
+  if (isNode(item) && item.range) {
+    const from = plugins.length > 0 ? item.range[0] : startOf(pairOf(doc.contents as YAMLMap, "plugins")!)!;
+    const edited = text.slice(0, text.lastIndexOf("\n", from - 1) + 1) + text.slice(lineEnd(text, item.range[1]));
+    if (reads(edited, wanted)) return edited;
+  }
+  if (plugins.length > 0) doc.deleteIn(["plugins", index]);
+  else doc.delete("plugins");
   return doc.toString({ lineWidth: 0 });
 }
 

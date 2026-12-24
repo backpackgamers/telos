@@ -68,7 +68,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **New projects:** `newProject({ folder, base?, test? })` is a project's YAML, with a
   worktree per goal from `base` when the folder is a repo, and the usual limits.
 - **A form for a project:** `projectSections` reads what a form shows, and `editProject`
-  changes one value in the text, leaving the rest as it was. They're also at
+  changes one value in the text, leaving the rest as it was, as `addPlugin` and
+  `removePlugin` do. `checkPlugins` says what each plugin gives. All but that are also at
   `@telos/builder/project-edit`, which a page can import.
 - **A project's branch:** `switchProject` puts its folder on a branch, new or not, and gives
   its file with that as `base`. `projectBranches` says what it can switch to, and

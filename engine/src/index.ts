@@ -4,7 +4,7 @@ export type { GoalEvent } from "./events.ts";
 export type * from "./goal.ts";
 export { parseFile, type FileError, type FileResult } from "./parse-file.ts";
 export { parseGoal, type ParseResult } from "./parse-goal.ts";
-export { loadPlugin, type Plugin } from "./plugin.ts";
+export { inspectPlugin, loadPlugin, type Plugin } from "./plugin.ts";
 export {
   resolveGoal,
   type ResolvedAgent,

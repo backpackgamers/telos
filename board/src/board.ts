@@ -7,6 +7,7 @@ import {
   addStarterSet,
   buildErrorText,
   buildGoal,
+  checkPlugins,
   checkProject,
   deleteLibraryFile,
   deleteProjectBranch,
@@ -31,6 +32,7 @@ import {
   type Library,
   type LibraryKind,
   type Limits,
+  type PluginInfo,
   type Problem,
   type ProjectBranches,
 } from "@telos/builder";
@@ -55,7 +57,7 @@ import {
 } from "@telos/engine";
 import { branchChanges, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, type BranchChanges } from "@telos/git";
 
-export type { ProjectBranches } from "@telos/builder";
+export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
 import type { GoalRow, Outcome, Place, ProjectRow, RoleChoice, Store } from "./store.ts";
 
@@ -322,6 +324,12 @@ export class Board {
       store.updateProject(id, { yaml: switched.text });
       return { ok: true, yaml: switched.text };
     });
+  }
+
+  /** What a project's goals would get from plugins at these paths, whether or not it has them yet. */
+  async plugins(id: string, paths: string[]): Promise<PluginInfo[]> {
+    const project = this.#options.store.project(id);
+    return project ? checkPlugins(project.folder, paths) : [];
   }
 
   /** What a branch of a project's repo has that its main branch doesn't. */

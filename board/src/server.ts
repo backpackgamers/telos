@@ -120,6 +120,8 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       const switched = await board.switchProject(param, text(branch, "branch"), { create, ...(from !== undefined && { from: text(from, "from") }) });
       return send(res, switched.ok ? 200 : 409, switched);
     }
+    case "GET /projects/:/plugins":
+      return send(res, 200, await board.plugins(param, url.searchParams.getAll("path")));
     case "GET /projects/:/changes": {
       const found = await board.branchChanges(param, url.searchParams.get("branch") ?? "");
       return send(res, 200, found);

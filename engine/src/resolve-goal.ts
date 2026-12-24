@@ -6,7 +6,7 @@ import { parse as parseYaml } from "yaml";
 import { commitOf, isMainBranch, isRepoRoot } from "@telos/git";
 import { commitFiles, expandHome, folderFiles, isFile, isFolder, type Files } from "./files.ts";
 import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
-import { loadPlugin, type Plugin } from "./plugin.ts";
+import { loadPlugin, pluginSkills, type Plugin } from "./plugin.ts";
 import { goalState, type GoalState } from "./state.ts";
 import { FRONTMATTER } from "./agent-file.ts";
 import { SHARED_INSTRUCTIONS_FILE, SHARED_SKILLS_DIR, VENDORS, type Vendor } from "./vendors.ts";
@@ -295,12 +295,7 @@ export async function resolveGoal(goal: Goal, options: ResolveOptions = {}): Pro
   /** Every skill the goal's plugins have, as `<plugin>:<name>`. */
   const pluginSkillNames = async (): Promise<string[]> => {
     const names: string[] = [];
-    for (const plugin of plugins.values()) {
-      for (const file of await plugin.files.list("skills")) {
-        const [skill, rest] = file.split(/\/(.*)/s);
-        if (rest === "SKILL.md" && skill && SKILL_NAME.test(skill) && !skill.includes(":")) names.push(`${plugin.name}:${skill}`);
-      }
-    }
+    for (const plugin of plugins.values()) names.push(...(await pluginSkills(plugin)).map((skill) => `${plugin.name}:${skill}`));
     return names.sort();
   };
   // The repo's and the plugins': what an agent with the skills tool is offered.
