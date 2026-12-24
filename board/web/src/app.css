@@ -378,7 +378,7 @@ table.table th { text-align: left; font-size: 12px; font-weight: 600; color: var
 table.table td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 table.table tr:hover td { background: var(--surface-hover); }
 .tool-grid { display: grid; gap: 8px; }
-.tool-line { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
+.tool-line { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .chip button { border: 0; background: none; color: var(--text-secondary); cursor: pointer; padding: 0; }
@@ -468,7 +468,6 @@ input.input, select.input { max-width: 100%; }
 
   .page { padding: 14px 12px 24px; }
   .page .tabs { flex-wrap: wrap; }
-  .tool-line { grid-template-columns: 1fr; gap: 6px; }
   .panel > .body { padding: 12px; }
   .panel > header { padding: 10px 12px; }
   .row.wrap > label.field { width: 100% !important; }

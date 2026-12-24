@@ -157,7 +157,7 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
                     const fromRepo = choice && "repo" in choice && repo.data?.ok ? repo.data.agents.find((a) => a.name === choice.repo) : undefined;
                     return (
                       <div className="tool-line" key={role}>
-                        <b>{role}</b>
+                        <RoleName role={role} steps={chosen.data?.steps ?? []} />
                         <div className="stack tight">
                           <Picker
                             label={role}
@@ -237,6 +237,18 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** A role, in the color of what it does in the loop, as LoopSummary has it. */
+function RoleName({ role, steps }: { role: string; steps: LoopSteps }) {
+  const works = steps.some((step) => step.agent === role);
+  const reviews = steps.some((step) => step.gates?.some((gate) => gate.type === "review" && gate.agent === role));
+  return (
+    <div className="row wrap small">
+      <Status tone={works ? "working" : "reviewing"}>{role}</Status>
+      {works && reviews && <Status tone="reviewing">also reviews</Status>}
     </div>
   );
 }
