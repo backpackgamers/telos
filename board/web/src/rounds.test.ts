@@ -20,7 +20,7 @@ const EVENTS: GoalEvent[] = [
   at({ type: "workspace_ready", path: "/w", branch: "goals/g" }),
   at({ type: "round_started", maxRounds: 3, ...place(1) }),
   at({ type: "agent_started", model: "m", prompt: "Build it.", ...work(1) }),
-  at({ type: "agent", event: { type: "tool", id: "1", name: "Edit", input: { file_path: "a.ts" } }, ...work(1) }),
+  at({ type: "agent", event: { type: "tool", id: "1", name: "Edit", input: { file_path: "a.ts" }, detail: "a.ts" }, ...work(1) }),
   at({ type: "agent_finished", model: "m", ms: 65_000, reply: "Built it.", status: "done", tokens, turns: 4, denied: [], ...work(1) }),
   at({ type: "gate_started", gate: "check", index: 0, ...place(1) }),
   at({ type: "command_started", for: "check", command: "pnpm test", ...place(1) }),

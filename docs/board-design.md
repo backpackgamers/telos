@@ -596,8 +596,6 @@ of telos's git is in `@telos/git`.
     Changes tab) both list what changed since a commit. One could use the other, if
     item 1 needs diffs per round.
 13. A goal's Result still says which worktree its work is in after that was deleted.
-14. A goal ended while an agent's question waits leaves that agent's session in the vendor's
-    own folder, for Claude Code. The engine deletes one only once its agent finishes.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.

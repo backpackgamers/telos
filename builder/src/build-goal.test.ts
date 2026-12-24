@@ -495,11 +495,26 @@ it.each([
 
 describe("names and errors", () => {
   it("names a goal from its title, with a number when the name is taken", async () => {
-    expect(await goalName("Limit logins!", () => false)).toBe("limit-logins");
-    expect(await goalName("?!", () => false)).toBe("goal");
-    expect(await goalName("A".repeat(39) + " b", () => false)).toBe("a".repeat(39));
-    const taken = new Set(["limit-logins", "limit-logins-2"]);
-    expect(await goalName("Limit logins", async (name) => taken.has(name))).toBe("limit-logins-3");
+    const project = { text: PROJECT, dir: at("projects") }; // for ../app, which isn't there
+    expect(await goalName("Limit logins!", project)).toBe("limit-logins");
+    expect(await goalName("?!", project)).toBe("goal");
+    expect(await goalName("A".repeat(39) + " b", project)).toBe("a".repeat(39));
+    expect(await goalName("Limit logins", project, new Set(["limit-logins", "limit-logins-2"]))).toBe("limit-logins-3");
+  });
+
+  it("doesn't name a goal so that its branch is one the repo has", async () => {
+    mkdirSync(at("app"));
+    const app = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: at("app") });
+    app("init", "-q", "-b", "main");
+    app("commit", "-q", "--allow-empty", "-m", "start");
+    const result = await build({ name: "limit-logins" });
+    const goal = result.ok && parseGoal(result.text);
+    if (!goal || !goal.ok || goal.goal.workspace.isolation !== "worktree") throw new Error("not built");
+    app("branch", goal.goal.workspace.branch); // the one a goal of that name gets
+    const dir = at("projects");
+    expect(await goalName("Limit logins", { text: PROJECT, dir })).toBe("limit-logins-2");
+    // Without worktrees, goals have no branches.
+    expect(await goalName("Limit logins", { text: PROJECT.replace("isolation: worktree\n  base: main", "isolation: none"), dir })).toBe("limit-logins");
   });
 
   it("says an error on one line, from where it is", () => {

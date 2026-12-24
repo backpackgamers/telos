@@ -230,7 +230,6 @@
     <text x="882" y="250" font-size="15" font-weight="600">Show it</text>
     <text x="854" y="278" font-size="12" class="mono">summarize(events)</text>
     <text x="854" y="296" font-size="12" class="mono">→ GoalStats</text>
-    <text x="854" y="314" font-size="12" class="mono">countedTokens</text>
     <text x="854" y="332" font-size="12" class="mono">extraRounds</text>
     <line x1="160" y1="105" x2="188" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="350" y1="105" x2="378" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="560" y1="105" x2="588" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="810" y1="105" x2="838" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="1010" y1="105" x2="1038" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/>
     <line x1="700" y1="180" x2="700" y2="218" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="810" y1="300" x2="838" y2="300" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/>
@@ -607,13 +606,13 @@ guardrails:
 
 <!-- 6. Show it -->
 <section>
-  <h2><span class="stage">6</span>Show it <small>summarize · countedTokens · extraRounds</small></h2>
+  <h2><span class="stage">6</span>Show it <small>summarize · extraRounds</small></h2>
   <p class="sub">Helpers that turn what the caller already has into numbers to show. Optional: a caller could work them out itself.</p>
   <div class="two">
     <div class="card">
       <h3>summarize(events) → GoalStats | undefined <small>engine/src/summarize.ts</small></h3>
       <dl>
-        <dt>GoalStats</dt><dd>runId, goal, status (or <code>running</code>), startedAt, updatedAt, workMs, waitingMs, questions, approvals { asked, sentBack }, steps</dd>
+        <dt>GoalStats</dt><dd>runId, goal, status (or <code>running</code>), startedAt, updatedAt, workMs, waitingMs, used { tokens, minutes }, questions, approvals { asked, sentBack }, steps</dd>
         <dt>StepStats</dt><dd>step, passed, agents, rounds</dd>
         <dt>RoundStats</dt><dd>round, gates: { gate, passed }[]</dd>
         <dt>AgentStats</dt><dd>agent, role, model</dd>
@@ -622,14 +621,11 @@ guardrails:
       <ul style="padding-top:0">
         <li>From one run's events, in order. It touches nothing else, so it works on a goal that's still going, and on last year's log.</li>
         <li>A goal whose program was killed still reads as <code>running</code>: events can't tell.</li>
+        <li><code>used</code> is what counts toward <code>maxTokens</code> and <code>maxMinutes</code>. Its tokens are input + output + cacheWrite. Not cache reads: every model call rereads the conversation, so they'd swamp the rest, and they cost about a tenth.</li>
       </ul>
     </div>
     <div>
       <div class="card">
-        <h3>countedTokens(tokens) → number</h3>
-        <ul><li>What counts toward <code>maxTokens</code>: input + output + cacheWrite. Not cache reads: every model call rereads the conversation, so they'd swamp the rest, and they cost about a tenth.</li></ul>
-      </div>
-      <div class="card" style="margin-top:18px">
         <h3>extraRounds(current, maxRounds) → number</h3>
         <ul><li>Rounds a person gave a step on top of <code>maxRounds</code>, by sending work back on its last round. Counted only while the goal's <code>maxRounds</code> is the one they were added to.</li></ul>
       </div>
@@ -673,7 +669,7 @@ guardrails:
       <tr><th>The goal file</th><td>The caller's: a file, or its text in a database</td><td>The goal is deleted. Resuming needs it again</td></tr>
       <tr><th>The GoalState</th><td>Wherever <code>save</code> put it</td><td>It won't be resumed: it passed, or starts over</td></tr>
       <tr><th>The events</th><td>Wherever <code>onEvent</code> put them</td><td>Nobody wants the log any more</td></tr>
-      <tr><th><code>agentRunsDir</code></th><td>The folder the caller gave. The engine never deletes it</td><td>It won't be resumed: a paused agent's session needs its folder</td></tr>
+      <tr><th><code>agentRunsDir</code></th><td>The folder the caller gave. The engine never deletes it</td><td>It won't be resumed: a paused agent's session needs its folder. First <code>forgetGoal(state)</code>, which deletes that session where the vendor keeps it</td></tr>
       <tr><th>The worktree and branch</th><td>In <code>worktreesDir</code>, and the repo</td><td>The branch is merged or given up</td></tr>
     </tbody>
   </table>
@@ -790,12 +786,13 @@ const result = await runGoal(resolved.goal, {
       <tr><th>resolveGoal</th><td class="sig2">(goal, options?) → Promise&lt;ResolveResult&gt;</td><td class="st">3 Resolve</td></tr>
       <tr><th>loadPlugin</th><td class="sig2">(dir) → Promise&lt;Plugin&gt;</td><td class="st">3 Resolve, <i>inside</i></td></tr>
       <tr><th>runGoal</th><td class="sig2">(goal, options) → Promise&lt;GoalResult&gt;</td><td class="st">4 Run</td></tr>
+      <tr><th>forgetGoal</th><td class="sig2">(state, runners?) → Promise&lt;void&gt;</td><td class="st">8 Resume, <i>or not</i></td></tr>
       <tr><th>claudeRunner</th><td class="sig2">(options?: ClaudeOptions) → Runner</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>copilotRunner</th><td class="sig2">(options?: CopilotOptions) → Runner</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>skillFolder</th><td class="sig2">(name) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>skillsSection</th><td class="sig2">(agent, skillsDir?) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>summarize</th><td class="sig2">(events) → GoalStats | undefined</td><td class="st">6 Show it</td></tr>
-      <tr><th>countedTokens</th><td class="sig2">(tokens) → number</td><td class="st">6 Show it</td></tr>
+      <tr><th>countedTokens</th><td class="sig2">(tokens) → number</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>extraRounds</th><td class="sig2">(current, maxRounds) → number</td><td class="st">6 Show it</td></tr>
       <tr class="grp"><td colspan="3">Types</td></tr>
       <tr><th>Goal, Workspace, Agent, Tools, Step, Gate, Guardrails</th><td class="sig2">What parseGoal makes</td><td class="st">1 Write or build</td></tr>

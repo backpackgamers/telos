@@ -74,9 +74,9 @@ describe("copilotRunner", () => {
     expect(events.filter((e) => e.type !== "tokens")).toEqual([
       { type: "instructions", text: expect.stringMatching(/^You code\./) },
       { type: "text", text: "Looking." },
-      { type: "tool", id: "t1", name: "view", input: { path: "a" } },
+      { type: "tool", id: "t1", name: "view", input: { path: "a" }, detail: "a" },
       { type: "tool_result", id: "t1", ok: false, text: "no" },
-      { type: "tool", id: "t2", name: "powershell", input: { command: "git diff --bad" } },
+      { type: "tool", id: "t2", name: "powershell", input: { command: "git diff --bad" }, detail: "git diff --bad" },
       { type: "tool_result", id: "t2", ok: false, text: "bad" },
       { type: "tool", id: "t3", name: "nosuch", input: {} },
       { type: "tool_result", id: "t3", ok: false, text: "Tool 'nosuch' does not exist." },

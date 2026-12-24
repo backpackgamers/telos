@@ -3,7 +3,7 @@
 import type { GoalEvent } from "./events.ts";
 import type { Gate } from "./goal.ts";
 import type { GoalResult } from "./run-goal.ts";
-import type { Tokens } from "./runner.ts";
+import { countedTokens, type Tokens } from "./runner.ts";
 
 /** What agents used. */
 export interface Usage {
@@ -29,6 +29,8 @@ export interface GoalStats extends Usage {
   /** While the goal was running. Time between stopping and resuming is in neither. */
   workMs: number;
   waitingMs: number;
+  /** What counts toward the goal's maxTokens and maxMinutes. */
+  used: { tokens: number; minutes: number };
   questions: number;
   approvals: { asked: number; sentBack: number };
   steps: StepStats[];
@@ -80,6 +82,7 @@ export function summarize(events: readonly GoalEvent[]): GoalStats | undefined {
     updatedAt: first.at,
     workMs: 0,
     waitingMs: 0,
+    used: { tokens: 0, minutes: 0 },
     questions: 0,
     approvals: { asked: 0, sentBack: 0 },
     steps: [],
@@ -176,6 +179,7 @@ export function summarize(events: readonly GoalEvent[]): GoalStats | undefined {
     );
     for (const usage of [stats, step, agentStats, roundOf(run)]) add(usage, run);
   }
+  stats.used = { tokens: countedTokens(stats.tokens), minutes: stats.workMs / 60_000 };
   return stats;
 }
 

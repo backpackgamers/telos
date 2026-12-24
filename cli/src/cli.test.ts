@@ -57,8 +57,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 /** An agent that writes a file and says something nasty. */
 function coder(request: RunRequest): Partial<RunResult> {
   writeFileSync(path.join(request.cwd, "made.txt"), request.prompt);
-  request.onEvent?.({ type: "tool", id: "1", name: "Write", input: { file_path: path.join(request.cwd, "made.txt") } });
-  request.onEvent?.({ type: "tool", id: "2", name: "Grep", input: { pattern: "x", path: path.dirname(request.cwd) } });
+  request.onEvent?.({ type: "tool", id: "1", name: "Write", input: {}, detail: "made.txt" });
   return { text: "Built it.\u001b[2J\u0007" };
 }
 
@@ -101,7 +100,7 @@ it("runs a goal, with a person sending it back once", async () => {
   expect(code, output).toBe(0);
   expect(output).toContain("demo: Make it work.");
   expect(output).toContain("build · round 2 of 2");
-  expect(output).toContain(`  coder: Write made.txt\n  coder: Grep x in ${at("worktrees")}\n  coder: Built it.\n  coder finished (5,123 tokens, 5,000 of them cached)`);
+  expect(output).toContain(`  coder: Write made.txt\n  coder: Built it.\n  coder finished (5,123 tokens, 5,000 of them cached)`);
   expect(output).toContain("The agent says:\n\n  Built it.\n");
   expect(output).toContain("  A\tmade.txt");
   expect(output).toContain("✗ approval sent it back\n    Shorter.");

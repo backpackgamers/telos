@@ -1,5 +1,4 @@
 // How a running goal looks in a terminal.
-import path from "node:path";
 import { stripVTControlCharacters, styleText } from "node:util";
 import type { GoalEvent, GoalResult, RunEvent } from "@telos/engine";
 
@@ -43,7 +42,6 @@ const oneLine = (text: string) => {
 
 /** Prints what happens, as it happens. */
 export function progress(print: (text: string) => void, paint: Paint, verbose: boolean): (event: GoalEvent) => void {
-  let folder = "";
   // Who each agent is, by its role, as the events that start its runs say.
   const names = new Map<string, string>();
   const who = (agent: string) => names.get(agent) ?? agent;
@@ -56,12 +54,11 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
       case "warning":
         return print(`! ${clean(event.message)}`);
       case "workspace_ready":
-        folder = event.path;
-        return print(`\nWorking in ${folder}`);
+        return print(`\nWorking in ${event.path}`);
       case "round_started":
         return print(`\n${paint("bold", event.step)} · round ${event.round} of ${event.maxRounds}`);
       case "agent": {
-        const text = agentText(event.event, folder, verbose);
+        const text = agentText(event.event, verbose);
         return text ? print(paint("dim", indent(`${who(event.agent)}: ${text}`))) : undefined;
       }
       case "agent_paused":
@@ -83,25 +80,9 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
   };
 }
 
-function agentText(event: RunEvent, folder: string, verbose: boolean): string | undefined {
+function agentText(event: RunEvent, verbose: boolean): string | undefined {
   if (event.type === "text") return verbose ? clean(event.text) : oneLine(event.text);
-  if (event.type === "tool") return oneLine(`${event.name} ${mainInput(event.input, folder)}`);
+  if (event.type === "tool") return oneLine(`${event.name} ${event.detail ?? ""}`);
   if (event.type === "tool_result" && !event.ok && verbose) return `✗ ${clean(event.text)}`;
   return undefined;
 }
-
-/** What a tool is used on, e.g. its file or command. */
-function mainInput(input: unknown, folder: string): string {
-  if (typeof input !== "object" || input === null) return "";
-  for (const key of ["command", "file_path", "pattern", "url", "query", "path"]) {
-    const value = (input as Record<string, unknown>)[key];
-    if (typeof value !== "string") continue;
-    const where = (input as Record<string, unknown>)["path"];
-    // A search outside the folder is refused, so show where it looked.
-    const elsewhere = key === "pattern" && typeof where === "string" && !inside(where, folder);
-    return (inside(value, folder) ? value.slice(folder.length + 1) : value) + (elsewhere ? ` in ${where}` : "");
-  }
-  return "";
-}
-
-const inside = (file: string, folder: string) => folder !== "" && (file === folder || file.startsWith(folder + path.sep));

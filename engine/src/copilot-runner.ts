@@ -12,6 +12,7 @@ import { copilotStatus } from "./copilot-status.ts";
 import { copilotTools, SEARCH, type CopilotTools } from "./copilot-tools.ts";
 import { minus, NOTHING, plus, readUsageFile, UsageLog, type Used } from "./copilot-usage.ts";
 import { killTree, OWN_GROUP } from "./process.ts";
+import { toolDetail } from "./tool-detail.ts";
 import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 
 export interface CopilotOptions {
@@ -224,7 +225,7 @@ async function runCli(
   recordWaitMs: number,
 ): Promise<CliResult> {
   const { signal, cwd, onEvent } = request;
-  const reader = new OutputReader(request.answerSchema, tools);
+  const reader = new OutputReader(request.answerSchema, tools, request.cwd);
   const logFile = path.join(sessionDir(session), "events.jsonl");
   const log = new UsageLog(logFile, await stat(logFile).then((s) => s.size, () => 0));
   const usageFile = path.join(session.home, "usage.json");
@@ -308,10 +309,14 @@ async function runCli(
 
 const tokensOf = ({ input, output, cacheRead, cacheWrite }: Used, complete: boolean): Tokens => ({ input, output, cacheRead, cacheWrite, complete });
 
+/** The tools' inputs that say what they're used on. */
+const DETAILS = ["command", "pattern", "url", "query", "path"];
+
 /** Reads the CLI's JSON output, a line at a time. */
 class OutputReader {
   readonly #schema: z.ZodType | undefined;
   readonly #tools: CopilotTools;
+  readonly #cwd: string;
   /** The agent's last message. */
   text = "";
   answer: unknown;
@@ -332,7 +337,8 @@ class OutputReader {
   readonly #called = new Map<string, { name: string; input: any }>();
   readonly #denied = new Set<string>();
 
-  constructor(answerSchema: object | undefined, tools: CopilotTools) {
+  constructor(answerSchema: object | undefined, tools: CopilotTools, cwd: string) {
+    this.#cwd = cwd;
     this.#schema = answerSchema && z.fromJSONSchema(answerSchema as Parameters<typeof z.fromJSONSchema>[0]);
     this.#tools = tools;
   }
@@ -357,10 +363,12 @@ class OutputReader {
         const shown = answer === undefined ? text : before;
         return shown ? [{ type: "text", text: shown }] : [];
       }
-      case "tool.execution_start":
+      case "tool.execution_start": {
         this.heard = true;
         this.#called.set(String(data.toolCallId), { name: String(data.toolName), input: data.arguments });
-        return [{ type: "tool", id: String(data.toolCallId), name: String(data.toolName), input: data.arguments }];
+        const detail = toolDetail(data.arguments, DETAILS, this.#cwd);
+        return [{ type: "tool", id: String(data.toolCallId), name: String(data.toolName), input: data.arguments, ...(detail !== undefined && { detail }) }];
+      }
       case "tool.execution_complete": {
         const call = this.#called.get(String(data.toolCallId));
         if (call && data.error?.code === "denied") this.#denied.add(call.name);

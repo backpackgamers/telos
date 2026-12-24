@@ -753,7 +753,7 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   const limits = goal.plan?.guardrails;
   const [editing, setEditing] = useState<Record<"maxTokens" | "maxMinutes" | "maxRounds", string>>();
   const [errors, setErrors] = useState<string[]>();
-  if (!limits || !goal.used) return null;
+  if (!limits || !goal.stats) return null;
   // Not while it runs, which started with these, nor once it's complete, which won't run again.
   const changeable = goal.status !== "running" && goal.status !== "waiting" && goal.column !== "complete";
   const save = async () => {
@@ -762,7 +762,7 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
     setErrors(done.ok ? undefined : done.errors);
     if (done.ok) setEditing(undefined);
   };
-  const { tokens, minutes } = goal.used;
+  const { tokens, minutes } = goal.stats.used;
   const current = [...view].reverse().find((s) => s.rounds.length > 0);
   // The rounds the engine allows the step: what it said when its last round started, while
   // it runs; otherwise the goal file's maxRounds, which may have been changed, and any a

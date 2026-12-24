@@ -40,8 +40,8 @@ import {
   type ProjectBranches,
 } from "@telos/builder";
 import {
-  countedTokens,
   extraRounds,
+  forgetGoal,
   parseGoal,
   checkSetup,
   resolveGoal,
@@ -192,12 +192,6 @@ export interface Now {
   tone: "working" | "validating" | "reviewing";
 }
 
-/** What counts toward its limits, as the engine counts it. */
-export interface Used {
-  tokens: number;
-  minutes: number;
-}
-
 export interface GoalDetail extends GoalSummary {
   /** The goal file it runs, once it has started. */
   goalText?: string;
@@ -205,7 +199,6 @@ export interface GoalDetail extends GoalSummary {
   plan?: Plan;
   events: GoalEvent[];
   stats?: GoalStats;
-  used?: Used;
 }
 
 /** What a started goal's file says, for showing. */
@@ -446,11 +439,11 @@ export class Board {
   /** Deletes it with its goals, unless one is running. */
   async deleteProject(id: string): Promise<Done> {
     const { store } = this.#options;
-    const goals = store.goals(id);
+    const goals = store.goals(id).map((goal) => ({ id: goal.id, progress: store.progress(goal.id) }));
     if (goals.some((g) => this.#active.has(g.id))) return { ok: false, errors: ["stop its running goals first"] };
     store.deleteProject(id);
     for (const goal of goals) this.#emit(goal.id, { type: "removed", goalId: goal.id });
-    for (const goal of goals) await this.#deleteWork(goal.id);
+    for (const goal of goals) await this.#cleanUp(goal.id, goal.progress);
     return { ok: true };
   }
 
@@ -472,9 +465,8 @@ export class Board {
     if (!row) return undefined;
     const events = this.#options.store.events(id);
     const stats = summarize(events);
-    const used = stats && usedBy(stats);
     const plan = row.goalText === undefined ? undefined : planOf(row.goalText);
-    return { ...this.#summary(row), ...(row.goalText !== undefined && { goalText: row.goalText }), ...(plan && { plan }), events, ...(stats && { stats, used }) };
+    return { ...this.#summary(row), ...(row.goalText !== undefined && { goalText: row.goalText }), ...(plan && { plan }), events, ...(stats && { stats }) };
   }
 
   /** A goal in the Backlog: only its choices, until it starts. */
@@ -574,7 +566,7 @@ export class Board {
       }
       if (uncommitted === "commit") await worktree?.commit(`${store.goal(id)!.name}: changes left when it was ended`);
       store.setPlace(id, "complete");
-      await this.#deleteWork(id);
+      await this.#cleanUp(id, store.progress(id));
     } catch (err) {
       return { ok: false, errors: [messageOf(err)] };
     } finally {
@@ -607,17 +599,20 @@ export class Board {
         this.#ending.delete(id);
       }
     }
+    const progress = store.progress(id);
     store.deleteGoal(id);
     this.#emit(id, { type: "removed", goalId: id });
-    await this.#deleteWork(id);
+    await this.#cleanUp(id, progress);
     return { ok: true };
   }
 
   /**
-   * Deletes its agent runs' folders, once it can't be resumed. The events have what the
-   * agents were told. Only tidying up, so it doesn't matter to the goal if it fails.
+   * Once it can't be resumed: deletes its agent runs' folders, and what its vendor kept to go
+   * on with. The events have what the agents were told. Only tidying up, so it doesn't matter
+   * to the goal if it fails.
    */
-  async #deleteWork(id: string): Promise<void> {
+  async #cleanUp(id: string, progress: ReturnType<Store["progress"]>): Promise<void> {
+    if (progress) await forgetGoal(progress, this.#options.runners);
     await rm(path.join(this.#options.workDir, id), { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   }
 
@@ -671,7 +666,7 @@ export class Board {
         ({ eventError: _, ...result }) => store.setOutcome(id, result),
         (err: unknown) => store.setOutcome(id, { status: "failed", message: messageOf(err) }),
       )
-      .then(() => (isComplete(store.goal(id)!) ? this.#deleteWork(id) : undefined))
+      .then(() => (isComplete(store.goal(id)!) ? this.#cleanUp(id, store.progress(id)) : undefined))
       .finally(() => {
         this.#active.delete(id);
         finished();
@@ -862,7 +857,7 @@ export class Board {
     const project = store.project(row.projectId)!;
     const problems = this.#problems(row);
     if (problems.length > 0) return { ok: false, errors: problems };
-    const name = await this.#freeName(row, project);
+    const name = await goalName(row.title, { text: project.yaml, dir: project.folder }, store.goalNames(project.id));
     // The loop and the library's agents go in by path.
     const library = await this.#libraryDir();
     // Each role's agent by its path: the builder reads them, and copies them in.
@@ -895,12 +890,6 @@ export class Board {
     });
     if (!built.ok) return { ok: false, errors: built.errors.map((e) => buildErrorText(e, path.basename)) };
     return { ok: true, text: built.text, name, goalDir: project.folder };
-  }
-
-  /** A name from its title, for the goal and its branch, that its project and repo don't use yet. */
-  async #freeName(row: GoalRow, project: ProjectRow): Promise<string> {
-    const used = this.#options.store.goalNames(project.id);
-    return goalName(row.title, async (name) => used.has(name) || (await hasBranch(project.folder, `goals/${name}`)));
   }
 
   async #resolve(text: string, goalDir: string, resume: ReturnType<Store["progress"]>) {
@@ -1062,11 +1051,6 @@ function whyNot(from: Column, to: Place): string {
 /** It passed, or a person ended it: it won't run again. */
 function isComplete(row: GoalRow): boolean {
   return row.outcome?.status === "passed" || row.place === "complete";
-}
-
-/** What counts toward a goal's limits, from its stats. */
-export function usedBy(stats: GoalStats): Used {
-  return { tokens: countedTokens(stats.tokens), minutes: stats.workMs / 60_000 };
 }
 
 /** What a running goal is doing after this event. The same object if that hasn't changed. */

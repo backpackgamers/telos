@@ -85,8 +85,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **Paths** start from the folder of the file they're in, and are rewritten to start from
   `goalDir`. Absolute ones stay as they are.
 - **The branch** is `goals/<name>`. To use another, change it in the built goal.
-  `goalName(title, taken)` makes a name from a title, such as `limit-logins`, with a
-  number on the end while `taken` says it's used.
+  `goalName(title, project, used)` makes a name from a title, such as `limit-logins`, with
+  a number on the end if `used` has it, or the project's repo has its branch.
 - **Errors** have a file, a line and a path where they're known. `buildErrorText` says
   one on a line, the same way for the board and the `telos` command.
 - **Comments** in the shared files aren't copied.

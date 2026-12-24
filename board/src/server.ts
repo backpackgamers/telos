@@ -391,7 +391,7 @@ async function streamGoal(board: Board, id: string, req: IncomingMessage, res: S
 
 async function statsOf(board: Board, id: string) {
   const goal = await board.goal(id);
-  return { type: "stats", stats: goal?.stats, used: goal?.used };
+  return { type: "stats", stats: goal?.stats };
 }
 
 /** Every goal as it is, then each one that changes or goes. */

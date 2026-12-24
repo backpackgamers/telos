@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { claudeStatus } from "./claude-status.ts";
 import { claudeTools } from "./claude-tools.ts";
 import { killTree, OWN_GROUP } from "./process.ts";
+import { toolDetail } from "./tool-detail.ts";
 import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 
 export interface ClaudeOptions {
@@ -113,7 +114,7 @@ type CliResult = RunResult & { total?: number; heard: boolean; id?: string };
 
 async function runCli([program = "", ...args]: string[], request: RunRequest, available: string[]): Promise<CliResult> {
   const { signal, cwd, prompt, onEvent } = request;
-  const reader = new OutputReader();
+  const reader = new OutputReader(cwd);
   // The CLI reports only tools it has: trying one that's off is an unknown tool to it.
   const missing = () => [...reader.tried].filter((name) => !available.includes(name) && name !== ANSWER_TOOL);
   const seen = () => ({ heard: reader.heard, ...(reader.sessionId && { id: reader.sessionId }), tokens: reader.tokens(), denied: missing() });
@@ -144,6 +145,9 @@ async function runCli([program = "", ...args]: string[], request: RunRequest, av
     signal?.removeEventListener("abort", onAbort);
   }
 }
+
+/** The tools' inputs that say what they're used on. */
+const DETAILS = ["command", "file_path", "notebook_path", "pattern", "url", "query"];
 
 /** What the CLI gives the agent to answer in `answerSchema`. */
 const ANSWER_TOOL = "StructuredOutput";
@@ -179,6 +183,11 @@ class OutputReader {
   readonly #answers = new Set<string>();
   /** Each message's usage by its id: a message can come in several lines. */
   #usage = new Map<string, any>();
+  readonly #cwd: string;
+
+  constructor(cwd: string) {
+    this.#cwd = cwd;
+  }
 
   read(line: string): RunEvent[] {
     let message: any;
@@ -202,7 +211,10 @@ class OutputReader {
     const events = content.flatMap((block): RunEvent[] => {
       if (this.#answers.has(block.id) || this.#answers.has(block.tool_use_id)) return [];
       if (block.type === "text" && message.type === "assistant") return [{ type: "text", text: block.text }];
-      if (block.type === "tool_use") return [{ type: "tool", id: String(block.id), name: block.name, input: block.input }];
+      if (block.type === "tool_use") {
+        const detail = toolDetail(block.input, DETAILS, this.#cwd);
+        return [{ type: "tool", id: String(block.id), name: block.name, input: block.input, ...(detail !== undefined && { detail }) }];
+      }
       if (block.type === "tool_result") return [{ type: "tool_result", id: String(block.tool_use_id), ok: !block.is_error, text: textOf(block.content) }];
       return [];
     });

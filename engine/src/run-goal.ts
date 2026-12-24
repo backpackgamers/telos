@@ -140,6 +140,24 @@ export async function runGoal(goal: ResolvedGoal, options: RunGoalOptions): Prom
   return new GoalRun(goal, options, runners).run();
 }
 
+/**
+ * For a goal that won't be resumed, from its last saved progress: deletes the session its
+ * vendor kept for an agent whose question wasn't answered. Only tidying up, so it never
+ * fails. Call it before deleting `agentRunsDir`, and not while the goal runs.
+ */
+export async function forgetGoal(state: GoalState, runners: Record<string, Runner> = builtInRunners()): Promise<void> {
+  const session = state.current?.question?.session;
+  if (session) await forgetSession(runners, session.runner, session.data);
+}
+
+async function forgetSession(runners: Record<string, Runner>, runner: string, session: unknown): Promise<void> {
+  try {
+    await runners[runner]?.forget?.(session);
+  } catch {
+    // It's left behind, and nothing depends on it.
+  }
+}
+
 /** Ends the goal from anywhere in it. */
 class End extends Error {
   // Error's own, but it can be added to.
@@ -590,9 +608,8 @@ class GoalRun {
     return { result };
   }
 
-  /** Only tidying up, so it doesn't matter to the goal if it fails. */
-  async #forget(runner: string, session: unknown): Promise<void> {
-    await this.#runners[runner]?.forget?.(session).catch(() => {});
+  #forget(runner: string, session: unknown): Promise<void> {
+    return forgetSession(this.#runners, runner, session);
   }
 
   async #runAgent(

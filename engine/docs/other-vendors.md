@@ -18,7 +18,9 @@ them again first.
    such as the agent's instructions, go in `RunRequest.filesDir` when it's given, and
    are left there for people to look at. It also sends the instructions as an
    `instructions` event when a session starts, not when one is reopened, so a caller can
-   keep what an agent was told without its folder. A reopened session gets the same `skillsDir`,
+   keep what an agent was told without its folder. Its `tool` events say what the tool is
+   used on, as `detail`, since only the vendor's runner knows which input that is
+   (`src/tool-detail.ts` helps). A reopened session gets the same `skillsDir`,
    since Claude Code keeps the instructions a session started with (a real test
    checks it). A vendor that takes new instructions when it reopens one is fine too.
 3. **Optional: its agent files,** `agents` in its `VENDORS` row: their folder, their

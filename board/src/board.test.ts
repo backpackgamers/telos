@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -174,7 +174,7 @@ describe("goals", () => {
     expect(updates.flatMap((u) => (u.type === "event" ? [u.event] : []))).toEqual(passed.events);
     expect(passed.stats).toMatchObject({ status: "passed", agentRuns: 1 });
     // As the engine counts them: not cache reads.
-    expect(passed.used).toEqual({ tokens: 120, minutes: expect.any(Number) });
+    expect(passed.stats!.used).toEqual({ tokens: 120, minutes: expect.any(Number) });
     // While it ran, its card said what it was doing.
     const nows = updates.flatMap((u) => (u.type === "goal" && u.goal.now ? [u.goal.now] : []));
     expect(nows).toContainEqual({ step: "build", round: 1, maxRounds: 3, doing: "coder working", tone: "working" });
@@ -614,6 +614,45 @@ describe("moving a goal that has started", () => {
     expect(await t.board.moveGoal(id, "stopped")).toEqual(complete);
     expect(await t.board.complete(projectId)).toMatchObject([{ id, passed: false, branch: { unmerged: true } }]);
     expect(await t.board.merge(id)).toMatchObject({ ok: true, kind: "fast-forward" });
+  });
+
+  it("says so when its project's folder is gone, and can be started again", async () => {
+    const { id } = await t.goal();
+    renameSync(t.at("app"), t.at("moved"));
+    expect(await t.board.run(id)).toMatchObject({ ok: false });
+    expect((await t.board.goal(id))!).toMatchObject({ status: "new", startErrors: [expect.any(String)] });
+    renameSync(t.at("moved"), t.at("app"));
+    expect(await t.board.run(id)).toEqual({ ok: true });
+    await t.until(id, "waiting");
+  });
+
+  it("to Complete, or deleting it, leaves nothing of an agent that waits for an answer", async () => {
+    const kept = new Set<number>();
+    let made = 0;
+    const asks = new TestBoard({
+      ...fakeRunner(() => (kept.add(++made), { session: made, answer: { reply: "", question: "Which?" } })),
+      forget: async (session) => void kept.delete(session as number),
+    });
+    try {
+      const { projectId, id } = await asks.goal();
+      await asks.board.run(id);
+      await asks.until(id, "waiting");
+      expect([...kept]).toEqual([1]);
+      expect(await asks.board.moveGoal(id, "complete", { uncommitted: "leave" })).toEqual({ ok: true });
+      expect([...kept]).toEqual([]);
+
+      const other = await asks.board.addGoal({ projectId, title: "Other", objective: "Do it.", loop: { library: "build-approve" }, roles: { coder: { library: "coder" } } });
+      if (!other.ok) throw new Error(other.errors.join());
+      await asks.board.run(other.id);
+      await asks.until(other.id, "waiting");
+      asks.board.stop(other.id);
+      await asks.until(other.id, "stopped");
+      expect([...kept]).toEqual([2]); // it could be resumed
+      expect(await asks.board.deleteGoal(other.id)).toEqual({ ok: true });
+      expect([...kept]).toEqual([]);
+    } finally {
+      await asks.close();
+    }
   });
 
   it("to Complete asks about changes that aren't committed, leaving it as it was", async () => {

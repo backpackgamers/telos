@@ -7,7 +7,7 @@ import type { GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { summarize } from "./summarize.ts";
-import { runGoal, type ApprovalRequest, type RunGoalOptions } from "./run-goal.ts";
+import { forgetGoal, runGoal, type ApprovalRequest, type RunGoalOptions } from "./run-goal.ts";
 
 /** Every test gives its own options, except where its agent runs go. */
 type Options = Partial<RunGoalOptions>;
@@ -415,6 +415,20 @@ describe("questions", () => {
       expect(result.agentRuns).toBe(4);
       expect(stats?.agentMs).toBe(events.reduce((ms, e) => ms + (e.type === "agent_finished" ? e.ms : 0), 0));
     }, 20_000);
+
+    it("leave no session behind when the goal won't be resumed", async () => {
+      let saved: GoalState | undefined;
+      const { result, kept } = await runKept(goal([{}]), { coder: () => ask("Which?") }, { save: (state) => void (saved = state) });
+      expect(result.status).toBe("needs_input");
+      expect(kept).toEqual([1]); // to go on in
+      const forgotten: unknown[] = [];
+      const forgets = (forget: Runner["forget"]) => ({ fake: { run: () => Promise.reject(new Error("not run")), ...(forget && { forget }) } });
+      await forgetGoal(saved!, forgets(async (session) => void forgotten.push(session)));
+      expect(forgotten).toEqual([1]);
+      await forgetGoal(saved!, forgets(() => Promise.reject(new Error("locked")))); // only tidying up
+      await forgetGoal(saved!, forgets(undefined));
+      await forgetGoal(saved!, {});
+    });
 
     it("start a new session if theirs is gone", async () => {
       const { result, sessions, prompts, kept, lives, events } = await runKept(

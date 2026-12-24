@@ -44,6 +44,7 @@ it("adds up a run by step, agent and round", () => {
   expect(stats).toMatchObject({
     runId: "r", goal: "g", status: "passed", workMs: 10_000, waitingMs: 60_000, questions: 0, approvals: { asked: 1, sentBack: 0 },
     agentRuns: 3, tokens: { input: 60, output: 3, cacheRead: 300, complete: true }, costUsd: 1.5, turns: 6, agentMs: 9000,
+    used: { tokens: 63, minutes: 10 / 60 }, // not what was read from the cache, nor the wait
   });
   expect(stats?.steps).toMatchObject([
     {

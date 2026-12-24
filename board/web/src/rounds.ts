@@ -220,7 +220,7 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
         break;
       case "agent":
         if (event.event.type === "text") add(event, "text", event.event.text);
-        else if (event.event.type === "tool") add(event, "tool", `${event.event.name} · ${toolInput(event.event.input)}`);
+        else if (event.event.type === "tool") add(event, "tool", event.event.detail === undefined ? event.event.name : `${event.event.name} · ${clip(event.event.detail, 200)}`);
         else if (event.event.type === "tool_result" && !event.event.ok) add(event, "denied", clip(event.event.text, 400));
         break;
       case "agent_paused":
@@ -270,15 +270,6 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
 }
 
 /** A tool call's input in a line: its command, path or address if it has one. */
-function toolInput(input: unknown): string {
-  if (typeof input !== "object" || input === null) return clip(String(input ?? ""), 200);
-  const fields = input as Record<string, unknown>;
-  for (const key of ["command", "file_path", "path", "pattern", "url", "query"]) {
-    if (typeof fields[key] === "string") return clip(fields[key], 200);
-  }
-  return clip(JSON.stringify(input), 200);
-}
-
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }

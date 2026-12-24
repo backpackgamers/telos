@@ -4,6 +4,7 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { expandHome, listRepoAgents, parseFile, parseGoal, type FileResult } from "@telos/engine";
+import { hasBranch, inspectFolder } from "@telos/git";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
 import { parseAgentFile } from "./agent-file.ts";
@@ -53,12 +54,20 @@ export function buildErrorText(error: BuildError, showFile: (file: string) => st
   return `${at}${error.path ? `${error.path}: ` : ""}${error.message}`;
 }
 
+/** The branch a goal works on, in a worktree. */
+const branchFor = (name: string) => `goals/${name}`;
+
 /**
- * A goal's name from its title, such as `limit-logins` from "Limit logins!", that `taken`
- * says isn't used yet: a number goes on the end until one isn't. It names the goal's
- * branch too, goals/<name>.
+ * A goal's name from its title, such as `limit-logins` from "Limit logins!", with a number
+ * on the end if `used` has it, or the project's repo has its branch.
  */
-export async function goalName(title: string, taken: (name: string) => boolean | Promise<boolean>): Promise<string> {
+export async function goalName(title: string, project: { text: string; dir: string }, used: ReadonlySet<string> = new Set()): Promise<string> {
+  // One with mistakes is buildGoal's to say.
+  const parsed = parseFile(project.text, PROJECT);
+  const { root, ref } = parsed.ok ? repoOf({ data: parsed.data as ProjectFile, dir: project.dir }) : {};
+  // Nor is it to say that the repo isn't there: starting the goal does.
+  const repo = root !== undefined && ref !== undefined && (await inspectFolder(root)).kind === "repo" ? root : undefined;
+  const taken = async (name: string) => used.has(name) || (repo !== undefined && (await hasBranch(repo, branchFor(name))));
   const base = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "goal";
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base}-${n}`;
@@ -258,7 +267,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     // A block (|) can't hold a \r, so Windows line endings would make it one long quoted line.
     objective: objective.replace(/\r\n?/g, "\n").trim(),
     ...(instructions !== undefined && { instructions: await moveInstructions(project, fill(project, instructions, ["instructions"]), ["instructions"]) }),
-    workspace: { path: move(project, workspacePath, ["workspace", "path"]), isolation, ...(isolation === "worktree" && { branch: `goals/${name}` }), ...rest },
+    workspace: { path: move(project, workspacePath, ["workspace", "path"]), isolation, ...(isolation === "worktree" && { branch: branchFor(name) }), ...rest },
     ...(allPlugins.length > 0 && { plugins: allPlugins }),
     ...(goalAgentEntries.length > 0 && { agents: Object.fromEntries(goalAgentEntries) }),
     steps,

@@ -85,7 +85,7 @@ it("runs a goal from the page, and streams it", async () => {
   // First the goal as it was, then what happened.
   expect(seen[0]).toMatchObject({ type: "snapshot", goal: { id, status: "new", events: [] } });
   expect(seen).toContainEqual(expect.objectContaining({ type: "event", event: expect.objectContaining({ type: "goal_started" }) }));
-  expect(seen).toContainEqual({ type: "stats", stats: expect.objectContaining({ agentRuns: 1 }), used: { tokens: 120, minutes: expect.any(Number) } });
+  expect(seen).toContainEqual({ type: "stats", stats: expect.objectContaining({ agentRuns: 1, used: { tokens: 120, minutes: expect.any(Number) } }) });
   expect(seen.at(-1)).toMatchObject({ goal: { waiting: { kind: "approval", summary: "Built it." } } });
 
   expect((await post(`/api/goals/${id}/answer`, { answer: "x" })).status).toBe(409);

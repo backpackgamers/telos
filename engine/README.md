@@ -146,12 +146,12 @@ name like `backend:api-style` comes from a plugin instead.
   agent that can edit can change it. Nothing is copied into the worktree, so nothing is
   committed. A skill's files can add up to 10 MB; `.git` isn't copied.
 - **Each agent run gets a folder in `agentRunsDir`**, which the caller must give. It
-  has what the agent was told: `prompt.md`, and `instructions.md`, which the events have
-  too. It
-  also has its skills' copies. They're numbered in the order they ran:
+  has what the agent was told, `prompt.md` and `instructions.md`, which the events have
+  too, and its skills' copies. They're numbered in the order they ran:
   `001-build-1-work`, `002-build-1-review`.
 - **The engine never deletes them.** That's for the caller, once it won't resume the
-  goal. The `telos` command keeps them next to the goal's progress, in
+  goal, after `forgetGoal`, which deletes the session of an agent still waiting for an
+  answer. The `telos` command keeps them next to the goal's progress, in
   `~/.telos/runs/<goal>-<id>/`, and deletes them when the goal passes, unless it's run
   with `--archive`.
 - **An agent that goes on after an answer keeps its folder**, when its session is

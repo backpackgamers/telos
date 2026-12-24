@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats, Setup } from "@telos/engine";
 import type { RepoParts } from "@telos/builder";
-import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, CompleteGoal, Update, Used } from "../../src/board.ts";
+import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, CompleteGoal, Update } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
@@ -182,7 +182,7 @@ export function goalUpdated(goal: GoalDetail | null | undefined, data: Record<st
       return { ...rest, goalText, ...(plan && { plan }) };
     }
     case "stats":
-      return goal && { ...goal, stats: data["stats"] as GoalStats, used: data["used"] as Used };
+      return goal && { ...goal, stats: data["stats"] as GoalStats };
     default:
       return goal;
   }

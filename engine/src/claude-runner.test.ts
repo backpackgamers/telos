@@ -89,7 +89,7 @@ describe("claudeRunner", () => {
     expect(events.filter((e) => e.type !== "tokens")).toEqual([
       { type: "instructions", text: "You code." },
       { type: "text", text: "Looking." },
-      { type: "tool", id: "t1", name: "Read", input: { file_path: "a" } },
+      { type: "tool", id: "t1", name: "Read", input: { file_path: "a" }, detail: "a" },
       { type: "tool_result", id: "t1", ok: false, text: "no" },
     ]);
     // Both lines were one message, so it counts once.
