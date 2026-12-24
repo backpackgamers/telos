@@ -470,7 +470,7 @@ full-text search (FTS5), for when search is built: checked with Node 24 on 2026-
 | Table | Holds |
 |---|---|
 | `projects` | Name, folder, the Project YAML text |
-| `goals` | Title, objective, project, loop, the agent for each role, where you put it, the built goal file, how it ended, why it couldn't start, when it was made. Tokens and cost are added up from its events |
+| `goals` | Title, objective, project, loop, the agent for each role, where you put it, the built goal file, how it ended, why it couldn't start, when it was made. Tokens and cost are added up from its events, and a card's tokens are the ones in `progress` |
 | `progress` | The last `GoalState` of each goal that has started |
 | `events` | Each goal's events, in order, as JSON, with what each agent was told |
 | `goals_search` | Full-text search over titles, objectives and results, backlog goals included |
@@ -504,8 +504,9 @@ Done, except where it says maybe or not built yet:
     the same ones.
 - **cli**
   - Reads `library` from `config.yaml`, and passes it to the builder.
-- **engine:** exports `inspectPlugin`, so the builder can check a project's plugins.
-  Nothing else for a first version. Maybe later:
+- **engine:** exports `inspectPlugin`, so the builder can check a project's plugins, and
+  helpers for showing a goal: `summarize`, `roundCommits` and `countedTokens`. They read
+  events and numbers, and running a goal doesn't use the first two. Maybe later:
   - "Pause after this step", which groundctrl has. Today the engine can only stop.
 
 ## From groundctrl
@@ -546,30 +547,60 @@ agent run's prompt and instructions.
 
 ## What's left
 
-Built, as of 2026-12-23: projects, the library (agents in Markdown, loops in YAML, and the
-starter set), a loop and a team for each goal from the library's and the repo's, listed by
-folder, the columns, and the goal window. The window has the goal's result and log, its
-limits (which can be raised, then resumed), the rounds of every step, the live log, all that each
-agent was told,
-what each round changed, questions, approvals with their diffs, and its Changes tab: what the goal changed, with diffs, and
-merging a complete goal's branch into its base, pushing it for a pull request, or deleting
-it with its worktree. A goal can be deleted with its branch too. Cards
-are dragged, by mouse or keyboard, to start, resume, stop and end goals. Finished
-cards show if their branch is still to merge or delete, and leave the board after 7 days. The
-project's settings switch it to another branch, new or not, and delete branches, goals' too. The window's Goal tab shows the goal's details or
-its goal file, which can be seen before it starts too. Cards show the tokens a goal has used, and parts what each
-agent did. Cards and parts say who each agent is, by the `name` the builder puts in
-the goal file, not by a lookup in the board. The look follows groundctrl's: its Lagoon
-palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, and all
-of telos's git is in `@telos/git`.
+**Start here in a new session.** This section is where the remaining work is kept: change it
+in the same commit as the code. [board/README.md](../board/README.md) says how to run and
+use the board. `pnpm dev` restarts it when the code changes, which interrupts a goal that's
+running, so check that none is before editing.
+
+**Next:** item 4, forms for agents and loops, starting with agents, is suggested, since
+agents are what gets changed by hand most. Waiting (item 1) adds little until there are
+several projects. Not chosen yet.
+
+**Built, as of 2026-12-24:**
+
+- **Projects,** with settings as a form or YAML, plugins, and a Branches tab to switch
+  branch, make one, push it and delete branches, goals' too.
+- **The library:** agents in Markdown, loops in YAML, edited as text. An empty one is
+  offered the starter set, the files in `builder/starter/`: a coder, a reviewer, and the
+  loops `build-and-review` and `build-and-approve`.
+- **Settings:** the library, and Doctor, which says if git and each vendor are ready.
+- **The columns.** Cards are dragged, by mouse or keyboard, to start, resume, stop and end
+  goals. They show the loop, the agents by name, tokens, and what the goal is doing or how it
+  ended. Finished ones show if their branch is still to merge or delete, and leave the
+  board after 7 days.
+- **A goal before it starts:** its title and objective, and a loop and an agent for each role,
+  from the library or the repo. Its Goal file tab shows what would run, from what's in the
+  form, saved or not.
+- **A goal after that:** its result and log, its limits, which can be raised to go on, and
+  every step's rounds. Each part of a round has its tokens, turns and time, its log, all that
+  its agent was told, its findings, and what the round changed.
+- **Questions and approvals.** An approval shows the diffs of the whole step, or of only its
+  last round.
+- **Its Changes tab:** all it changed, with diffs, and merging a complete goal's branch into its
+  base, pushing it for a pull request, or deleting it with its worktree. A goal can be deleted
+  with its branch too.
+- **Both vendors.** Goals have run on the board with Claude Code and, since 2026-12-24, with
+  GitHub Copilot.
+
+The page is React, in `board/web/`, with groundctrl's look: its Lagoon palette, tag colours,
+parts and stat boxes. All of telos's git is in `@telos/git`.
+
+**Decided on the way,** so it isn't built again:
+
+- **Diffs aren't saved,** in the database or anywhere: git has them. Once a goal's branch is
+  deleted its Changes tab is empty, and a round's changes last as long as git keeps the commits.
+- **Which commits a round made comes from its `commit` events,** with `roundCommits`. The
+  engine saves nothing more for it.
 
 **Pages in the mockups that aren't built:**
 1. Waiting: every question and approval, across projects. The nav's badge counts
    them, but there's no page.
 2. Search, with FTS5, over titles, objectives and results.
-3. Settings: the library's folder, how long to keep detail,
-   backups with `VACUUM INTO`.
-4. Forms for agents and loops, beside their text. Projects have them.
+3. More in Settings, which has only the library and Doctor: choosing the library's folder, how
+   long to keep detail, and backups with `VACUUM INTO`.
+4. Forms for agents and loops, beside their text. Projects have one: the builder's
+   `projectSections` and `editProject` read and change single values, and leave the rest of
+   the text as it was.
 
 **Keeping things tidy:**
 5. Keep detail for a while: drop old goals' events and prompts, but keep their
@@ -591,6 +622,9 @@ of telos's git is in `@telos/git`.
 9. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
     (diffs, for the board) both list what changed since a commit. One could use the other.
 10. A goal's Result still says which worktree its work is in after that was deleted.
+11. A cost under a cent shows as $0.00.
+12. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
+    only shown.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.
