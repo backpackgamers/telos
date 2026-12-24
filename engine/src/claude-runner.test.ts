@@ -87,6 +87,7 @@ describe("claudeRunner", () => {
     const events: RunEvent[] = [];
     const result = await run("work", { onEvent: (e) => events.push(e) });
     expect(events.filter((e) => e.type !== "tokens")).toEqual([
+      { type: "instructions", text: "You code." },
       { type: "text", text: "Looking." },
       { type: "tool", id: "t1", name: "Read", input: { file_path: "a" } },
       { type: "tool_result", id: "t1", ok: false, text: "no" },
@@ -115,7 +116,7 @@ describe("claudeRunner", () => {
     const events: RunEvent[] = [];
     const result = await run("answer", { answerSchema: {}, onEvent: (e) => events.push(e) });
     expect(result).toMatchObject({ status: "done", answer: { passed: false } });
-    expect(events).toEqual([]); // how the CLI takes the answer isn't something the agent did
+    expect(events.map((e) => e.type)).toEqual(["instructions"]); // how the CLI takes the answer isn't something the agent did
     expect(await run("work", { answerSchema: {} })).not.toHaveProperty("answer");
     expect(await run("answer")).not.toHaveProperty("answer");
   });
@@ -171,7 +172,7 @@ describe("claudeRunner", () => {
     const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "telos-stop-")));
     const file = path.join(folder, "pid");
     const stop = new AbortController();
-    const result = await run(`hang ${file}`, { signal: stop.signal, onEvent: () => stop.abort() });
+    const result = await run(`hang ${file}`, { signal: stop.signal, onEvent: (e) => e.type !== "instructions" && stop.abort() });
     expect(result).toEqual({ status: "stopped", text: "", tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, complete: false }, denied: [] });
     const pid = Number(readFileSync(file, "utf8"));
     await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 5000); // signal 0 only asks if it's there

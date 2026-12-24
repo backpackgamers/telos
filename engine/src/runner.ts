@@ -60,6 +60,8 @@ export interface RunRequest {
 
 /** What the agent is doing, for showing to a person. */
 export type RunEvent =
+  /** What it's told besides the prompt: its own instructions, the repo's, the goal's, and its skills. Once, when its session starts. */
+  | { type: "instructions"; text: string }
   | { type: "text"; text: string }
   | { type: "tool"; id: string; name: string; input: unknown }
   /** `id` is of the tool call it's from: several can be going at once. */

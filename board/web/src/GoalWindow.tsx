@@ -967,7 +967,7 @@ function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boole
 function PartDetail({ part, title }: { part: Part; title: string }) {
   const [tab, setTab] = useState<"log" | "told" | "findings">("log");
   const tabs: ["log" | "told" | "findings", string][] = [["log", part.busy ? "Live log" : "Log"]];
-  if (part.prompt) tabs.push(["told", "What it was told"]);
+  if (part.told.length > 0) tabs.push(["told", "What it was told"]);
   if (part.findings) tabs.push(["findings", part.kind === "approval" ? "Your feedback" : "Findings"]);
   const shown = tabs.some(([t]) => t === tab) ? tab : "log";
   return (
@@ -982,7 +982,16 @@ function PartDetail({ part, title }: { part: Part; title: string }) {
       <div className="body">
         {/* Waiting for you isn't working: the log's last line already says what it waits for. */}
         {shown === "log" && <Log events={part.events} busy={part.busy && part.tone !== "waiting"} />}
-        {shown === "told" && <pre className="block">{part.prompt}</pre>}
+        {shown === "told" && (
+          <div className="stack told">
+            {part.told.map(({ what, text }, i) => (
+              <div className="stack tight" key={i}>
+                <b className="small">{what}</b>
+                <pre className="block">{text}</pre>
+              </div>
+            ))}
+          </div>
+        )}
         {shown === "findings" && <p className="findings">{part.findings}</p>}
       </div>
     </div>

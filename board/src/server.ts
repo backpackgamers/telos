@@ -140,7 +140,7 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       return send(res, pushed.ok ? 200 : 409, pushed);
     }
     case "DELETE /projects/:":
-      return done(res, board.deleteProject(param));
+      return done(res, await board.deleteProject(param));
 
     // ---------- The library ----------
     case "GET /library":

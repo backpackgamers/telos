@@ -51,8 +51,21 @@ it("lays out each step's rounds, a part per column", () => {
   expect(one!.parts[0]!.nums).toEqual(["4 turns", "1m 05s"]);
   expect(one!.parts[1]!.findings).toBe("2 failed");
   expect(two!.parts.map((p) => p && [p.status, p.busy])).toEqual([["Done", false], ["Passed", false], ["Reviewing", true]]);
-  expect(two!.parts[2]!.prompt).toBe("Review it.");
+  expect(two!.parts[2]!.told).toEqual([{ what: "The task", text: "Review it." }]);
   expect(latestPart(view)).toEqual({ step: "build", round: 2, index: 2 });
+});
+
+it("keeps all an agent was told, in the order it reads it", () => {
+  const events = [
+    at({ type: "round_started", maxRounds: 3, ...place(1) }),
+    at({ type: "agent_started", model: "m", prompt: "Build it.", ...work(1) }),
+    at({ type: "agent", event: { type: "instructions", text: "You code." }, ...work(1) }),
+    at({ type: "agent_paused", ms: 1, tokens, denied: [], ...work(1) }),
+    at({ type: "agent_resumed", prompt: "A person answered.", ...work(1) }),
+  ];
+  const part = timeline(STEPS, events, true).steps[0]!.rounds[0]!.parts[0]!;
+  expect(part.told.map((t) => t.text)).toEqual(["You code.", "Build it.", "A person answered."]);
+  expect(logLines(part.events).map((l) => l.text).join()).not.toContain("You code.");
 });
 
 it("names each agent as the goal file does: from its events once it runs, from the file before", () => {

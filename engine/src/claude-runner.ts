@@ -57,7 +57,9 @@ export function claudeRunner({
       const folder = request.filesDir ?? (await mkdtemp(path.join(tmpdir(), "telos-run-")));
       try {
         const instructionsFile = path.join(folder, "instructions.md");
-        await writeFile(instructionsFile, instructionsFor(request));
+        const instructions = instructionsFor(request);
+        await writeFile(instructionsFile, instructions);
+        if (!session) request.onEvent?.({ type: "instructions", text: instructions });
         const args = [
           "-p",
           "--output-format=stream-json",

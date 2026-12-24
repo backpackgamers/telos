@@ -16,8 +16,8 @@ export interface Part {
   /** Such as turns and time. */
   nums: string[];
   events: GoalEvent[];
-  /** What the agent was told, when it started. */
-  prompt?: string;
+  /** What its agent was told, in order: its instructions and its task, then what came after each answer. */
+  told: { what: string; text: string }[];
   /** What a review found, or the feedback it was sent back with. */
   findings?: string;
 }
@@ -79,7 +79,7 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
   };
   const make = (step: string, index: number, kind: Part["kind"]): Part => {
     const view = views.find((v) => v.id === step)!;
-    return { kind, who: view.whos[index] ?? "", status: "", tone: "idle", busy: false, nums: [], events: [] };
+    return { kind, who: view.whos[index] ?? "", status: "", tone: "idle", busy: false, nums: [], events: [], told: [] };
   };
 
   for (const event of events) {
@@ -108,9 +108,15 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
 
     switch (event.type) {
       case "agent_started":
-        Object.assign(part, { who: event.name ?? event.agent, prompt: event.prompt, busy: true }, kind === "work" ? { status: "Working", tone: "working" } : { status: "Reviewing", tone: "reviewing" });
+        part.told.push({ what: "The task", text: event.prompt });
+        Object.assign(part, { who: event.name ?? event.agent, busy: true }, kind === "work" ? { status: "Working", tone: "working" } : { status: "Reviewing", tone: "reviewing" });
+        break;
+      case "agent":
+        // They come once it has started, but it reads them first.
+        if (event.event.type === "instructions") part.told.splice(-1, 0, { what: "Its instructions", text: event.event.text });
         break;
       case "agent_resumed":
+        part.told.push({ what: "After your answer", text: event.prompt });
         Object.assign(part, { busy: true }, kind === "work" ? { status: "Working", tone: "working" } : { status: "Reviewing", tone: "reviewing" });
         break;
       case "question_asked":

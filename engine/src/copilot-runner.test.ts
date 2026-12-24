@@ -72,6 +72,7 @@ describe("copilotRunner", () => {
     const events: RunEvent[] = [];
     const result = await run("work", { onEvent: (e) => events.push(e) });
     expect(events.filter((e) => e.type !== "tokens")).toEqual([
+      { type: "instructions", text: expect.stringMatching(/^You code\./) },
       { type: "text", text: "Looking." },
       { type: "tool", id: "t1", name: "view", input: { path: "a" } },
       { type: "tool_result", id: "t1", ok: false, text: "no" },

@@ -370,6 +370,7 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
     <div class="card" id="t-event">
       <h3>RunEvent <small>passed to onEvent</small></h3>
       <dl>
+        <dt>{ type: "instructions", text }</dt><dd>What it's told besides the prompt. Once, when its session starts</dd>
         <dt>{ type: "text", text }</dt><dd>Something the agent said</dd>
         <dt>{ type: "tool", id, name, input }</dt><dd>A tool call, by the vendor's own name</dd>
         <dt>{ type: "tool_result", id, ok, text }</dt><dd>Its result; <code>id</code> is the call's</dd>
@@ -462,7 +463,7 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
     <div class="card">
       <h3>What the engine does with each</h3>
       <dl>
-        <dt>text · tool · tool_result</dt><dd>Passes them on, for people. It decides nothing from them</dd>
+        <dt>instructions · text · tool · tool_result</dt><dd>Passes them on, for people. It decides nothing from them</dd>
         <dt>tokens</dt><dd>Passes them on, adding a reopened session's earlier tokens; checks <code>maxTokens</code>, and stops the run with <code>signal</code> if it's reached</dd>
         <dt>RunResult</dt><dd>Adds its tokens, cost and turns to the goal's; emits <code>agent_finished</code> with its fields, less <code>text</code>, <code>answer</code> and <code>session</code></dd>
       </dl>

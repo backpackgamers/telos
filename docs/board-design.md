@@ -21,7 +21,7 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
   the board, and `telos resume` can't go on with a board goal. They share the library
   and the config, not runs.
 - **The board keeps what it makes in a database:** goals, the goal file each one ran,
-  its progress, events and numbers, and the board's own state. Prompts too, but not built yet.
+  its progress, events, prompts and numbers, and the board's own state.
 - **What you write and reuse is files, in a library:** agents, one to a file, and loops,
   in `~/.telos`, or a folder of your own, such as a git repo. A repo's
   own agents and loops can be used too: in `.telos/agents` and `.telos/loops`, or a vendor's
@@ -41,7 +41,7 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
   runs/            the CLI's active goals
   history/         the CLI's archived goals
   board.db         the board's database
-  work/            the board's working folders, one per goal that has started
+  work/            the board's working folders, one per goal that can still run
   worktrees/       goals' worktrees, the CLI's too, each until its branch is deleted
   backups/         copies of board.db, from before an update changed it
   agents/          yours: kind: Agent, one to a file, in Markdown
@@ -56,7 +56,7 @@ A repo can have its own agents and loops, in `.telos/agents` and `.telos/loops`.
 | Projects | `board.db`, as Project YAML text | They hold this machine's repo paths, so they aren't for sharing (see Open questions) |
 | Goals, from Backlog on | `board.db` | Searchable, and backed up with the rest |
 | A goal's agent runs | `work/<goal-id>/` | The engine writes the agent's files there, and the agent reads its skills from it |
-| A finished goal's prompts | `board.db` | Copied in when the goal ends, then the folder is deleted. Not built yet: they stay in `work/` |
+| What each agent was told | `board.db` | The events have it, so the folder is deleted once the goal is complete |
 | The work itself | The project's repo and worktrees | Code belongs in git |
 
 ## The library
@@ -372,8 +372,8 @@ instructions:
   - Run pnpm lint before you finish.
 ```
 
-**What each run got is kept,** in its folder: the instructions in `instructions.md`, with
-the skills listed there. The board shows them under "What it was told", since the goal
+**What each run got is kept,** in its events: its instructions, with the skills listed
+there, and its prompts. The board shows them under "What it was told", since the goal
 file no longer lists everything an agent gets.
 
 ### Where telos still differs, on purpose
@@ -419,8 +419,8 @@ file no longer lists everything an agent gets.
      still open.
    - `agentRunsDir` is `work/<goal-id>/`, and `worktreesDir` the board's worktrees.
    - `signal` is what **Stop** aborts.
-4. **The end.** The board stores the result. It's also to copy the prompt files from the
-   working folder into the database and delete the folder, which isn't built yet.
+4. **The end.** The board stores the result. Once the goal is complete it deletes the
+   working folder: the events have what the agents were told.
 5. **After a restart.** A goal that was running is Needs You, "Interrupted by a restart", with **Resume**. Resuming
    gives `resolveGoal` the saved goal file and its last progress. If its working folder
    is gone, the engine's safety net goes on in a new session.
@@ -463,15 +463,14 @@ the engine's result, and running a goal clears where it was put:
 SQLite, through `node:sqlite`, which comes with Node, so nothing needs compiling. To be
 checked before search is built: that it has full-text search (FTS5).
 
-`prompts`, `goals_search` and `settings` aren't built yet:
+`goals_search` and `settings` aren't built yet:
 
 | Table | Holds |
 |---|---|
 | `projects` | Name, the Project YAML text |
 | `goals` | Title, objective, project, loop, the agent for each role, column and position, branch, the built goal file, result, tokens, cost, dates |
 | `progress` | The last `GoalState` of each goal that can be resumed |
-| `events` | Each goal's events, in order, as JSON |
-| `prompts` | Each agent run's `prompt.md`, `prompt-2.md` and `instructions.md` |
+| `events` | Each goal's events, in order, as JSON, with what each agent was told |
 | `goals_search` | Full-text search over titles, objectives and results, backlog goals included |
 | `settings` | The board's own, such as how long to keep detail |
 
@@ -560,48 +559,44 @@ the goal file, not by a lookup in the board. The look follows groundctrl's: its 
 palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, and all
 of telos's git is in `@telos/git`.
 
-**Finishing a goal**, next:
-1. **When a goal ends,** copy each agent run's prompt files into the database, and
-   delete `work/<goal id>/`. Until then those folders pile up, and "What it was told"
-   has only the first prompt. Deleting a goal (`deleteGoal`) leaves its folder too: it
-   removes only the goal's rows, events and progress.
-
 **Seeing more:**
-2. The changes and diffs of each round. The approval shows only file names. Once a goal's
+1. The changes and diffs of each round. The approval shows only file names. Once a goal's
    branch is deleted, its Changes tab shows nothing, so its final diff should be kept.
-3. Tokens on each part of a round, and on the cards.
-4. The goal file a goal would get, before it starts.
+2. Tokens on each part of a round, and on the cards.
+3. The goal file a goal would get, before it starts.
 
 **Pages in the mockups that aren't built:**
-5. Waiting: every question and approval, across projects. The nav's badge counts
+4. Waiting: every question and approval, across projects. The nav's badge counts
    them, but there's no page.
-6. Search, with FTS5, over titles, objectives and results.
-7. Settings: the library's folder, how long to keep detail,
+5. Search, with FTS5, over titles, objectives and results.
+6. Settings: the library's folder, how long to keep detail,
    backups with `VACUUM INTO`.
-8. Forms for agents and loops, beside their text. Projects have them.
+7. Forms for agents and loops, beside their text. Projects have them.
 
 **Keeping things tidy:**
-9. Keep detail for a while: drop old goals' events and prompts, but keep their
+8. Keep detail for a while: drop old goals' events and prompts, but keep their
    summaries and final diffs.
-10. Search finds the finished goals that have left the board. How long they stay, 48 hours
-    now, becomes a setting (item 7).
+9. Search finds the finished goals that have left the board. How long they stay, 48 hours
+    now, becomes a setting (item 6).
     Leave them out in the database's query, too: now every goal is read and sent, and the
     page hides the old ones. Only git knows whether a branch is gone, so the board would have
     to save that a goal has left, once it finds it has, and "Show older" would ask for those.
 
 **The CLI:**
-11. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+10. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-12. The engine doesn't save a goal's base in its progress, so the board reads it from
+11. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-13. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
+12. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
     Changes tab) both list what changed since a commit. One could use the other, if
-    item 2 needs diffs per round.
-14. A goal's Result still says which worktree its work is in after that was deleted.
+    item 1 needs diffs per round.
+13. A goal's Result still says which worktree its work is in after that was deleted.
+14. A goal ended while an agent's question waits leaves that agent's session in the vendor's
+    own folder, for Claude Code. The engine deletes one only once its agent finishes.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.

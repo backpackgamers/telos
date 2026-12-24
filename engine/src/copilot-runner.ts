@@ -80,8 +80,12 @@ export function copilotRunner({
       try {
         await prepareHome(home, configDir, tools.commands);
         const input = promptFor(request, tools, earlier !== undefined);
-        // For people to look at, as the instructions of other vendors' agents are.
-        if (request.filesDir && !earlier) await writeFile(path.join(request.filesDir, "instructions.md"), instructionsFor(request, tools));
+        if (!earlier) {
+          const instructions = instructionsFor(request, tools);
+          request.onEvent?.({ type: "instructions", text: instructions });
+          // For people to look at, as the instructions of other vendors' agents are.
+          if (request.filesDir) await writeFile(path.join(request.filesDir, "instructions.md"), instructions);
+        }
         const { used, heard, ...result } = await runCli([...(command ?? findCopilot())], argsFor(request, session, tools, earlier !== undefined), input, request, tools, session, recordWaitMs);
         kept = Boolean(keepSession) && existsSync(sessionDir(session));
         return {

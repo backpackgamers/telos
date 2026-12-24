@@ -2,6 +2,7 @@
 // in this process. What a goal does is the engine's, and what a file means is the
 // builder's: this keeps goals, builds them when they start, and waits for a person when
 // the engine asks.
+import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import {
@@ -443,12 +444,13 @@ export class Board {
   }
 
   /** Deletes it with its goals, unless one is running. */
-  deleteProject(id: string): Done {
+  async deleteProject(id: string): Promise<Done> {
     const { store } = this.#options;
     const goals = store.goals(id);
     if (goals.some((g) => this.#active.has(g.id))) return { ok: false, errors: ["stop its running goals first"] };
     store.deleteProject(id);
     for (const goal of goals) this.#emit(goal.id, { type: "removed", goalId: goal.id });
+    for (const goal of goals) await this.#deleteWork(goal.id);
     return { ok: true };
   }
 
@@ -572,6 +574,7 @@ export class Board {
       }
       if (uncommitted === "commit") await worktree?.commit(`${store.goal(id)!.name}: changes left when it was ended`);
       store.setPlace(id, "complete");
+      await this.#deleteWork(id);
     } catch (err) {
       return { ok: false, errors: [messageOf(err)] };
     } finally {
@@ -606,7 +609,16 @@ export class Board {
     }
     store.deleteGoal(id);
     this.#emit(id, { type: "removed", goalId: id });
+    await this.#deleteWork(id);
     return { ok: true };
+  }
+
+  /**
+   * Deletes its agent runs' folders, once it can't be resumed. The events have what the
+   * agents were told. Only tidying up, so it doesn't matter to the goal if it fails.
+   */
+  async #deleteWork(id: string): Promise<void> {
+    await rm(path.join(this.#options.workDir, id), { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   }
 
   /**
@@ -659,6 +671,7 @@ export class Board {
         ({ eventError: _, ...result }) => store.setOutcome(id, result),
         (err: unknown) => store.setOutcome(id, { status: "failed", message: messageOf(err) }),
       )
+      .then(() => (isComplete(store.goal(id)!) ? this.#deleteWork(id) : undefined))
       .finally(() => {
         this.#active.delete(id);
         finished();

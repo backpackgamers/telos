@@ -56,7 +56,8 @@ stays in Ready and says why, so its agents can still be changed.
   events out as rounds and log lines, only for showing. The page shares the server's
   types (`import type`), and has its own `tsconfig.json`.
 
-Each goal's agent runs get a folder in `~/.telos/work/<goal id>`, and worktrees go in
+Each goal's agent runs get a folder in `~/.telos/work/<goal id>`, deleted once the goal is
+complete or deleted: what the agents were told is in its events. Worktrees go in
 `~/.telos/worktrees`, as with the `telos` command. Settings and the library are the
 command's too: `~/.telos/config.yaml`.
 
