@@ -28,8 +28,6 @@ export const goalState = z.object({
       /** The commit the step started from: reviews are of everything since. */
       startCommit: z.string().optional(),
       round: z.int().min(1),
-      /** The commit the round started from. Not in progress saved before it was kept, nor without a worktree. */
-      roundCommit: z.string().optional(),
       /** Rounds a person gave it on top of maxRounds, by sending work back on the last one. */
       extraRounds: z.int().min(0),
       /**

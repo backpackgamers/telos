@@ -208,28 +208,45 @@ describe("goals", () => {
     expect((await t.board.goal(id))!.waiting).toMatchObject({ kind: "approval" });
   });
 
-  it("show what an approval is for: all the step did, and the last round alone", async () => {
+  it("show what each round changed, or all its step had by then, whenever", async () => {
     let n = 0;
     act = (request) => {
       writeFileSync(path.join(request.cwd, `${++n}.txt`), "x\n");
       return { answer: { reply: "Built it.", question: "" } };
     };
-    const { id } = await t.goal();
-    expect(await t.board.approvalChanges(id)).toEqual({ ok: false, errors: ["it isn't waiting for approval"] });
+    const { projectId, id } = await t.goal();
+    const changed = async (round: number, whole = false) => {
+      const found = await t.board.roundChanges(id, "build", round, { whole });
+      return found.ok ? found.files.map((f) => f.path) : found.errors;
+    };
+    expect(await changed(1)).toEqual(["it hasn't started, so it has no branch yet"]);
     await t.board.run(id);
     await t.until(id, "waiting");
-    const added = (name: string) => ({ path: name, status: "A", added: 1, deleted: 0, diff: expect.stringContaining("+x") });
-    expect(await t.board.approvalChanges(id)).toEqual({ ok: true, step: [added("1.txt")] });
+    expect(await t.board.roundChanges(id, "build", 1, { whole: false })).toEqual({ ok: true, files: [{ path: "1.txt", status: "A", added: 1, deleted: 0, diff: expect.stringContaining("+x") }] });
+    expect(await changed(2)).toEqual(["it has no such round"]);
+    t.write("worktrees/app-goals-make-it-work/mine.txt", "mine"); // a person's edit is in the round it was made in
     t.board.approve(id, { approved: false, feedback: "Another." });
     await t.until(id, "waiting");
-    expect(await t.board.approvalChanges(id)).toEqual({ ok: true, step: [added("1.txt"), added("2.txt")], round: [added("2.txt")] });
-    // Asked again after a restart, it's the same.
+    const all = [["1.txt", "mine.txt"], ["2.txt"], ["1.txt", "2.txt", "mine.txt"]];
+    const now = async () => [await changed(1), await changed(2), await changed(2, true)];
+    expect(await now()).toEqual(all);
+    // Resumed, it's the same.
     t.board.stop(id);
     await t.until(id, "stopped");
+    expect(await now()).toEqual(all);
     await t.board.run(id);
     await t.until(id, "waiting");
-    expect(await t.board.approvalChanges(id)).toMatchObject({ step: [{ path: "1.txt" }, { path: "2.txt" }], round: [{ path: "2.txt" }] });
-  });
+    expect(await now()).toEqual(all);
+    t.board.approve(id, { approved: true });
+    await t.until(id, "passed");
+    // And without its branch, while git has the commits.
+    expect(await t.board.deleteBranch(projectId, "goals/make-it-work", { force: true })).toMatchObject({ ok: true });
+    expect(await now()).toEqual(all);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: t.at("app") });
+    git("reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all");
+    git("gc", "-q", "--prune=now");
+    expect(await changed(2)).toEqual(["its branch goals/make-it-work was deleted, and git no longer has its commits"]);
+  }, 20_000);
 
   it("stop, and resume from their progress with the goal file they were built with", async () => {
     const { id } = await t.goal();

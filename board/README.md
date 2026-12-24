@@ -88,6 +88,11 @@ The folder must have the base checked out and no uncommitted changes, so the mer
 can't mix with your work. A conflict is aborted, leaving the folder as it was, and
 names the files. Merging pushes nothing.
 
+To see what one round changed, click its work under the goal's rounds and open **Changes**. An
+approval shows the diffs it's for: the whole step's, or only its last round's. The board
+reads them from git. After a branch is deleted without being merged, git still has them for a
+while, but not for good.
+
 **Delete branch** deletes a complete goal's branch and its worktree, on this computer only.
 Merging doesn't, so you can still try the work. It asks again if commits are on no other
 branch, here or pushed, or the worktree has changes that aren't committed, and says how to

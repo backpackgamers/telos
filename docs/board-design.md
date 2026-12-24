@@ -479,9 +479,9 @@ full-text search (FTS5), for when search is built: checked with Node 24 on 2026-
   changes need migrations, and fewer columns means fewer of them.
 - **Keep detail for a while, summaries forever.** Events and prompts are most of the
   size: maybe 100 to 500 KB a goal. A setting such as "keep detail for 90 days" drops
-  them from older goals, and can be "forever". What search uses stays. So does the
-  goal's final diff, since once its branch is merged or deleted, it's the only record
-  of what changed.
+  them from older goals, and can be "forever". What search uses stays. Diffs
+  are never saved: they're read from git, so they last as long as its commits. Which
+  commits a round made is in the events, so its changes go with them.
 - **Back up** with SQLite's `VACUUM INTO`, which writes one consistent file while the
   board runs. Copying `board.db` while it runs can miss what's still in its `-wal`
   file. The board copies `board.db` this way before an update changes it. Doing it from the
@@ -550,7 +550,7 @@ starter set), a loop and a team for each goal from the library's and the repo's,
 folder, the columns, and the goal window. The window has the goal's result and log, its
 limits (which can be raised, then resumed), the rounds of every step, the live log, all that each
 agent was told,
-questions and approvals, and its Changes tab: what the goal changed, with diffs, and
+what each round changed, questions, approvals with their diffs, and its Changes tab: what the goal changed, with diffs, and
 merging a complete goal's branch into its base, pushing it for a pull request, or deleting
 it with its worktree. A goal can be deleted with its branch too. Cards
 are dragged, by mouse or keyboard, to start, resume, stop and end goals. Finished
@@ -562,41 +562,37 @@ palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, 
 of telos's git is in `@telos/git`.
 
 **Seeing more:**
-1. The changes and diffs of each round, when you open one. An approval has them: the whole
-   step's, or only its last round's. Once a goal's
-   branch is deleted, its Changes tab shows nothing, so its final diff should be kept.
-2. Tokens on each part of a round, and on the cards.
-3. The goal file a goal would get, before it starts.
+1. Tokens on each part of a round, and on the cards.
+2. The goal file a goal would get, before it starts.
 
 **Pages in the mockups that aren't built:**
-4. Waiting: every question and approval, across projects. The nav's badge counts
+3. Waiting: every question and approval, across projects. The nav's badge counts
    them, but there's no page.
-5. Search, with FTS5, over titles, objectives and results.
-6. Settings: the library's folder, how long to keep detail,
+4. Search, with FTS5, over titles, objectives and results.
+5. Settings: the library's folder, how long to keep detail,
    backups with `VACUUM INTO`.
-7. Forms for agents and loops, beside their text. Projects have them.
+6. Forms for agents and loops, beside their text. Projects have them.
 
 **Keeping things tidy:**
-8. Keep detail for a while: drop old goals' events and prompts, but keep their
-   summaries and final diffs.
-9. Search finds the finished goals that have left the board. How long they stay, 7 days
-    now, becomes a setting (item 6).
+7. Keep detail for a while: drop old goals' events and prompts, but keep their
+   summaries.
+8. Search finds the finished goals that have left the board. How long they stay, 7 days
+    now, becomes a setting (item 5).
     Leave them out in the database's query, too: now every goal is read and sent, and the
     page hides the old ones. "Show older" would ask for those.
 
 **The CLI:**
-10. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+9. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-11. The engine doesn't save a goal's base in its progress, so the board reads it from
+10. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-12. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `branchChanges` (diffs, for the
-    Changes tab) both list what changed since a commit. One could use the other, if
-    item 1 needs diffs per round.
-13. A goal's Result still says which worktree its work is in after that was deleted.
+11. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
+    (diffs, for the board) both list what changed since a commit. One could use the other.
+12. A goal's Result still says which worktree its work is in after that was deleted.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.

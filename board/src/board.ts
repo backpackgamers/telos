@@ -43,6 +43,7 @@ import {
   extraRounds,
   forgetGoal,
   parseGoal,
+  roundCommits,
   checkSetup,
   resolveGoal,
   runGoal,
@@ -50,7 +51,6 @@ import {
   summarize,
   supportedRunners,
   type Approval,
-  type ApprovalRequest,
   type GoalEvent,
   type GoalStats,
   type Guardrails,
@@ -92,8 +92,7 @@ export const COLUMNS: readonly Column[] = ["backlog", "ready", "progress", "inpu
 export type Waiting =
   /** `name` is who the agent is, when its goal file says: `agent` is its key. */
   | { kind: "question"; step: string; round: number; agent: string; name?: string; question: string }
-  /** `commits` are what `approvalChanges` compares. Missing if it works in a folder as it is. */
-  | { kind: "approval"; step: string; round: number; summary: string; commits?: ApprovalRequest["commits"] };
+  | { kind: "approval"; step: string; round: number; summary: string };
 
 export interface ProjectSummary {
   id: string;
@@ -662,7 +661,7 @@ export class Board {
       },
       save: (state) => store.saveProgress(id, state),
       answer: ({ step, round, agent, name, question, signal }) => this.#ask<string>(id, active, { kind: "question", step, round, agent, ...(name && { name }), question }, signal),
-      approve: ({ step, round, summary, commits, signal }) => this.#ask<Approval>(id, active, { kind: "approval", step, round, summary, ...(commits && { commits }) }, signal),
+      approve: ({ step, round, summary, signal }) => this.#ask<Approval>(id, active, { kind: "approval", step, round, summary }, signal),
     })
       .then(
         ({ eventError: _, ...result }) => store.setOutcome(id, result),
@@ -687,20 +686,21 @@ export class Board {
   }
 
   /**
-   * What the work that waits for approval changed: since its step started, and in its last
-   * round alone, if that's not the same.
+   * What a round of a goal changed, as far as it's committed, or with `whole`, all its step
+   * had by then. Read from git, which drops the commits some time after their branch is
+   * deleted, unless they were merged.
    */
-  async approvalChanges(id: string): Promise<{ ok: true; step: FileChange[]; round?: FileChange[] } | { ok: false; errors: string[] }> {
-    const waiting = this.#active.get(id)?.waiting;
-    if (waiting?.kind !== "approval") return { ok: false, errors: ["it isn't waiting for approval"] };
+  async roundChanges(id: string, step: string, round: number, { whole }: { whole: boolean }): Promise<{ ok: true; files: FileChange[] } | { ok: false; errors: string[] }> {
     const branch = this.#branchOf(id);
     if (!branch.ok) return branch;
-    if (!waiting.commits) return { ok: false, errors: ["it works in the folder as it is, so its changes aren't known"] };
-    const { step, round, last } = waiting.commits;
+    const rounds = branch.startCommit ? roundCommits(this.#options.store.events(id), branch.startCommit).filter((r) => r.step === step) : [];
+    const its = rounds.find((r) => r.round === round);
+    if (!its) return { ok: false, errors: ["it has no such round"] };
     try {
-      return { ok: true, step: await changesBetween(branch.folder, step, last), ...(round !== undefined && round !== step && { round: await changesBetween(branch.folder, round, last) }) };
+      return { ok: true, files: await changesBetween(branch.folder, whole ? rounds[0]!.from : its.from, its.to) };
     } catch (err) {
-      return { ok: false, errors: [messageOf(err)] };
+      const gone = !(await hasBranch(branch.folder, branch.branch).catch(() => true));
+      return { ok: false, errors: [gone ? `its branch ${branch.branch} was deleted, and git no longer has its commits` : messageOf(err)] };
     }
   }
 

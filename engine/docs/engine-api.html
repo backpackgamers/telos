@@ -395,7 +395,7 @@ guardrails:
       <tr><th>onEvent</th><td><span class="pill nowait">not waited for</span></td><td>Every <code>GoalEvent</code>, in order.</td><td>The goal goes on if it throws. The first error comes back as <code>eventError</code>, since events may have been missed.</td></tr>
       <tr><th>save</th><td><span class="pill wait">waited for</span></td><td>The goal's <code>GoalState</code>, each time it changes. Plain JSON; where it's kept is the caller's choice. About ten points: see section 4's timeline.</td><td>Missing: the goal can't be resumed. If it throws, the goal fails.</td></tr>
       <tr><th>answer</th><td><span class="pill wait">waited for</span></td><td>An agent's question for a person; resolves with the answer.</td><td>Missing: the goal ends as <code>needs_input</code>, to be resumed. Waiting doesn't count towards <code>maxMinutes</code>.</td></tr>
-      <tr><th>approve</th><td><span class="pill wait">waited for</span></td><td>An approval gate: a summary, the changed files, and <code>commits</code> { step, round?, last } to show their diffs, both missing without a worktree; resolves with approved, or not with feedback.</td><td>Missing: <code>needs_input</code>, as above.</td></tr>
+      <tr><th>approve</th><td><span class="pill wait">waited for</span></td><td>An approval gate: a summary and the changed files; resolves with approved, or not with feedback.</td><td>Missing: <code>needs_input</code>, as above.</td></tr>
       <tr><th>signal</th><td><span class="pill opt">optional</span></td><td>Stops the goal, and every agent and command it started.</td><td>The goal ends as <code>stopped</code>.</td></tr>
       <tr><th>runners</th><td><span class="pill opt">optional</span></td><td>Runners by name, such as <code>claude-code</code>. Tests pass fakes.</td><td>Missing: Claude Code's and Copilot's, with the real CLIs.</td></tr>
     </tbody>
@@ -606,7 +606,7 @@ guardrails:
 
 <!-- 6. Show it -->
 <section>
-  <h2><span class="stage">6</span>Show it <small>summarize · extraRounds</small></h2>
+  <h2><span class="stage">6</span>Show it <small>summarize · roundCommits · extraRounds</small></h2>
   <p class="sub">Helpers that turn what the caller already has into numbers to show. Optional: a caller could work them out itself.</p>
   <div class="two">
     <div class="card">
@@ -793,6 +793,7 @@ const result = await runGoal(resolved.goal, {
       <tr><th>skillsSection</th><td class="sig2">(agent, skillsDir?) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>summarize</th><td class="sig2">(events) → GoalStats | undefined</td><td class="st">6 Show it</td></tr>
       <tr><th>countedTokens</th><td class="sig2">(tokens) → number</td><td class="st">4 Run, <i>inside</i></td></tr>
+      <tr><th>roundCommits</th><td class="sig2">(events, startCommit) → RoundCommits[]: the commits each round's work is between</td><td class="st">6 Show it</td></tr>
       <tr><th>extraRounds</th><td class="sig2">(current, maxRounds) → number</td><td class="st">6 Show it</td></tr>
       <tr class="grp"><td colspan="3">Types</td></tr>
       <tr><th>Goal, Workspace, Agent, Tools, Step, Gate, Guardrails</th><td class="sig2">What parseGoal makes</td><td class="st">1 Write or build</td></tr>

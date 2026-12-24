@@ -419,7 +419,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
             </div>
             <GoalPanel goal={goal} events={view.goal} />
             <Limits goal={goal} view={view.steps} />
-            <Rounds view={view} live={live} />
+            <Rounds goal={goal} view={view} live={live} />
           </>
         )}
         {tab === "changes" && <Changes goal={goal} onMerged={onMerged} />}
@@ -580,19 +580,33 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
   );
 }
 
-/** What you're approving: all the step changed, or only its last round. */
-function ApprovalChanges({ goalId, round }: { goalId: string; round: number }) {
-  const { data, error } = useFetched<Result<{ step: FileChange[]; round?: FileChange[] }>>(`/api/goals/${goalId}/approval`);
-  const [shown, setShown] = useState<"step" | "round">("step");
+interface RoundProps {
+  goal: GoalDetail;
+  step: string;
+  round: number;
+}
+
+/** What a round changed, or with `whole`, all its step had by then. Read again when more of it is committed. */
+function RoundChanges({ goal, step, round, whole = false, busy = false }: RoundProps & { whole?: boolean; busy?: boolean }) {
+  const { data, error, reload } = useFetched<Result<{ files: FileChange[] }>>(`/api/goals/${goal.id}/round?step=${encodeURIComponent(step)}&round=${round}${whole ? "&whole" : ""}`);
+  const commits = goal.events.filter((e) => e.type === "commit" && e.step === step && e.round === round).length;
+  useEffect(() => void reload(), [commits, reload]);
   if (!data) return error ? <Errors errors={[error]} /> : <Loader />;
-  if (!data.ok) return <Errors errors={data.errors} />;
+  if (!data.ok) return <p className="hint">There are no changes to show: {data.errors.join("; ")}.</p>;
+  if (busy && data.files.length === 0) return <p className="muted">Its changes show once the agent is done.</p>;
+  return <FileChanges files={data.files} />;
+}
+
+/** What you're approving: all the step changed, or only its last round. */
+function ApprovalChanges({ goal, step, round }: RoundProps) {
+  const [shown, setShown] = useState<"step" | "round">("step");
   return (
     <div className="stack tight">
       <div className="spread">
         <h4>Changed files</h4>
-        {data.round && <Tabs plain tabs={[["step", "Whole step"], ["round", `Only round ${round}`]]} value={shown} onChange={setShown} />}
+        {round > 1 && <Tabs plain tabs={[["step", "Whole step"], ["round", `Only round ${round}`]]} value={shown} onChange={setShown} />}
       </div>
-      <FileChanges key={shown} files={(shown === "round" && data.round) || data.step} />
+      <RoundChanges key={shown} goal={goal} step={step} round={round} whole={shown === "step"} />
     </div>
   );
 }
@@ -645,7 +659,7 @@ function Waiting({ goal }: { goal: GoalDetail }) {
           <p style={{ whiteSpace: "pre-wrap" }}>{waiting.summary}</p>
         </div>
       )}
-      {waiting.commits && <ApprovalChanges key={waiting.commits.last} goalId={goal.id} round={waiting.round} />}
+      {goal.plan?.branch && <ApprovalChanges goal={goal} step={waiting.step} round={waiting.round} />}
       <label className="field">
         <span>Feedback, if you send it back</span>
         <textarea className="input" rows={2} placeholder="What to change. The agent gets this in its next round." value={text} onChange={(e) => setText(e.target.value)} />
@@ -898,7 +912,7 @@ function Who({ kind, who }: { kind: Part["kind"]; who: string }) {
 }
 
 /** Each step's rounds, and the log of the part you pick. */
-function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boolean }) {
+function Rounds({ goal, view, live }: { goal: GoalDetail; view: ReturnType<typeof timeline>; live: boolean }) {
   const [picked, setPicked] = useState<{ step: string; round: number; index: number }>();
   // Follow what's going on, until you pick something.
   const shown = picked ?? latestPart(view);
@@ -957,16 +971,23 @@ function Rounds({ view, live }: { view: ReturnType<typeof timeline>; live: boole
             </div>
           </section>
           {/* Under its own step, so it's clear which step's round it is. */}
-          {part && step?.id === s.id && shown && <PartDetail part={part} title={`${view.steps.length > 1 ? `${s.id} · round` : "Round"} ${shown.round} · ${part.kind}`} />}
+          {part && step?.id === s.id && shown && (
+            <PartDetail part={part} title={`${view.steps.length > 1 ? `${s.id} · round` : "Round"} ${shown.round} · ${part.kind}`}>
+              {goal.plan?.branch && part.kind === "work" && <RoundChanges key={`${s.id} ${shown.round}`} goal={goal} step={s.id} round={shown.round} busy={part.busy} />}
+            </PartDetail>
+          )}
         </Fragment>
       ))}
     </>
   );
 }
 
-function PartDetail({ part, title }: { part: Part; title: string }) {
-  const [tab, setTab] = useState<"log" | "told" | "findings">("log");
-  const tabs: ["log" | "told" | "findings", string][] = [["log", part.busy ? "Live log" : "Log"]];
+/** `children` are what it changed, for a tab, if it's work on a branch. */
+function PartDetail({ part, title, children }: { part: Part; title: string; children?: React.ReactNode }) {
+  type Tab = "log" | "changes" | "told" | "findings";
+  const [tab, setTab] = useState<Tab>("log");
+  const tabs: [Tab, string][] = [["log", part.busy ? "Live log" : "Log"]];
+  if (children) tabs.push(["changes", "Changes"]);
   if (part.told.length > 0) tabs.push(["told", "What it was told"]);
   if (part.findings) tabs.push(["findings", part.kind === "approval" ? "Your feedback" : "Findings"]);
   const shown = tabs.some(([t]) => t === tab) ? tab : "log";
@@ -982,6 +1003,7 @@ function PartDetail({ part, title }: { part: Part; title: string }) {
       <div className="body">
         {/* Waiting for you isn't working: the log's last line already says what it waits for. */}
         {shown === "log" && <Log events={part.events} busy={part.busy && part.tone !== "waiting"} />}
+        {shown === "changes" && children}
         {shown === "told" && (
           <div className="stack told">
             {part.told.map(({ what, text }, i) => (

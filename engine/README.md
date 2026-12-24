@@ -200,9 +200,6 @@ replies: have an agent write down what the next step needs.
 - **Gates can't add to the work.** After a check or review, the folder goes back to the
   last commit, except for ignored files. A review that changed committed files ends
   the goal as `failed`. A person's changes during an approval are kept, and committed.
-- **An approval says what it's for:** `approve` gets the files the step changed, and
-  `commits`, those the step and the round started from and the last one, so the caller can
-  show the diffs.
 - **It's kept at the end**, however the goal ended. Remove it with
   `git worktree remove <path>`. A goal that continues the branch works in it again.
 - **The repo's git hooks don't run** on the engine's commits, since an agent may be
@@ -267,6 +264,8 @@ show a run later, keep its events. They're plain JSON, listed in `src/events.ts`
 - **One agent run's stats** are in its `agent_finished`: model, tokens, estimated cost,
   turns and working time. Don't add up `agent_paused` or `tokens` events: they're totals
   so far. A run that never finished has only those.
+- **What a round changed** is between two commits, which `roundCommits(events, startCommit)`
+  gives for every round. `startCommit` is in the goal's progress, under `workspace`.
 - **A goal's stats** are `summarize(events)`: tokens, estimated cost, turns and time, in total and
   by step, agent and round. It also works while the goal runs.
 - **Resuming continues the same run**, with another `goal_started`. `seq` then skips

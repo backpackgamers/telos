@@ -210,8 +210,10 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       const found = await board.changes(param);
       return send(res, 200, found);
     }
-    case "GET /goals/:/approval":
-      return send(res, 200, await board.approvalChanges(param));
+    case "GET /goals/:/round": {
+      const { searchParams: its } = url;
+      return send(res, 200, await board.roundChanges(param, its.get("step") ?? "", Number(its.get("round")), { whole: its.has("whole") }));
+    }
     case "POST /goals/:/merge": {
       const merged = await board.merge(param);
       return send(res, merged.ok ? 200 : 409, merged);

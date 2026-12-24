@@ -301,11 +301,6 @@ describe("gates", () => {
       { round: 1, summary: "coder 1", changes: ["A\t1.txt"] },
       { round: 2, summary: "coder 2", changes: ["A\t1.txt", "A\t2.txt"] },
     ]);
-    // What each round is to be compared with: the second starts where the first ended.
-    const [one, two] = asked.map((request) => request.commits!);
-    expect(one!.round).toBe(one!.step);
-    expect(two).toEqual({ step: one!.step, round: one!.last, last: expect.any(String) });
-    expect(new Set([one!.step, one!.last, two!.last]).size).toBe(3);
     expect(requests[1]?.request.prompt).toContain("## A person's feedback\n\nShorter.");
     expect(log().at(-1)).toBe("g: s1, round 2, changed during approval");
   });
