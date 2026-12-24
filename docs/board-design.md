@@ -1,8 +1,9 @@
 # Board design
 
-DRAFT, 2026-12-19, last changed 2026-12-21. The plan for a board that runs goals with the engine, and for a
-library of agents, loops and skills that the board and the `telos` command share. Its
-first version is mostly built, in `board/`: [What's left](#whats-left) says what isn't.
+DRAFT, 2026-12-19, last changed 2026-12-23. The plan for a board that runs goals with the engine, and for a
+library of agents and loops that the board and the `telos` command share. Its
+first version is mostly built, in `board/`: [What's left](#whats-left) says what isn't,
+and text here that depends on it says "not built yet".
 
 The board is a localhost app, like `d:\develop\groundctrl`: projects, goals on columns,
 and a window per goal with its rounds, log, questions and changes. Groundctrl does all
@@ -20,14 +21,14 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
   the board, and `telos resume` can't go on with a board goal. They share the library
   and the config, not runs.
 - **The board keeps what it makes in a database:** goals, the goal file each one ran,
-  its progress, events, prompts, logs and numbers, and the board's own state.
+  its progress, events and numbers, and the board's own state. Prompts too, but not built yet.
 - **What you write and reuse is files, in a library:** agents, one to a file, and loops,
-  in `~/.telos`, or a folder of your own, such as a git repo. Skills are the repo's or a
-  plugin's, and a repo's vendor agents can be used too. A goal's team says which agent
-  plays each role.
+  in `~/.telos`, or a folder of your own, such as a git repo. A repo's
+  own agents and loops can be used too: in `.telos/agents` and `.telos/loops`, or a vendor's
+  agents. Skills are the repo's or a plugin's. A goal's team says which agent plays each role.
 - **The engine never looks anything up outside the repo and the goal's plugins.** The
-  builder reads what it's given by path, finds the repo's vendor agents by name, and
-  copies them into the goal.
+  builder reads what it's given by path, finds the repo's agents by name, and copies
+  them into the goal.
 - **Dark only, to start,** in the Lagoon palette (`brand/design/palettes/lagoon.css`).
   Buttons that confirm, such as Save and Approve, are green. A light theme comes later,
   designed from a light page rather than by flipping the dark one.
@@ -36,22 +37,26 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
 
 ```
 ~/.telos/
-  config.yaml      where the library is
+  config.yaml      settings, such as another folder for the library
   runs/            the CLI's active goals
   history/         the CLI's archived goals
   board.db         the board's database
-  work/            the board's working folders, one per active goal
-  agents/          yours: kind: Agent, one to a file
-  loops/           yours: kind: Loop
+  work/            the board's working folders, one per goal that has started
+  worktrees/       goals' worktrees, the CLI's too, each until its branch is deleted
+  backups/         copies of board.db, from before an update changed it
+  agents/          yours: kind: Agent, one to a file, in Markdown
+  loops/           yours: kind: Loop, in YAML
 ```
+
+A repo can have its own agents and loops, in `.telos/agents` and `.telos/loops`.
 
 | What | Where | Why |
 |---|---|---|
-| Agents, loops, skills | `agents/` and `loops/` files | You write them, edit them in an editor, keep them in git, and share them |
+| Agents, loops | `agents/` and `loops/` files | You write them, edit them in an editor, keep them in git, and share them |
 | Projects | `board.db`, as Project YAML text | They hold this machine's repo paths, so they aren't for sharing (see Open questions) |
 | Goals, from Backlog on | `board.db` | Searchable, and backed up with the rest |
-| An active goal's agent runs | `work/<goal-id>/` | The engine writes the agent's files there, and the agent reads its skills from it |
-| A finished goal's prompts | `board.db` | Copied in when the goal ends, then the folder is deleted |
+| A goal's agent runs | `work/<goal-id>/` | The engine writes the agent's files there, and the agent reads its skills from it |
+| A finished goal's prompts | `board.db` | Copied in when the goal ends, then the folder is deleted. Not built yet: they stay in `work/` |
 | The work itself | The project's repo and worktrees | Code belongs in git |
 
 ## The library
@@ -63,7 +68,7 @@ database in it too.
 
 **It holds shared pieces of goals, and nothing else:** agents, in `agents/`, one to a
 file, and loops, in `loops/`. A goal on the board chooses an agent for each role, from
-the library's agents and the repo's vendor agents. Teams aren't kept in the library:
+the library's agents and the repo's. Teams aren't kept in the library:
 the board writes one for each goal.
 
 **No skills.** Skills belong in the repo, where every agent finds them, or in a plugin, a
@@ -106,7 +111,7 @@ telos build login --project app.yaml --loop ~/.telos/loops/build-and-review.yaml
 Built on 2026-12-21, replacing the agents files built on 2026-12-20.
 
 **A role is a part in a loop,** such as `coder` or `reviewer`. **An agent** plays it:
-one defined in telos YAML, or a vendor's agent in the repo. **A team** says which agent
+one defined in a telos agent file or in a team, or a vendor's agent in the repo. **A team** says which agent
 plays each role. The word stays "agent", as Claude Code says it: a telos agent and a
 vendor's agent are the same kind of thing, defined in different places.
 
@@ -148,15 +153,15 @@ agents:
     tools: [read, edit, shell]
     instructions: ./coder.md
   reviewer: ./strict-reviewer.md     # an agent file: a path
-  security: code-reviewer            # the repo's vendor agent: a name
+  security: code-reviewer            # the repo's agent: a name
 ```
 
 - **Fields** are an agent defined in the team, so a quick goal needs one file, as an
   agents file did.
 - **A path** is an agent file. It ends in `.md`, and starts from the team's folder.
-- **A plain name** is a vendor's agent in the repo, such as `.claude/agents/code-reviewer.md`,
-  which works at a terminal with Claude Code too. The builder translates it. Only a team
-  names one: an agent file is always telos's own.
+- **A plain name** is an agent in the repo: telos's own, in `.telos/agents/<name>.md`, or a
+  vendor's, such as `.claude/agents/code-reviewer.md`, which works at a terminal with Claude
+  Code too, and which the builder translates. Only a team names one.
 - **A team points only at agent files,** never at another team, so nothing chains.
 - **Every path starts from the file it's in:** a team's from the team's folder. The builder fills in vars and moves
   each path to start from the goal's folder, as now.
@@ -273,9 +278,9 @@ For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
    project's only. The library's `agents/` holds agent files, the starter set is two of
    them and a loop, and the board writes a team for each goal.
 3. **Built on 2026-12-21. The board and the library page:** a role picks from the
-   library's agents and the repo's vendor agents, as they are in its folder, which the
-   engine's `listRepoAgents` lists and the builder's `repoParts` finds for a project. A
-   goal keeps each choice as `{ library: <name> }` or `{ repo: <name> }`. One that can't
+   library's agents and the repo's, as they are in its folder, which the
+   builder's `repoParts` finds for a project, with the repo's loops. The lists show them by
+   folder. A goal keeps each choice as `{ library: <name> }` or `{ repo: <name> }`. One that can't
    be used says why. The library page edits agents and loops, with no skills, and the
    builder no longer reads the library's `skills/`.
 
@@ -283,10 +288,10 @@ For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
 
 1. **Tools telos has no name for** are refused, even harmless ones such as `TodoWrite`.
 2. **`Read` alone** becomes `read`, with searching files.
-3. **The board picks an agent for each role,** from the library's agents and the repo's
-   vendor agents, mixed as you like.
+3. **The board picks an agent for each role,** from the library's agents and the repo's,
+   mixed as you like.
 4. **Agents and teams,** on 2026-12-21: an agent file is one agent. A team
-   gives each role an agent: defined in it, an agent file, or the repo's vendor agent.
+   gives each role an agent: defined in it, an agent file, or one of the repo's.
    The builder takes only a team.
 5. **No teams in the library,** for now: the board writes one for each goal.
 6. **Plugins are the project's only,** not an agent's or a team's.
@@ -336,7 +341,7 @@ since the agent opens a skill by reading it: the engine refuses one without the 
 Code and Copilot do. It's for what the agent always needs: each run pays for the whole
 text. A skill's other files are still read when needed, so a skill with more than
 `SKILL.md` needs `read`. The names find a skill as now: plain in the repo,
-`<plugin>:<name>` in a plugin, and the library's through the builder.
+and `<plugin>:<name>` in a plugin.
 
 **The repo's instructions, by themselves.** The engine reads them when it resolves the
 goal, from the commit the work starts from, as it reads skills. So the same goal on the
@@ -375,7 +380,7 @@ file no longer lists everything an agent gets.
 
 - **Your own instructions and skills** stay out: they're per person, per machine and per
   vendor, and a goal run on another machine shouldn't depend on them. Name a file in
-  the goal's `instructions`, or put a skill in the library.
+  the goal's `instructions`, or put a skill in a plugin.
 - **Telos gives skills itself,** rather than turning on the vendor's `Skill` tool, since
   a skill can carry hooks and `allowed-tools` that would widen the agent.
 
@@ -400,7 +405,7 @@ file no longer lists everything an agent gets.
 ## A goal's life on the board
 
 1. **Backlog.** The goal stores only its choices: title, objective, project, loop, and
-   which library agent plays each role. Library edits reach it until it starts. A choice
+   which agent plays each role, the library's or the repo's. Edits to them reach it until it starts. A choice
    that's gone, such as a deleted agent, shows as an error on the card, and the goal
    can't start until it's changed. Groundctrl does the same.
 2. **Start.** The board builds the goal from the project's YAML, the library files and
@@ -414,8 +419,8 @@ file no longer lists everything an agent gets.
      still open.
    - `agentRunsDir` is `work/<goal-id>/`, and `worktreesDir` the board's worktrees.
    - `signal` is what **Stop** aborts.
-4. **The end.** The board copies the prompt files from the working folder into the
-   database, deletes the folder, and stores the result.
+4. **The end.** The board stores the result. It's also to copy the prompt files from the
+   working folder into the database and delete the folder, which isn't built yet.
 5. **After a restart.** A goal that was running is Needs You, "Interrupted by a restart", with **Resume**. Resuming
    gives `resolveGoal` the saved goal file and its last progress. If its working folder
    is gone, the engine's safety net goes on in a new session.
@@ -441,13 +446,18 @@ the engine's result, and running a goal clears where it was put:
   asks whether to commit them or leave them.
 - **A goal's worktree lives as long as its branch,** so the work can be tried after it's
   merged too. Merging deletes nothing: deleting the branch takes the worktree with it.
+- **Deleting a goal's branch** is for a goal in Complete, since any other can still need it. It
+  asks first if there's work to lose: commits on no other branch, here or pushed, or changes
+  that aren't committed. Deleting a goal offers to delete its branch too, whatever column it's
+  in, unless it's running. Only worktrees in the board's own folder are deleted: one
+  somewhere else is a person's.
 
 ## The database
 
 SQLite, through `node:sqlite`, which comes with Node, so nothing needs compiling. To be
-checked first: that it has full-text search (FTS5).
+checked before search is built: that it has full-text search (FTS5).
 
-A first sketch:
+`prompts`, `goals_search` and `settings` aren't built yet:
 
 | Table | Holds |
 |---|---|
@@ -468,16 +478,18 @@ A first sketch:
   of what changed.
 - **Back up** with SQLite's `VACUUM INTO`, which writes one consistent file while the
   board runs. Copying `board.db` while it runs can miss what's still in its `-wal`
-  file. The library is backed up by git.
+  file. The board copies `board.db` this way before an update changes it. Doing it from the
+  page isn't built yet. The library is files: keep it in a git repo of its own to have its
+  history.
 
 ## What changes outside the board
 
-Done, except where it says maybe:
+Done, except where it says maybe or not built yet:
 
 - **builder**
   - Takes parts as text, not only paths, so the board can build from its database. The
     CLI keeps passing paths.
-  - Takes paths only, and the repo's vendor agents by name. It once found library
+  - Takes paths only, and the repo's agents by name. It once found library
     agents and loops by plain name, and that went in step 1.
   - Once added the library to a goal's `plugins` for its skills, which went in step 1:
     the library has no skills.
@@ -485,7 +497,6 @@ Done, except where it says maybe:
     the same ones.
 - **cli**
   - Reads `library` from `config.yaml`, and passes it to the builder.
-  - Maybe: `--agents` optional again, with roles looked for in the library.
 - **engine:** exports `loadPlugin`, so the builder names the library as the engine does.
   Nothing else for a first version. Maybe later:
   - "Pause after this step", which groundctrl has. Today the engine can only stop.
@@ -501,7 +512,7 @@ agent run's prompt and instructions.
 - The columns, cards, and the goal window with its rounds grid, built from events
   with `summarize`.
 - A step's result, live log, findings, and changes with their diffs.
-- Merge and delete a branch.
+- Merge and delete a branch, with its worktree.
 - Later: pasting a plan to make goals, archiving finished cards, `telos board` to open
   it, and the tunnel with Cloudflare Access.
 
@@ -518,9 +529,7 @@ agent run's prompt and instructions.
 1. **Projects: database or files?** The database for now, since they hold this
    machine's paths. If you want them in the library too, the paths would need to be
    per machine.
-2. **What's in the first version?** Proposed: projects, the library, a goal with an
-   agent for each role, the columns, and the goal window with its log, questions,
-   approvals and changes, plus merge. Then plans, archiving, search and the tunnel.
+2. ~~What's in the first version~~ Built: [What's left](#whats-left) has the rest.
 3. ~~`--agents` optional again~~ No: the library isn't looked up by name.
 4. ~~A library agent's plain skill name~~ Built: it's the library's when the library
    has that skill, and otherwise the repo's. Gone, with the library's skills.
@@ -530,59 +539,58 @@ agent run's prompt and instructions.
 
 ## What's left
 
-Built, as of 2026-12-22: projects, the library (agents and loops as YAML, and the
-starter set), a team for each goal from the library's agents and the repo's vendor
-agents, the columns, and the goal window. The window has the goal's result and log, its
+Built, as of 2026-12-23: projects, the library (agents in Markdown, loops in YAML, and the
+starter set), a loop and a team for each goal from the library's and the repo's, listed by
+folder, the columns, and the goal window. The window has the goal's result and log, its
 limits (which can be raised, then resumed), the rounds of every step, the live log,
 questions and approvals, and its Changes tab: what the goal changed, with diffs, and
-merging a complete goal's branch into its base, or pushing it for a pull request. Cards
-are dragged to start, resume, stop and end goals. The
-project's settings switch it to another branch, new or not. The window's Goal tab shows the goal's details or
+merging a complete goal's branch into its base, pushing it for a pull request, or deleting
+it with its worktree. A goal can be deleted with its branch too. Cards
+are dragged, by mouse or keyboard, to start, resume, stop and end goals. The
+project's settings switch it to another branch, new or not, and delete branches, goals' too. The window's Goal tab shows the goal's details or
 its goal file. Cards and parts say who each agent is, by the `name` the builder puts in
 the goal file, not by a lookup in the board. The look follows groundctrl's: its Lagoon
 palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, and all
 of telos's git is in `@telos/git`.
 
 **Finishing a goal**, next:
-1. **Delete a goal's branch, and its worktree with it,** once it's complete. It asks first
-   if there's work to lose: commits that aren't merged, or changes that aren't committed.
-   Offered after merging, when deleting a goal, and in the Branches tab, which refuses
-   goals' branches now.
-2. **When a goal ends,** copy each agent run's prompt files into the database, and
+1. **When a goal ends,** copy each agent run's prompt files into the database, and
    delete `work/<goal id>/`. Until then those folders pile up, and "What it was told"
    has only the first prompt. Deleting a goal (`deleteGoal`) leaves its folder too: it
    removes only the goal's rows, events and progress.
 
 **Seeing more:**
-3. The changes and diffs of each round. The approval shows only file names.
-4. Tokens on each part of a round, and on the cards.
-5. The goal file a goal would get, before it starts.
+2. The changes and diffs of each round. The approval shows only file names. Once a goal's
+   branch is deleted, its Changes tab shows nothing, so its final diff should be kept.
+3. Tokens on each part of a round, and on the cards.
+4. The goal file a goal would get, before it starts.
 
 **Pages in the mockups that aren't built:**
-6. Waiting: every question and approval, across projects. The nav's badge counts
+5. Waiting: every question and approval, across projects. The nav's badge counts
    them, but there's no page.
-7. Search, with FTS5, over titles, objectives and results.
-8. Settings: the library's folder, how long to keep detail,
+6. Search, with FTS5, over titles, objectives and results.
+7. Settings: the library's folder, how long to keep detail,
    backups with `VACUUM INTO`.
-9. Forms for agents, loops and projects, beside their YAML.
+8. Forms for agents and loops, beside their text. Projects have them.
 
 **Keeping things tidy:**
-10. Keep detail for a while: drop old goals' events and prompts, but keep their
-    summaries and final diffs.
-11. Finished cards leave the board after a few days, and Search finds them.
+9. Keep detail for a while: drop old goals' events and prompts, but keep their
+   summaries and final diffs.
+10. Finished cards leave the board after a few days, and Search finds them.
 
 **The CLI:**
-12. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+11. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-13. The engine doesn't save a goal's base in its progress, so the board reads it from
+12. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-14. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
+13. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
     Changes tab) both list what changed since a commit. One could use the other, if
-    item 3 needs diffs per round.
+    item 2 needs diffs per round.
+14. A goal's Result still says which worktree its work is in after that was deleted.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.

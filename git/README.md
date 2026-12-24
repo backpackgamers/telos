@@ -10,7 +10,9 @@ use it; neither runs git itself.
   `readAt`, `readBytesAt`), and the branch a folder is on (`branchesOf`, `switchBranch`).
 - **`worktree.ts`, `Worktree`:** a goal's one folder for its work, on its own branch,
   outside the repo. The engine commits each round there, resets it, and lists what
-  changed. `Worktree.find` gets a branch's, and `uncommitted` what isn't committed in it. Hooks are off and commits are unsigned, since nobody is there to answer.
+  changed. `Worktree.find` gets a branch's, and `uncommitted` what isn't committed in it.
+  `Worktree.remove` deletes a branch's, only from the folder goals' worktrees are in, and
+  leaves it whole if a program has it open. Hooks are off and commits are unsigned, since nobody is there to answer.
 - **`branch.ts`:** a goal's branch once it's done. `branchChanges` lists what it
   changed, with diffs, from where the goal started; `mergeBranch` merges it into its
   base in the repo's own folder, refusing if that isn't on the base or has uncommitted

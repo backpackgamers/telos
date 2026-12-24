@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -38,7 +38,7 @@ it("switches the folder and the file together, and keeps the rest of the file", 
   git("branch", "-D", "y");
   // The folder is on it already, so only the file changes.
   expect(await switchProject({ text: TEXT, dir }, "feature/x", { create: false })).toMatchObject({ ok: true });
-  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], mainBranches: ["main"], canPush: true, unpushed: false, blocked: false });
+  expect(await projectBranches({ text: TEXT, dir })).toEqual({ ok: true, base: "main", current: "feature/x", branches: ["feature/x", "main"], inWorktrees: [], mainBranches: ["main"], canPush: true, unpushed: false, blocked: false });
 });
 
 it("writes any branch's name so it's read back the same", async () => {
@@ -109,4 +109,15 @@ it("shows what a branch has that main doesn't, and deletes it, asking when that 
   expect(await remove("side", true)).toMatchObject({ ok: false, errors: [expect.stringContaining("no branch side")] });
   git("branch", "empty");
   expect(await remove("empty")).toMatchObject({ ok: true });
+
+  // A goal's, which goes with its worktree. Not another one's.
+  git("worktree", "add", "-q", "-b", "goals/g", path.join(dir, "trees/app-goals-g"));
+  writeFileSync(path.join(dir, "trees/app-goals-g/new.txt"), "new");
+  expect(await remove("goals/g", true)).toEqual({ ok: false, errors: ["goals/g is checked out in a worktree"] });
+  const goals = (force: boolean, trees = "trees") => deleteProjectBranch(project, "goals/g", { force, worktreesDir: path.join(dir, trees) });
+  expect(await goals(true, "elsewhere")).toMatchObject({ ok: false, errors: [expect.stringContaining("switch that to another branch first")] });
+  expect(await goals(false)).toEqual({ ok: false, errors: ["its worktree has changes that aren't committed: new.txt"], asks: true });
+  expect(await goals(true)).toMatchObject({ ok: true });
+  expect(existsSync(path.join(dir, "trees/app-goals-g"))).toBe(false);
+  expect(git("branch", "--list", "goals/g")).toBe("");
 });

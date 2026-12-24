@@ -149,6 +149,21 @@ export interface GoalSummary {
   agents?: string[];
 }
 
+/** A project's branches, with those that are goals'. */
+export interface BranchesView extends ProjectBranches {
+  goals: GoalsBranch[];
+}
+
+/** A started goal's branch, while the repo has it. */
+export interface GoalsBranch {
+  id: string;
+  projectId: string;
+  title: string;
+  branch: string;
+  /** Not while the goal can still run, since it needs it. */
+  canDelete: boolean;
+}
+
 /** A passed goal with work that `base`, the branch it started from, doesn't have. */
 export interface UnmergedGoal {
   id: string;
@@ -223,7 +238,7 @@ export class Board {
   /** What `setup` last found. */
   #checked: Setup | undefined;
   readonly #active = new Map<string, Active>();
-  /** Goals being ended, which can't start meanwhile. */
+  /** Goals being ended, or deleted with their branch, which can't start meanwhile. */
   readonly #ending = new Set<string>();
   readonly #listeners = new Map<string, Set<(update: Update) => void>>();
   #folderWork: Promise<unknown> = Promise.resolve();
@@ -328,9 +343,26 @@ export class Board {
   }
 
   /** The branch a project's goals start from, the one its folder is on, and what it can switch to. */
-  async branches(id: string): Promise<({ ok: true } & ProjectBranches) | { ok: false; errors: string[] }> {
+  async branches(id: string): Promise<({ ok: true } & BranchesView) | { ok: false; errors: string[] }> {
     const project = this.#options.store.project(id);
-    return project ? projectBranches({ text: project.yaml, dir: project.folder }) : { ok: false, errors: ["there's no such project"] };
+    if (!project) return { ok: false, errors: ["there's no such project"] };
+    const found = await projectBranches({ text: project.yaml, dir: project.folder });
+    if (!found.ok) return found;
+    const there = new Set([...found.branches, ...found.inWorktrees]);
+    const goals = this.#goalBranches(project).filter((g) => there.has(g.branch));
+    return { ...found, goals: goals.map(({ row, branch }) => ({ id: row.id, projectId: row.projectId, title: row.title, branch, canDelete: this.#canDeleteBranch(row) })) };
+  }
+
+  /** The branches of every project's goals in this one's folder: two projects can have the same one. */
+  #goalBranches(project: ProjectRow): { row: GoalRow; folder: string; branch: string; base: string }[] {
+    return this.#options.store.goals().flatMap((row) => {
+      const its = this.#branchOf(row.id);
+      return its.ok && path.relative(its.folder, project.folder) === "" ? [{ row, folder: its.folder, branch: its.branch, base: its.base }] : [];
+    });
+  }
+
+  #canDeleteBranch(row: GoalRow): boolean {
+    return isComplete(row) && !this.#active.has(row.id);
   }
 
   /**
@@ -362,23 +394,25 @@ export class Board {
   }
 
   /**
-   * Deletes a branch of a project's repo, here only. Without `force`, `asks` says there's
-   * something to lose. `commit` is what it was on, to bring it back.
+   * Deletes a branch of a project's repo, here only. A goal's goes once the goal is
+   * complete, or with `deleting`, the goal being deleted, and its worktree goes with it.
+   * Without `force`, `asks` says there's something to lose. `commit` is what it was on, to
+   * bring it back.
    */
-  deleteBranch(id: string, branch: string, force: boolean): Promise<{ ok: true; commit: string } | { ok: false; errors: string[]; asks?: true }> {
-    const { store } = this.#options;
+  deleteBranch(id: string, branch: string, { force, deleting }: { force: boolean; deleting?: string }): Promise<{ ok: true; commit: string } | { ok: false; errors: string[]; asks?: true }> {
+    const { store, worktreesDir } = this.#options;
     return this.#inFolder(async () => {
       const project = store.project(id);
       if (!project) return { ok: false, errors: ["there's no such project"] };
+      const goals = this.#goalBranches(project);
+      const its = goals.filter((g) => g.branch === branch);
+      const needs = its.find(({ row }) => row.id !== deleting && !this.#canDeleteBranch(row));
+      if (needs) return { ok: false, errors: [`the goal "${needs.row.title}" needs it until it's complete`] };
       const reasons: string[] = [];
-      // Every project's: two can have the same folder.
-      for (const goal of store.goals()) {
-        const its = this.#branchOf(goal.id);
-        if (!its.ok || path.relative(its.folder, project.folder) !== "") continue;
-        if (its.branch === branch) return { ok: false, errors: [`it's the branch of the goal "${goal.title}", which needs it`] };
-        if (its.base === branch && !(await isMerged(its.folder, its.branch, branch))) reasons.push(`the goal "${goal.title}" started from it and isn't merged into it`);
+      for (const goal of goals) {
+        if (goal.base === branch && !(await isMerged(goal.folder, goal.branch, branch))) reasons.push(`the goal "${goal.row.title}" started from it and isn't merged into it`);
       }
-      return deleteProjectBranch({ text: project.yaml, dir: project.folder }, branch, { force, reasons });
+      return deleteProjectBranch({ text: project.yaml, dir: project.folder }, branch, { force, reasons, ...(its.length > 0 && { worktreesDir }) });
     });
   }
 
@@ -509,7 +543,7 @@ export class Board {
    */
   async #end(id: string, uncommitted: "commit" | "leave" | undefined): Promise<Moved> {
     const { store } = this.#options;
-    if (this.#ending.has(id)) return { ok: false, errors: ["it's being ended already"] };
+    if (this.#ending.has(id)) return { ok: false, errors: ["it's being ended or deleted already"] };
     this.#ending.add(id);
     try {
       const its = this.#branchOf(id);
@@ -539,10 +573,30 @@ export class Board {
     return { ok: true };
   }
 
-  /** Deletes it with its events, unless it's running. */
-  deleteGoal(id: string): Done {
+  /**
+   * Deletes it with its events, unless it's running. With `branch`, its branch and worktree
+   * go first, if they're there, and without `force` it `asks` if they have something to lose.
+   */
+  async deleteGoal(id: string, { branch = false, force = false }: { branch?: boolean; force?: boolean } = {}): Promise<{ ok: true } | { ok: false; errors: string[]; asks?: true }> {
+    const { store } = this.#options;
     if (this.#active.has(id)) return { ok: false, errors: ["stop it first"] };
-    this.#options.store.deleteGoal(id);
+    if (this.#ending.has(id)) return { ok: false, errors: ["it's being ended or deleted already"] };
+    const its = this.#branchOf(id);
+    if (branch && its.ok) {
+      // So it can't be resumed while its worktree goes.
+      this.#ending.add(id);
+      try {
+        if (await hasBranch(its.folder, its.branch)) {
+          const deleted = await this.deleteBranch(store.goal(id)!.projectId, its.branch, { force, deleting: id });
+          if (!deleted.ok) return deleted;
+        }
+      } catch (err) {
+        return { ok: false, errors: [messageOf(err)] };
+      } finally {
+        this.#ending.delete(id);
+      }
+    }
+    store.deleteGoal(id);
     this.#emit(id, { type: "removed", goalId: id });
     return { ok: true };
   }
@@ -606,9 +660,10 @@ export class Board {
   }
 
   /** What a started goal's branch changed since it left its base, and whether the base has it. */
-  async changes(id: string): Promise<{ ok: true; changes: BranchChanges } | { ok: false; errors: string[] }> {
+  async changes(id: string): Promise<{ ok: true; changes: BranchChanges } | { ok: false; errors: string[]; gone?: true }> {
     const branch = this.#branchOf(id);
     if (!branch.ok) return branch;
+    if (!(await hasBranch(branch.folder, branch.branch))) return { ok: false, errors: [`its branch ${branch.branch} was deleted`], gone: true };
     const found = await branchChanges(branch.folder, branch.branch, branch.base, branch.startCommit);
     return found.ok ? found : { ok: false, errors: [found.error] };
   }

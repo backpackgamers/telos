@@ -1,5 +1,5 @@
 // The one folder a goal's work happens in. Every step, round and gate uses it.
-import { mkdir, realpath } from "node:fs/promises";
+import { mkdir, realpath, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { gitOrThrow } from "./run.ts";
 
@@ -18,6 +18,9 @@ export interface WorktreeSource {
  * change a repo's hooks. A goal's checks are its gates.
  */
 const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+
+/** Links in it are deleted, not what they point to. */
+const REMOVE = { recursive: true, force: true, maxRetries: 5 };
 
 export class Worktree {
   readonly path: string;
@@ -66,6 +69,36 @@ export class Worktree {
     const folder = await worktreeOf(repo, branch);
     if (folder === undefined || !(await sameFolder(folder, folder)) || (await sameFolder(folder, repo))) return undefined;
     return new Worktree(folder, branch);
+  }
+
+  /**
+   * Deletes the worktree a goal's branch has in `worktreesDir`, if any, with what isn't
+   * committed there. One anywhere else is a person's own, so it throws.
+   */
+  static async remove(repo: string, branch: string, worktreesDir: string): Promise<void> {
+    const folder = await worktreeOf(repo, branch);
+    if (folder === undefined) return;
+    const inDir = path.relative(worktreesDir, path.dirname(folder)) === "" || (await sameFolder(worktreesDir, path.dirname(folder)));
+    if (!inDir) throw new Error(`branch "${branch}" is checked out in ${folder}; switch that to another branch first`);
+
+    // Moved away first: Windows refuses that while a program has it open, so it's never half deleted.
+    const leaving = `${folder}.deleting`;
+    await rm(leaving, REMOVE);
+    const moved = await rename(folder, leaving).then(
+      () => true,
+      (err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT") return false; // deleted by hand, so only git still knows it
+        throw new Error(`couldn't delete ${folder} (${err.code}): close what has it open, such as an editor or a terminal`);
+      },
+    );
+    try {
+      await gitOrThrow(repo, ["worktree", "remove", "--force", folder]);
+    } catch (err) {
+      if (moved) await rename(leaving, folder);
+      throw err;
+    }
+    // Not by git, which leaves a folder that has junctions in it, as pnpm's node_modules do.
+    await rm(leaving, REMOVE);
   }
 
   /** The files with changes that aren't committed, new ones too. */

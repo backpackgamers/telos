@@ -131,7 +131,7 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     }
     case "DELETE /projects/:/branch": {
       const { branch, force } = await body(req);
-      const deleted = await board.deleteBranch(param, text(branch, "branch"), force === true);
+      const deleted = await board.deleteBranch(param, text(branch, "branch"), { force: force === true });
       return send(res, deleted.ok ? 200 : 409, deleted);
     }
     case "POST /projects/:/push": {
@@ -192,8 +192,10 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       }
       return done(res, board.setLimits(param, limits));
     }
-    case "DELETE /goals/:":
-      return done(res, board.deleteGoal(param));
+    case "DELETE /goals/:": {
+      const { branch, force } = await body(req);
+      return done(res, await board.deleteGoal(param, { branch: branch === true, force: force === true }), 409);
+    }
     case "GET /goals/:/updates":
       return streamGoal(board, param, req, res);
     case "POST /goals/:/move": {
@@ -206,7 +208,7 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       return done(res, await board.run(param));
     case "GET /goals/:/changes": {
       const found = await board.changes(param);
-      return send(res, found.ok ? 200 : 400, found);
+      return send(res, 200, found);
     }
     case "POST /goals/:/merge": {
       const merged = await board.merge(param);

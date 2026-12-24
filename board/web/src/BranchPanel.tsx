@@ -1,14 +1,14 @@
 // The branch a project's goals start from. What's done here is done to the repo at once,
 // unlike the project's other settings, which wait to be saved.
 import { useState } from "react";
-import { send, type ProjectBranches, type ProjectSummary, type UnmergedGoal } from "./api.ts";
+import { send, type BranchesView, type ProjectSummary, type UnmergedGoal } from "./api.ts";
 import { BranchList } from "./BranchList.tsx";
 import { href } from "./router.ts";
 import { Errors, Icon, Pushed } from "./ui.tsx";
 
 interface Props {
   project: ProjectSummary;
-  found: ProjectBranches;
+  found: BranchesView;
   /** The project's settings have changes to save, which switching would write over. */
   unsaved: boolean;
   /** The project's file has a new base. */

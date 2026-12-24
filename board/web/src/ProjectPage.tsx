@@ -39,7 +39,7 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
     if (done.ok) await reload();
   };
   // None for a project without worktrees, or whose file has mistakes.
-  const branching = branches.data?.ok && { project, found: branches.data, unsaved: yaml !== project.yaml, switched: async (text: string) => (write(text), await reload()), reload: reloadBranches };
+  const branching = branches.data?.ok && { project, found: branches.data, unsaved: yaml !== project.yaml, switched: async (text: string) => (write(text), await reload()), reload: async () => void (await Promise.all([reloadBranches(), unmerged.reload()])) };
   // The first time. Without worktrees there's no bar to wait for.
   const branchesLoading = read.ok && read.sections.workspace["isolation"] === "worktree" && ((!branches.data && !branches.error) || (branches.data?.ok === true && !unmerged.data && !unmerged.error));
   const undo = () => (setName(project.name), setYaml(project.yaml), setErrors(undefined));

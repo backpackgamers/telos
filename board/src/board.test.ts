@@ -252,7 +252,7 @@ describe("goals", () => {
     expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "First", "Second"]);
     await t.board.moveGoal(ids[1]!, "backlog", { before: ids[0]! });
     expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "Second", "First"]);
-    expect(t.board.deleteGoal(ids[1]!)).toEqual({ ok: true });
+    expect(await t.board.deleteGoal(ids[1]!)).toEqual({ ok: true });
     expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "First"]);
   });
 });
@@ -399,7 +399,7 @@ describe("a passed goal", () => {
     const id = await passed();
     const { id: projectId } = t.board.projects()[0]!;
     expect(await t.board.switchProject(projectId, "feature", { create: true })).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature\n") });
-    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], mainBranches: ["main"], canPush: true, unpushed: false, blocked: false });
+    expect(await t.board.branches(projectId)).toEqual({ ok: true, base: "feature", current: "feature", branches: ["feature", "main"], inWorktrees: ["goals/make-it-work"], mainBranches: ["main"], canPush: true, unpushed: false, blocked: false, goals: [expect.objectContaining({ id, branch: "goals/make-it-work" })] });
     expect(await t.board.pushProject(projectId)).toMatchObject({ ok: false, errors: [expect.stringContaining("no remote")] });
     expect(t.board.projects()[0]!.yaml).toContain("base: feature\n");
     // One that started before keeps its base.
@@ -409,19 +409,64 @@ describe("a passed goal", () => {
     expect(await t.board.switchProject("nope", "x", { create: true })).toEqual({ ok: false, errors: ["there's no such project"] });
   });
 
-  it("keeps its branch from being deleted, and asks before deleting one it started from", async () => {
+  it("keeps its branch until it's complete, and asks before deleting one it started from", async () => {
     const { projectId, id } = await t.goal();
     await t.board.switchProject(projectId, "feature", { create: true });
     await t.board.moveGoal(id, "ready");
     await t.until(id, "waiting");
+    const its = { id, projectId, title: "Make it work", branch: "goals/make-it-work" };
+    expect(await t.board.branches(projectId)).toMatchObject({ goals: [{ ...its, canDelete: false }] });
+    expect(await t.board.deleteBranch(projectId, "goals/make-it-work", { force: true })).toEqual({ ok: false, errors: ['the goal "Make it work" needs it until it\'s complete'] });
     t.board.approve(id, { approved: true });
     await t.until(id, "passed");
-    expect(await t.board.deleteBranch(projectId, "goals/make-it-work", true)).toEqual({ ok: false, errors: ['it\'s the branch of the goal "Make it work", which needs it'] });
-    expect(await t.board.deleteBranch(projectId, "feature", true)).toMatchObject({ ok: false, errors: [expect.stringContaining("goals start from feature")] });
+    expect(await t.board.branches(projectId)).toMatchObject({ goals: [{ ...its, canDelete: true }] });
+    expect(await t.board.deleteBranch(projectId, "feature", { force: true })).toMatchObject({ ok: false, errors: [expect.stringContaining("goals start from feature")] });
     await t.board.switchProject(projectId, "main", { create: false });
-    expect(await t.board.deleteBranch(projectId, "feature", false)).toEqual({ ok: false, errors: ['the goal "Make it work" started from it and isn\'t merged into it'], asks: true });
-    expect(await t.board.deleteBranch(projectId, "feature", true)).toMatchObject({ ok: true, commit: expect.any(String) });
+    expect(await t.board.deleteBranch(projectId, "feature", { force: false })).toEqual({ ok: false, errors: ['the goal "Make it work" started from it and isn\'t merged into it'], asks: true });
+    expect(await t.board.deleteBranch(projectId, "feature", { force: true })).toMatchObject({ ok: true, commit: expect.any(String) });
     expect(await t.board.branches(projectId)).toMatchObject({ branches: ["main"] });
+  });
+
+  it("has its branch deleted with its worktree, asking first if there's work to lose", async () => {
+    const id = await passed();
+    const { projectId } = (await t.board.goal(id))!;
+    const remove = (force: boolean) => t.board.deleteBranch(projectId, "goals/make-it-work", { force });
+    expect(await remove(false)).toEqual({ ok: false, errors: [expect.stringContaining("on no other branch, here or pushed")], asks: true });
+    await t.board.merge(id);
+    t.write("worktrees/app-goals-make-it-work/mine.txt", "mine");
+    expect(await remove(false)).toEqual({ ok: false, errors: ["its worktree has changes that aren't committed: mine.txt"], asks: true });
+    expect(existsSync(t.at("worktrees/app-goals-make-it-work/mine.txt"))).toBe(true);
+    expect(await remove(true)).toEqual({ ok: true, commit: app("rev-parse", "main") });
+    expect(existsSync(t.at("worktrees/app-goals-make-it-work"))).toBe(false);
+    expect(app("branch", "--list", "goals/*")).toBe("");
+    // The goal stays, without changes to show.
+    expect(await t.board.changes(id)).toEqual({ ok: false, errors: ["its branch goals/make-it-work was deleted"], gone: true });
+    expect(await t.board.branches(projectId)).toMatchObject({ goals: [] });
+    expect(await t.board.deleteGoal(id, { branch: true })).toEqual({ ok: true }); // nothing left to ask about
+  });
+
+  it("can be deleted with its branch and worktree, or without them", async () => {
+    const { id, projectId } = await t.goal();
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    expect(await t.board.deleteGoal(id, { branch: true, force: true })).toEqual({ ok: false, errors: ["stop it first"] });
+    t.board.stop(id);
+    await t.until(id, "stopped");
+    expect(await t.board.deleteGoal(id, { branch: true })).toMatchObject({ ok: false, asks: true });
+    expect(await t.board.goal(id)).toBeDefined();
+    expect(await t.board.deleteGoal(id, { branch: true, force: true })).toEqual({ ok: true });
+    expect(await t.board.goal(id)).toBeUndefined();
+    expect(existsSync(t.at("worktrees/app-goals-make-it-work"))).toBe(false);
+    expect(app("branch", "--list", "goals/*")).toBe("");
+
+    const other = await t.board.addGoal({ projectId, title: "Other", objective: "x", loop: { library: "build-approve" }, roles: { coder: { library: "coder" } } });
+    if (!other.ok) throw new Error(other.errors.join());
+    await t.board.moveGoal(other.id, "ready");
+    await t.until(other.id, "waiting");
+    await t.board.moveGoal(other.id, "stopped");
+    expect(await t.board.deleteGoal(other.id)).toEqual({ ok: true });
+    expect(app("branch", "--list", "goals/*")).toContain("goals/other");
+    expect(existsSync(t.at("worktrees/app-goals-other"))).toBe(true);
   });
 
   it("waits in Ready, saying why, while its project requires a feature branch and is on main", async () => {

@@ -1,7 +1,7 @@
 // The branch a project's goals start from: its file's `base`, and the branch its folder is
 // on. Switching changes both, since goals branch from one and are merged in the other.
 import { parseFile } from "@telos/engine";
-import { branchChanges, branchesOf, commitsOnlyOn, defaultBranch, deleteBranch, hasUnpushed, isMainBranch, mainBranchFor, pushBranch, pushSquashed, switchBranch, type BranchChanges } from "@telos/git";
+import { branchChanges, branchesOf, commitsOnlyOn, defaultBranch, deleteBranch, hasUnpushed, isMainBranch, mainBranchFor, pushBranch, pushSquashed, switchBranch, Worktree, type BranchChanges } from "@telos/git";
 import { editProject } from "./project-edit.ts";
 import { repoOf } from "./repo-of.ts";
 import { PROJECT, type ProjectFile } from "./sources.ts";
@@ -19,6 +19,8 @@ export interface ProjectBranches {
   current?: string;
   /** What the project can switch to. */
   branches: string[];
+  /** Those checked out in a worktree, as goals' are, so it can't. */
+  inWorktrees: string[];
   /** Those that are the repo's main branch, which aren't deleted or compared here. */
   mainBranches: string[];
   /** The remote's default branch, if git knows it: where a new one usually starts. */
@@ -86,23 +88,38 @@ export async function projectChanges(project: ProjectText, branch: string): Prom
 /**
  * Deletes a branch of the project's repo, here only. One with commits that are nowhere else
  * needs `force`, as does one with `reasons` of the caller's: `asks` says so. Not the main branch, nor one the project is on.
+ * A goal's branch goes with its worktree, which is in `worktreesDir`: changes that aren't
+ * committed there need `force` too. Without `worktreesDir`, one in a worktree is refused.
  */
 export async function deleteProjectBranch(
   project: ProjectText,
   branch: string,
-  { force, reasons = [] }: { force: boolean; reasons?: string[] },
+  { force, reasons = [], worktreesDir }: { force: boolean; reasons?: string[]; worktreesDir?: string },
 ): Promise<{ ok: true; commit: string } | { ok: false; errors: string[]; asks?: true }> {
   const repo = baseOf(project);
   if (!repo.ok) return repo;
   const { root, base } = repo;
-  const { branches, current } = await branchesOf(root);
+  const { branches, current, inWorktrees } = await branchesOf(root);
   if (await isMainBranch(root, `refs/heads/${branch}`)) return { ok: false, errors: [`${branch} is the repo's main branch`] };
   if (branch === base) return { ok: false, errors: [`goals start from ${branch}: switch the project to another first`] };
   if (branch === current) return { ok: false, errors: [`the project folder is on ${branch}: switch to another first`] };
-  if (!branches.includes(branch)) return { ok: false, errors: [`the repo has no branch ${branch}, or it's checked out in a worktree`] };
+  if (worktreesDir === undefined && inWorktrees.includes(branch)) return { ok: false, errors: [`${branch} is checked out in a worktree`] };
+  if (![...branches, ...inWorktrees].includes(branch)) return { ok: false, errors: [`the repo has no branch ${branch}`] };
   const only = await commitsOnlyOn(root, branch);
-  const why = [...(only > 0 ? [`${only} commit${only === 1 ? " is" : "s are"} on no other branch, here or pushed`] : []), ...reasons];
+  const files = (await (await Worktree.find(root, branch))?.uncommitted()) ?? [];
+  const why = [
+    ...(only > 0 ? [`${only} commit${only === 1 ? " is" : "s are"} on no other branch, here or pushed`] : []),
+    ...(files.length > 0 ? [`its worktree has changes that aren't committed: ${files.slice(0, 5).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}`] : []),
+    ...reasons,
+  ];
   if (why.length > 0 && !force) return { ok: false, errors: why, asks: true };
+  if (worktreesDir !== undefined) {
+    try {
+      await Worktree.remove(root, branch, worktreesDir);
+    } catch (err) {
+      return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+    }
+  }
   const deleted = await deleteBranch(root, branch);
   return deleted.ok ? deleted : { ok: false, errors: [deleted.error] };
 }

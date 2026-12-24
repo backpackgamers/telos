@@ -103,7 +103,7 @@ it("runs a goal from the page, and streams it", async () => {
   expect((await send("PATCH", `/api/goals/${id}/limits`, { maxMinutes: "90" })).status).toBe(400);
   expect(await json(send("PATCH", `/api/goals/${id}/limits`, { maxRounds: 0 }))).toEqual({ ok: false, errors: ["maxRounds must be at least 1"] });
   expect((await post(`/api/goals/${id}/merge`)).status).toBe(200);
-  expect((await fetch(`${base}/api/goals/nope/changes`)).status).toBe(400);
+  expect(await json(fetch(`${base}/api/goals/nope/changes`))).toMatchObject({ ok: false });
   expect((await post("/api/goals/nope/merge")).status).toBe(409);
   expect(await json(post(`/api/projects/${projectId}/branch`, { branch: "feature", create: true, from: "main" }))).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature") });
   expect(await json(fetch(`${base}/api/projects/${projectId}/branches`))).toMatchObject({ ok: true, base: "feature", current: "feature" });

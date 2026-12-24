@@ -28,12 +28,13 @@ export async function hasBranch(folder: string, branch: string): Promise<boolean
   return (await runGit(folder, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).ok;
 }
 
-/** The branch `folder` is on, and those it could be on: not ones checked out in another worktree, as goals' are. */
-export async function branchesOf(folder: string): Promise<{ current?: string; branches: string[] }> {
+/** The branch `folder` is on, those it could be on, and those it can't, since they're checked out in another worktree, as goals' are. */
+export async function branchesOf(folder: string): Promise<{ current?: string; branches: string[]; inWorktrees: string[] }> {
   const out = (await git(folder, ["for-each-ref", "--format=%(HEAD)%09%(refname:lstrip=2)%09%(worktreepath)", "refs/heads"])) ?? "";
   const all = out.split(/\r?\n/).filter(Boolean).map((line) => line.split("\t") as [head: string, name: string, worktree: string]);
   const current = all.find(([head]) => head === "*")?.[1];
-  return { ...(current !== undefined && { current }), branches: all.filter(([head, , worktree]) => head === "*" || !worktree).map(([, name]) => name) };
+  const free = ([head, , worktree]: (typeof all)[number]) => head === "*" || !worktree;
+  return { ...(current !== undefined && { current }), branches: all.filter(free).map(([, name]) => name), inWorktrees: all.filter((b) => !free(b)).map(([, name]) => name) };
 }
 
 /**

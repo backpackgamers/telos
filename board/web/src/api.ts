@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats, Setup } from "@telos/engine";
 import type { RepoParts } from "@telos/builder";
-import type { GoalDetail, GoalSummary, LibraryView, ProjectBranches, ProjectSummary, Choice, UnmergedGoal, Update, Used } from "../../src/board.ts";
+import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, UnmergedGoal, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
@@ -52,7 +52,7 @@ export const useSetup = () => useFetched<Setup>("/api/setup");
 /** The agents and loops in a project's repo, which a goal can choose. */
 export const useRepoParts = (projectId: string) => useFetched<Result<RepoParts>>(`/api/projects/${projectId}/repo`);
 /** The branch a project's goals start from, and what it can switch to. */
-export const useBranches = (projectId: string) => useFetched<Result<ProjectBranches>>(`/api/projects/${projectId}/branches`);
+export const useBranches = (projectId: string) => useFetched<Result<BranchesView>>(`/api/projects/${projectId}/branches`);
 /** A project's passed goals that are still to be merged. */
 export function useUnmerged(projectId: string, goals: GoalSummary[]) {
   const found = useFetched<UnmergedGoal[]>(`/api/projects/${projectId}/unmerged`);
@@ -70,6 +70,21 @@ export function useOnReturn(reload: () => Promise<void>): void {
     addEventListener("focus", again);
     return () => removeEventListener("focus", again);
   }, [reload]);
+}
+
+/**
+ * Deletes a branch on this computer, with its worktree if it's a goal's. Asks you first, and
+ * again if the server says there's something to lose. Undefined if you say no.
+ */
+export async function deleteBranch(projectId: string, branch: string, { goals }: { goals: boolean }): Promise<Result<{ text: string }> | undefined> {
+  if (!confirm(`Delete the branch ${branch}${goals ? " and its worktree" : ""} on this computer? A pushed branch stays on the remote.`)) return undefined;
+  const ask = (force: boolean) => send<{ commit: string }>("DELETE", `/api/projects/${projectId}/branch`, { branch, force });
+  let done = await ask(false);
+  if (!done.ok && "asks" in done) {
+    if (!confirm(`${branch} has work you could lose:\n\n${done.errors.map((e) => `- ${e}`).join("\n")}\n\nDelete it anyway?`)) return undefined;
+    done = await ask(true);
+  }
+  return done.ok ? { ok: true, text: `Deleted ${branch}. To bring the branch back: git branch ${branch} ${done.commit.slice(0, 10)}` } : done;
 }
 
 export const nameOf = (choice: Choice) => ("library" in choice ? choice.library : choice.repo);

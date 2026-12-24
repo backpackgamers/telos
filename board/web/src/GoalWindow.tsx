@@ -1,7 +1,8 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { choiceText, nameOf, send, useFetched, useGoal, useRepoParts, type BranchChanges, type GoalDetail, type Library, type LibraryView, type ProjectSummary, type Result, type Choice } from "./api.ts";
+import { choiceText, deleteBranch, nameOf, send, useFetched, useGoal, useRepoParts, type BranchChanges, type GoalDetail, type Library, type LibraryView, type ProjectSummary, type Result, type Choice } from "./api.ts";
+import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
 import { latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
@@ -338,6 +339,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
     setErrors(done.ok ? undefined : done.errors);
   };
   const [ending, setEnding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const canEnd = goal.moves.includes("complete");
   const canResume = !live && goal.column !== "complete";
   const started = goal.events[0]?.at;
@@ -357,8 +359,13 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
                   Stop
                 </button>
               )}
+              {!live && (
+                <button className="btn small danger" onClick={() => (setDeleting(true), setEnding(false))} disabled={deleting}>
+                  Delete
+                </button>
+              )}
               {canEnd && (
-                <button className="btn small" onClick={() => setEnding(true)} disabled={ending}>
+                <button className="btn small" onClick={() => (setEnding(true), setDeleting(false))} disabled={ending}>
                   End goal
                 </button>
               )}
@@ -382,6 +389,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
       </header>
       <div className="scroll">
         <Errors errors={errors} />
+        {deleting && !live && <DeleteGoal goal={goal} onDeleted={() => (onClose(), void onMerged())} onClose={() => setDeleting(false)} />}
         {ending && canEnd && <EndGoal goal={goal} onClose={() => setEnding(false)} />}
         {tab === "loop" && (
           <>
@@ -489,7 +497,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
   );
 }
 
-/** What the goal's branch changed since it left its base, and merging or pushing it once it's complete. */
+/** What the goal's branch changed since it left its base, and merging, pushing or deleting it once it's complete. */
 function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise<void> }) {
   const found = useFetched<Result<{ changes: BranchChanges }>>(`/api/goals/${goal.id}/changes`);
   const [merging, setMerging] = useState<{ busy?: boolean; done?: string; link?: string; error?: string; files?: string[] }>({});
@@ -497,7 +505,17 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
   // A running goal commits each round.
   useEffect(() => void reload(), [goal.status, goal.events.length, reload]);
   if (!found.data) return found.error ? <Errors errors={[found.error]} /> : <Loader />;
-  if (!found.data.ok) return <Errors errors={found.data.errors} />;
+  if (!found.data.ok) {
+    if (!("gone" in found.data)) return <Errors errors={found.data.errors} />;
+    return (
+      <section className="panel">
+        <div className="body stack">
+          {merging.done && <Pushed text={merging.done} link={undefined} />}
+          <p className="hint">There are no changes to show: {found.data.errors.join("; ")}.</p>
+        </div>
+      </section>
+    );
+  }
   const { changes } = found.data;
   const merge = async () => {
     if (!confirm(`Merge ${changes.branch} into ${changes.base}, in the project folder?`)) return;
@@ -515,6 +533,12 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
     if (pushed.ok) setMerging({ done: `Pushed ${changes.branch} to ${pushed.remote}.`, ...(pushed.link && { link: pushed.link }) });
     else setMerging({ error: pushed.errors.join("; ") });
   };
+  const remove = async () => {
+    setMerging({ busy: true });
+    const deleted = await deleteBranch(goal.projectId, changes.branch, { goals: true });
+    if (deleted) await Promise.all([reload(), onMerged()]);
+    setMerging(!deleted ? {} : deleted.ok ? { done: deleted.text } : { error: deleted.errors.join("; ") });
+  };
 
   return (
     <section className="panel">
@@ -522,14 +546,21 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
         <h3>
           {changes.merged ? `Merged into ${changes.base}` : `${changes.commits} commit${changes.commits === 1 ? "" : "s"} on ${changes.branch} that ${changes.base} doesn't have`}
         </h3>
-        {goal.column === "complete" && !changes.merged && (
+        {goal.column === "complete" && (
           <div className="row">
-            <button className="btn small" onClick={push} disabled={merging.busy}>
-              Push branch
+            <button className="btn small danger" onClick={remove} disabled={merging.busy}>
+              Delete branch
             </button>
-            <button className="btn small primary confirm" onClick={merge} disabled={merging.busy}>
-              Merge into {changes.base}
-            </button>
+            {!changes.merged && (
+              <>
+                <button className="btn small" onClick={push} disabled={merging.busy}>
+                  Push branch
+                </button>
+                <button className="btn small primary confirm" onClick={merge} disabled={merging.busy}>
+                  Merge into {changes.base}
+                </button>
+              </>
+            )}
           </div>
         )}
       </header>

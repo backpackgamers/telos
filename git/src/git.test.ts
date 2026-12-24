@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -68,6 +68,47 @@ test("finds a branch's worktree, and what isn't committed in it", async () => {
   expect(await Worktree.find(repo, "goals/g")).toBeUndefined();
 });
 
+test("removes a branch's worktree, and nothing outside it", async () => {
+  const worktrees = path.join(dir, "worktrees");
+  const { worktree } = await worked();
+  // As pnpm's node_modules have, which git leaves behind.
+  mkdirSync(path.join(dir, "store"));
+  write(dir, "store/kept.txt", "kept\n");
+  symlinkSync(path.join(dir, "store"), path.join(worktree.path, "linked"), "junction");
+  write(worktree.path, "a.txt", "not committed\n");
+
+  await expect(Worktree.remove(repo, "goals/g", path.join(dir, "others"))).rejects.toThrow("switch that to another branch first");
+  await expect(Worktree.remove(repo, "main", worktrees)).rejects.toThrow("switch that to another branch first"); // the repo's own folder
+  git("worktree", "lock", worktree.path);
+  await expect(Worktree.remove(repo, "goals/g", worktrees)).rejects.toThrow("locked");
+  expect(readFileSync(path.join(worktree.path, "a.txt"), "utf8")).toBe("not committed\n");
+  git("worktree", "unlock", worktree.path);
+
+  await Worktree.remove(repo, "goals/g", worktrees);
+  expect(readdirSync(worktrees)).toEqual([]);
+  expect(existsSync(path.join(dir, "store/kept.txt"))).toBe(true);
+  expect(await deleteBranch(repo, "goals/g")).toMatchObject({ ok: true });
+  await Worktree.remove(repo, "goals/g", worktrees); // nothing to do
+
+  // Its folder deleted by hand, which git doesn't know yet.
+  const again = await worked();
+  rmSync(again.worktree.path, { recursive: true, force: true, maxRetries: 5 });
+  await Worktree.remove(repo, "goals/g", worktrees);
+  expect(await deleteBranch(repo, "goals/g")).toMatchObject({ ok: true });
+});
+
+test.runIf(process.platform === "win32")("leaves a worktree that a program has open as it was", async () => {
+  const { worktree } = await worked();
+  const program = spawn(process.execPath, ["-e", "console.log('up'); setInterval(() => {}, 1000)"], { cwd: worktree.path });
+  await new Promise((resolve) => program.stdout.once("data", resolve));
+  try {
+    await expect(Worktree.remove(repo, "goals/g", path.join(dir, "worktrees"))).rejects.toThrow("close what has it open");
+    expect(await worktree.uncommitted()).toEqual([]);
+  } finally {
+    await new Promise((resolve) => (program.once("exit", resolve), program.kill()));
+  }
+});
+
 test("a worktree commits on its branch, and lists what changed", async () => {
   const { worktree, start } = await worked();
   expect(await worktree.changes(start)).toEqual(["M\ta.txt"]);
@@ -103,7 +144,7 @@ test("switches a folder's branch, and lists those it can be on", async () => {
   expect(await switchBranch(repo, "feature/x", { create: true })).toEqual({ ok: true });
   expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("mine\n"); // came along
   // Not goals/g: it's in a worktree.
-  expect(await branchesOf(repo)).toEqual({ current: "feature/x", branches: ["feature/x", "main"] });
+  expect(await branchesOf(repo)).toEqual({ current: "feature/x", branches: ["feature/x", "main"], inWorktrees: ["goals/g"] });
   expect(await switchBranch(repo, "main", { create: true })).toEqual({ ok: false, error: "the repo has a branch main already" });
   expect(await switchBranch(repo, "nope", { create: false })).toEqual({ ok: false, error: "the repo has no branch nope" });
 

@@ -87,6 +87,14 @@ The folder must have the base checked out and no uncommitted changes, so the mer
 can't mix with your work. A conflict is aborted, leaving the folder as it was, and
 names the files. Merging pushes nothing.
 
+**Delete branch** deletes a complete goal's branch and its worktree, on this computer only.
+Merging doesn't, so you can still try the work. It asks again if commits are on no other
+branch, here or pushed, or the worktree has changes that aren't committed, and says how to
+bring the branch back. If a program has the worktree open, nothing is deleted.
+
+**Delete**, at the top of a goal's window, deletes the goal from the board, and its branch and
+worktree too unless you untick that. A running goal has to be stopped first.
+
 Where changes to the base need a pull request, **Push branch** pushes the goal's branch
 instead, and links to the page to open one on GitHub. It never forces.
 
@@ -103,9 +111,10 @@ The project's other settings are forms over its project file, which the **YAML**
 saved together. A form changes only its own value in the text. **Plugins** says which
 skills each folder gives, or why it can't be used.
 
-The **Branches** tab lists the project's branches, except goals' own. **Changes** shows what one has
+The **Branches** tab lists the project's branches, and its goals' own, which can be deleted once
+the goal is complete. **Changes** shows what one has
 that the main branch doesn't, and **Delete** deletes it on this computer, not on the remote.
-It asks again if commits would be lost, and says how to bring the branch back.
+It asks again if work would be lost, and says how to bring the branch back.
 
 To stop goals from starting from `main` at all, set `requireFeatureBranch` to `true` in the
 project file's `guardrails`. New projects have it as `false`.

@@ -1,31 +1,28 @@
-// A project's branches: what each changed, switching to it, and deleting it.
+// A project's branches, goals' too: what each changed, switching to it, and deleting it.
 import { useState } from "react";
-import { send, useFetched, type BranchChanges, type ProjectBranches, type Result } from "./api.ts";
+import { deleteBranch, useFetched, type BranchChanges, type BranchesView, type Result } from "./api.ts";
 import { FileChanges } from "./FileChanges.tsx";
+import { href } from "./router.ts";
 import { Errors, Loader } from "./ui.tsx";
 
-export function BranchList({ projectId, found, disabled, onSwitch, reload }: { projectId: string; found: ProjectBranches; disabled: boolean; onSwitch: (branch: string) => void; reload: () => Promise<void> }) {
-  const { base, current, branches, mainBranches } = found;
+export function BranchList({ projectId, found, disabled, onSwitch, reload }: { projectId: string; found: BranchesView; disabled: boolean; onSwitch: (branch: string) => void; reload: () => Promise<void> }) {
+  const { base, current, branches, mainBranches, goals } = found;
+  // A goal's is in its worktree, so it can't be switched to, unless that's gone.
+  const all = [...branches, ...goals.map((g) => g.branch).filter((b) => !branches.includes(b))];
   const [open, setOpen] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [deleted, setDeleted] = useState<string>();
   const [errors, setErrors] = useState<string[]>();
 
   const remove = async (branch: string) => {
-    if (!confirm(`Delete the branch ${branch} on this computer? One that was pushed stays on the remote.`)) return;
     setBusy(true);
-    setDeleted(undefined);
-    const ask = (force: boolean) => send<{ commit: string }>("DELETE", `/api/projects/${projectId}/branch`, { branch, force });
-    let done = await ask(false);
-    // It has something to lose, which the server says.
-    if (!done.ok && "asks" in done) {
-      if (!confirm(`${branch} has work you could lose:\n\n${done.errors.map((e) => `- ${e}`).join("\n")}\n\nDelete it anyway?`)) return setBusy(false);
-      done = await ask(true);
+    const done = await deleteBranch(projectId, branch, { goals: goals.some((g) => g.branch === branch) });
+    if (done) {
+      setErrors(done.ok ? undefined : done.errors);
+      setDeleted(done.ok ? done.text : undefined);
+      if (done.ok && open === branch) setOpen(undefined);
+      await reload();
     }
-    setErrors(done.ok ? undefined : done.errors);
-    if (done.ok) setDeleted(`Deleted ${branch}. To bring it back: git branch ${branch} ${done.commit.slice(0, 10)}`);
-    if (done.ok && open === branch) setOpen(undefined);
-    await reload();
     setBusy(false);
   };
 
@@ -35,8 +32,9 @@ export function BranchList({ projectId, found, disabled, onSwitch, reload }: { p
       {deleted && <div className="notice info small">{deleted}</div>}
       <Errors errors={errors} />
       <div className="branches">
-        {branches.map((branch) => {
+        {all.map((branch) => {
           const main = mainBranches.includes(branch);
+          const goal = goals.find((g) => g.branch === branch);
           return (
             <div key={branch}>
               <div className="spread branch-row">
@@ -44,6 +42,11 @@ export function BranchList({ projectId, found, disabled, onSwitch, reload }: { p
                   <span className="mono">{branch}</span>
                   {branch === base && <span className="tag">goals start here</span>}
                   {branch === current && <span className="tag">checked out</span>}
+                  {goal && (
+                    <a className="small" href={href("p", goal.projectId, "g", goal.id)}>
+                      {goal.title}
+                    </a>
+                  )}
                 </span>
                 <span className="row">
                   {!main && (
@@ -51,12 +54,12 @@ export function BranchList({ projectId, found, disabled, onSwitch, reload }: { p
                       {open === branch ? "Hide changes" : "Changes"}
                     </button>
                   )}
-                  {(branch !== base || branch !== current) && (
+                  {branches.includes(branch) && (branch !== base || branch !== current) && (
                     <button type="button" className="btn small" disabled={disabled || busy} onClick={() => onSwitch(branch)}>
                       Switch
                     </button>
                   )}
-                  {!main && branch !== base && branch !== current && (
+                  {!main && branch !== base && branch !== current && (!goal || goal.canDelete) && (
                     <button type="button" className="btn small danger" disabled={disabled || busy} onClick={() => remove(branch)}>
                       Delete
                     </button>
