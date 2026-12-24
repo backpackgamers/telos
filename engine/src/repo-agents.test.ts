@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -6,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readClaudeAgent } from "./claude-agents.ts";
 import { readCopilotAgent } from "./copilot-agents.ts";
 import { expandHome } from "./files.ts";
-import { findRepoAgent, listRepoAgents } from "./repo-agents.ts";
+import { listRepoAgents } from "./repo-agents.ts";
 
 /** A Claude Code agent file, with these fields. */
 const claude = (fields: string, body = "You review changes.") => `---\nname: reviewer\ndescription: Reviews.\n${fields}\n---\n${body}\n`;
@@ -86,86 +85,52 @@ describe("a Copilot agent", () => {
   });
 });
 
-describe("a vendor's agent in the repo", () => {
+describe("the repo's vendor agents", () => {
   let root: string;
   const write = (file: string, content: string) => {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), content);
   };
-  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root });
   beforeEach(() => {
     root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-agents-")));
-    git("init", "-q", "-b", "main");
     write(".claude/agents/reviewer.md", claude("model: sonnet\ntools: Read"));
-    git("add", ".");
-    git("commit", "-q", "-m", "first");
   });
   afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 
-  it("is found by name, as it is at a ref, and runs on its vendor", async () => {
-    write(".claude/agents/reviewer.md", claude("model: opus\ntools: Read", "Changed, not committed."));
-    expect(await findRepoAgent(root, "reviewer", "main")).toEqual({
-      ok: true,
-      runner: "claude-code",
-      file: ".claude/agents/reviewer.md",
-      agent: { model: "sonnet", tools: ["read"], instructions: "You review changes." },
-    });
-    // With no ref, the folder as it is.
-    expect(await findRepoAgent(root, "reviewer")).toMatchObject({ ok: true, agent: { model: "opus" } });
-  });
-
-  it("runs on the vendor whose folder it's in, and can't be in two", async () => {
+  it("run on the vendor whose folder they're in, and can't be in two", async () => {
     const text = "---\ndescription: d\nmodel: m\ntools: [read]\n---\nYou write docs.";
     write(".github/agents/docs.agent.md", text);
     write(".github/agents/plain.md", text);
     write(".github/agents/reviewer.agent.md", text);
-    expect(await findRepoAgent(root, "docs")).toMatchObject({ ok: true, runner: "copilot", file: ".github/agents/docs.agent.md" });
     const twice = '"reviewer" is more than one agent (.claude/agents/reviewer.md and .github/agents/reviewer.agent.md); keep one';
-    expect(await findRepoAgent(root, "reviewer")).toEqual({ ok: false, errors: [twice] });
     const listed = await listRepoAgents(root);
-    expect(listed.ok && listed.agents.map((a) => [a.name, a.runner, a.ok])).toEqual([
-      ["docs", "copilot", true],
-      ["plain", "copilot", true],
-      ["reviewer", "claude-code", false],
+    expect(listed.ok && listed.agents.map((a) => [a.name, a.runner, a.file, a.ok || a.errors])).toEqual([
+      ["docs", "copilot", ".github/agents/docs.agent.md", true],
+      ["plain", "copilot", ".github/agents/plain.md", true],
+      ["reviewer", "claude-code", ".claude/agents/reviewer.md", [twice]],
     ]);
   });
 
-  it("says why it can't be used", async () => {
-    write(".claude/agents/new.md", claude("model: sonnet\ntools: Read"));
-    write(".claude/agents/wide.md", claude("model: sonnet"));
-    git("add", ".claude/agents/wide.md");
-    git("commit", "-q", "-m", "wide");
-    expect(await findRepoAgent(root, "new", "main")).toEqual({
-      ok: false,
-      errors: ["there's no agent \"new\" in the repo (.claude/agents/new.md or .github/agents/new.agent.md or .github/agents/new.md); it's in the folder, but not in main"],
-    });
-    expect(await findRepoAgent(root, "nope", "main")).toEqual({ ok: false, errors: ["there's no agent \"nope\" in the repo (.claude/agents/nope.md or .github/agents/nope.agent.md or .github/agents/nope.md)"] });
-    expect(await findRepoAgent(root, "wide", "main")).toEqual({
-      ok: false,
-      errors: [".claude/agents/wide.md has no tools, which in Claude Code means every tool: name its tools"],
-    });
-    expect(await findRepoAgent(root, "reviewer", "nope")).toEqual({ ok: false, errors: [`"nope" isn't a branch, tag or commit in ${root}`] });
-    expect(await findRepoAgent(root, "../x", "main")).toEqual({ ok: false, errors: ['"../x" isn\'t an agent\'s name: letters, digits, "-" and "_"'] });
-  });
-
-  it("are listed as they'd be found, with why one can't be used", async () => {
+  it("are listed as they are in the folder, with why one can't be used", async () => {
     write(".claude/agents/wide.md", claude("model: sonnet"));
     write(".claude/agents/notes.txt", "not an agent");
     write(".claude/agents/team/inner.md", claude("model: sonnet\ntools: Read"));
-    write(".claude/agents/new.md", claude("model: sonnet\ntools: Read"));
-    git("add", ".claude/agents/wide.md", ".claude/agents/notes.txt", ".claude/agents/team/inner.md");
-    git("commit", "-q", "-m", "more");
-    expect(await listRepoAgents(root, "main")).toEqual({
+    expect(await listRepoAgents(root)).toEqual({
       ok: true,
       agents: [
         { name: "reviewer", runner: "claude-code", file: ".claude/agents/reviewer.md", ok: true, agent: { model: "sonnet", tools: ["read"], instructions: "You review changes." } },
         { name: "wide", runner: "claude-code", file: ".claude/agents/wide.md", ok: false, errors: [".claude/agents/wide.md has no tools, which in Claude Code means every tool: name its tools"] },
       ],
     });
-    // With no ref, the folder as it is: uncommitted ones too.
-    const folder = await listRepoAgents(root);
-    expect(folder.ok && folder.agents.map((a) => a.name)).toEqual(["new", "reviewer", "wide"]);
-    expect(await listRepoAgents(root, "nope")).toEqual({ ok: false, errors: [`"nope" isn't a branch, tag or commit in ${root}`] });
+    write(".claude/agents/reviewer.md", claude("model: opus\ntools: Read", "Changed."));
+    write(".claude/agents/my agent.md", claude("model: opus\ntools: Read"));
+    const changed = await listRepoAgents(root);
+    expect(changed.ok && changed.agents).toEqual([
+      expect.objectContaining({ name: "my agent", ok: false, errors: ['"my agent" isn\'t an agent\'s name: letters, digits, "-" and "_"'] }),
+      expect.objectContaining({ name: "reviewer", ok: true, agent: expect.objectContaining({ model: "opus" }) }),
+      expect.objectContaining({ name: "wide" }),
+    ]);
+    expect(await listRepoAgents(path.join(root, "gone"))).toEqual({ ok: false, errors: [`${path.join(root, "gone")} isn't a folder`] });
     rmSync(path.join(root, ".claude"), { recursive: true });
     expect(await listRepoAgents(root)).toEqual({ ok: true, agents: [] });
   });

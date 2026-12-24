@@ -1,12 +1,13 @@
 // The board's API, and hooks that keep what it says up to date. The page decides
 // nothing: what a goal is doing, and what's wrong with a file, come from the server.
 import { useCallback, useEffect, useState } from "react";
-import type { GoalStats, RepoAgentEntry, Setup } from "@telos/engine";
+import type { GoalStats, Setup } from "@telos/engine";
+import type { RepoAgent } from "@telos/builder";
 import type { GoalDetail, GoalSummary, LibraryView, ProjectBranches, ProjectSummary, RoleChoice, UnmergedGoal, Update, Used } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
-export type { GoalEvent, GoalStats, RepoAgentEntry, RunnerStatus, Setup, Step } from "@telos/engine";
-export type { AgentFile, Library, LibraryFile, LibraryLoop, Problem } from "@telos/builder";
+export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
+export type { AgentFile, Library, LibraryFile, LibraryLoop, Problem, RepoAgent } from "@telos/builder";
 
 /** What a change gives back: done, or why not. */
 export type Result<T = {}> = ({ ok: true } & T) | { ok: false; errors: string[] };
@@ -48,7 +49,7 @@ export const useProjects = () => useFetched<ProjectSummary[]>("/api/projects");
 export const useLibrary = () => useFetched<LibraryView>("/api/library");
 /** Whether this computer can run goals. Takes a second or so. */
 export const useSetup = () => useFetched<Setup>("/api/setup");
-/** The vendor agents in a project's repo, which a role can choose. */
+/** The agents in a project's repo, which a role can choose. */
 export const useRepoAgents = (projectId: string) => useFetched<RepoAgents>(`/api/projects/${projectId}/agents`);
 /** The branch a project's goals start from, and what it can switch to. */
 export const useBranches = (projectId: string) => useFetched<Result<ProjectBranches>>(`/api/projects/${projectId}/branches`);
@@ -71,7 +72,7 @@ export function useOnReturn(reload: () => Promise<void>): void {
   }, [reload]);
 }
 
-export type RepoAgents = { ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: string[] };
+export type RepoAgents = { ok: true; agents: RepoAgent[] } | { ok: false; errors: string[] };
 
 /** A role's agent, as the page says it. */
 export function choiceText(choice: RoleChoice): string {

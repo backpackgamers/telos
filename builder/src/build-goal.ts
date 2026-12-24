@@ -3,9 +3,10 @@
 // where the goal is saved.
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { expandHome, findRepoAgent, listRepoAgents, parseFile, parseGoal, type FileResult, type RepoAgentEntry } from "@telos/engine";
+import { expandHome, listRepoAgents, parseFile, parseGoal, type FileResult } from "@telos/engine";
 import { Document, isMap, isScalar } from "yaml";
 import type { z } from "zod";
+import { readLibrary } from "./library.ts";
 import { repoOf } from "./repo-of.ts";
 import { AGENT, LOOP, PROJECT, TEAM, type AgentFile, type LoopFile, type ProjectFile, type TeamFile } from "./sources.ts";
 
@@ -19,7 +20,7 @@ export type Part = { file: string } | { text: string; dir?: string; name?: strin
 /** Every path is absolute. */
 export interface BuildOptions {
   project: Part;
-  /** An agent for each role the loop names: defined in it, an agent file's path, or a vendor agent's name. */
+  /** An agent for each role the loop names: defined in it, an agent file's path, or the name of one of the repo's. */
   team: Part;
   loop: Part;
   /** Also names the branch: goals/<name>. */
@@ -30,7 +31,7 @@ export interface BuildOptions {
   goalDir: string;
 }
 
-/** A role's value that's a plain name, such as `code-reviewer`, is one of the repo's vendor agents. */
+/** A role's value that's a plain name, such as `code-reviewer`, is one of the repo's agents. */
 export function isAgentName(written: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(written);
 }
@@ -189,12 +190,12 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
 
   const { workspace, instructions, plugins, guardrails } = project.data;
   // When the repo can't be told, moving the workspace's path reports it.
-  const { root: repoRoot, ref: repoRef } = repoOf(project);
+  const { root: repoRoot } = repoOf(project);
 
-  // Each agent the loop uses, as the goal gets it. An agent file or a vendor's agent is
+  // Each agent the loop uses, as the goal gets it. An agent file or one of the repo's is
   // copied in, and read once, however many roles it plays.
   const agentFiles = new Map<string, { fields: object; from: string } | undefined>();
-  const vendorAgents = new Map<string, { fields: object; from: string } | undefined>();
+  let repoHas: ReturnType<typeof agentsIn> | undefined;
   const fromFile = new Map<string, string>(); // role → the file its agent is from
   const goalAgentEntries: [string, unknown][] = [];
   for (const [role, written] of goalAgents) {
@@ -206,10 +207,26 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     }
     const wrong = (message: string) => void errors.push({ file: team.label, ...team.errorAt(at, message) });
     let found: { fields: object; from: string } | undefined;
+    let file: string | undefined;
     if (/\.ya?ml$/i.test(written)) {
       // An agent file, from the team's folder.
-      const file = locate(team, written, at);
+      file = locate(team, written, at);
       if (file === undefined) continue;
+    } else if (isAgentName(written)) {
+      // One of the repo's.
+      if (repoRoot === undefined) continue;
+      const listed = await (repoHas ??= agentsIn(repoRoot));
+      const agent = listed.ok ? listed.agents.find((a) => a.name === written) : undefined;
+      if (!listed.ok) listed.errors.forEach(wrong);
+      else if (!agent) wrong(`there's no agent "${written}" in the repo: not in ${OWN_AGENTS}, or a vendor's folder, such as .claude/agents`);
+      else if (!agent.ok) agent.errors.forEach(wrong);
+      else if (agent.file.startsWith(`${OWN_AGENTS}/`)) file = path.join(repoRoot, agent.file);
+      else found = { fields: { name: written, runner: agent.runner, ...agent.agent }, from: path.join(repoRoot, agent.file) };
+    } else {
+      wrong(`"${written}" isn't an agent: define it here, give an agent file's path (it ends in .yaml), or name one of the repo's agents, such as code-reviewer`);
+      continue;
+    }
+    if (file !== undefined) {
       if (!agentFiles.has(file)) {
         const source = await read<AgentFile>({ file }, file, AGENT, () => ({ file: team.label, ...team.errorAt(at, `${written} isn't there`) }));
         let agent: { fields: object; from: string } | undefined;
@@ -222,18 +239,6 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
         agentFiles.set(file, agent);
       }
       found = agentFiles.get(file);
-    } else if (isAgentName(written)) {
-      // A vendor's agent in the repo, found as a skill is.
-      if (repoRoot === undefined) continue;
-      if (!vendorAgents.has(written)) {
-        const result = await findRepoAgent(repoRoot, written, repoRef);
-        if (!result.ok) result.errors.forEach(wrong);
-        vendorAgents.set(written, result.ok ? { fields: { name: written, runner: result.runner, ...result.agent }, from: path.join(repoRoot, result.file) } : undefined);
-      }
-      found = vendorAgents.get(written);
-    } else {
-      wrong(`"${written}" isn't an agent: define it here, give an agent file's path (it ends in .yaml), or name one of the repo's vendor agents, such as code-reviewer`);
-      continue;
     }
     if (!found) continue;
     fromFile.set(role, found.from);
@@ -282,8 +287,31 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
   };
 }
 
-/** The vendor agents a team can name for this project's goals, each usable or saying why not. */
-export async function repoAgents(project: Part): Promise<{ ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: BuildError[] }> {
+/** Telos's own agents in a repo, one to a file as in the library: for any vendor. */
+const OWN_AGENTS = ".telos/agents";
+
+/** One of a repo's agents, telos's own or a vendor's, by the name a team gives it: usable, or why not. */
+export type RepoAgent = { name: string; /** From the repo's root. */ file: string } & (
+  | { ok: true; runner: string; /** Its model, tools and so on. */ agent: object }
+  | { ok: false; errors: string[] }
+);
+
+/** Every agent in the repo at `root`, as they are in its folder: telos's own, then its vendors'. */
+async function agentsIn(root: string): Promise<{ ok: true; agents: RepoAgent[] } | { ok: false; errors: string[] }> {
+  const vendors = await listRepoAgents(root);
+  if (!vendors.ok) return vendors;
+  const own = (await readLibrary(path.join(root, path.dirname(OWN_AGENTS)))).agents.map(({ name, data, problems }): RepoAgent => {
+    const entry = { name, file: `${OWN_AGENTS}/${name}.yaml` };
+    const twice = vendors.agents.find((a) => a.name === name);
+    if (twice) return { ...entry, ok: false, errors: [`"${name}" is more than one agent (${entry.file} and ${twice.file}); keep one`] };
+    if (!isAgentName(name)) return { ...entry, ok: false, errors: [`"${name}" isn't an agent's name: letters, digits, "-" and "_"`] };
+    return data ? { ...entry, ok: true, runner: data.runner, agent: data } : { ...entry, ok: false, errors: problems.map((p) => buildErrorText({ ...p, file: entry.file })) };
+  });
+  return { ok: true, agents: [...own, ...vendors.agents.filter((a) => !own.some((o) => o.name === a.name))] };
+}
+
+/** The repo's agents that a team can name for this project's goals, each usable or saying why not. */
+export async function repoAgents(project: Part): Promise<{ ok: true; agents: RepoAgent[] } | { ok: false; errors: BuildError[] }> {
   const [field, given] = "file" in project ? ["", project.file] : [".dir", project.dir];
   if (given !== undefined && !path.isAbsolute(given)) throw new Error(`project${field} must be an absolute path: ${given}`);
   const label = "file" in project ? project.file : (project.name ?? "project");
@@ -297,11 +325,11 @@ export async function repoAgents(project: Part): Promise<{ ok: true; agents: Rep
   const parsed = parseFile(text, PROJECT);
   if (!parsed.ok) return { ok: false, errors: parsed.errors.map((e) => ({ file: label, ...e })) };
   const dir = "file" in project ? path.dirname(project.file) : project.dir;
-  const { root, ref } = repoOf({ data: parsed.data as ProjectFile, ...(dir !== undefined && { dir }) });
+  const { root } = repoOf({ data: parsed.data as ProjectFile, ...(dir !== undefined && { dir }) });
   if (root === undefined) {
     return { ok: false, errors: [{ file: label, ...parsed.errorAt(["workspace", "path"], `is relative, but ${label} is text with no dir for it to start from`) }] };
   }
-  const listed = await listRepoAgents(root, ref);
+  const listed = await agentsIn(root);
   return listed.ok ? listed : { ok: false, errors: listed.errors.map((message) => ({ file: label, path: "workspace", message })) };
 }
 

@@ -210,7 +210,7 @@ steps:
 
 /**
  * A team's YAML: for each agent the loop names, an agent file's path or the name of one
- * of the repo's vendor agents. Relative paths start from where the team is.
+ * of the repo's agents. Relative paths start from where the team is.
  */
 export function newTeam(agents: Record<string, string>): string {
   return stringify({ apiVersion: "goals/v1alpha1", kind: "Team", agents });

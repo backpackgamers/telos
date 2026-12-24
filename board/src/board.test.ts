@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RunRequest, RunResult } from "@telos/engine";
-import { columnOf, type Update } from "./board.ts";
+import { asWritten, columnOf, type Update } from "./board.ts";
 import { fakeRunner, TestBoard, writeAndFinish } from "./testing.ts";
 
 /** What the fake agent does each time it runs. By default, writes a file and finishes. */
@@ -104,10 +106,7 @@ describe("goals", () => {
     const { projectId, id } = await t.goal();
     t.write("app/.claude/agents/helper.md", "---\nname: helper\ndescription: Helps.\nmodel: sonnet\ntools: Read, Edit\n---\nYou help.\n");
     t.write("app/.claude/agents/wide.md", "---\nname: wide\ndescription: All.\nmodel: sonnet\n---\nAnything.\n");
-    // Only as they are in base.
-    expect(await t.board.repoAgents(projectId)).toEqual({ ok: true, agents: [] });
-    execFileSync("git", ["add", "."], { cwd: t.at("app") });
-    execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "agents"], { cwd: t.at("app") });
+    // As they are in the folder: these aren't committed.
     expect(await t.board.repoAgents(projectId)).toMatchObject({
       ok: true,
       agents: [
@@ -446,6 +445,8 @@ describe("the library", () => {
     expect((await t.board.library()).loops.map((l) => [l.name, l.roles])).toEqual([["build-approve", ["coder"]]]);
     expect(await t.board.saveLibraryFile("agents", "renamed", LIBRARY_AGENT, "coder")).toEqual({ ok: true });
     expect((await t.board.library()).agents.map((a) => a.name)).toEqual(["renamed"]);
+    expect(asWritten(path.join(homedir(), ".telos", "agents"))).toBe("~/.telos/agents");
+    expect(asWritten(path.resolve(homedir(), "..", "shared"))).toBe(path.resolve(homedir(), "..", "shared").replaceAll(path.sep, "/"));
     expect(await t.board.saveLibraryFile("agents", "broken", "kind: Agent\n")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
     expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/build-and-review"] });
     // Its agents name the runner there is, and nothing is saved as a default.

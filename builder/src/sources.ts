@@ -40,7 +40,7 @@ const project = z.strictObject({
 
 /**
  * A role's agent: defined here, an agent file's path, or the name of one of the repo's
- * vendor agents, such as `code-reviewer`. The builder tells the two strings apart.
+ * agents, such as `code-reviewer`. The builder tells the two strings apart.
  */
 const entry = z.unknown().transform((value, ctx): string | z.output<typeof agent> => {
   if (typeof value === "string") {

@@ -100,10 +100,10 @@ says who each one is, in one of three ways:
   file, such as `./coder.md`, so several agents can share them.
 - **An agent file's path,** ending in `.yaml`, such as `./reviewer.yaml`: one agent in a
   file of its own, which several teams can share.
-- **A plain name** is one of the repo's own vendor agents: `reviewer: code-reviewer` is
-  `.claude/agents/code-reviewer.md`, or `.github/agents/code-reviewer.agent.md` for
-  Copilot, as it is in the project's `base` commit. Its tools
-  are translated to telos's, and one that telos can't enforce, such as an MCP server or
+- **A plain name** is one of the repo's own agents, as it is in the repo's folder, committed
+  or not: `reviewer: code-reviewer` is `.telos/agents/code-reviewer.yaml`, an agent file
+  as above, or a vendor's, `.claude/agents/code-reviewer.md` or
+  `.github/agents/code-reviewer.agent.md` for Copilot. A vendor's tools are translated to telos's, and one that telos can't enforce, such as an MCP server or
   a hook, is refused. A name is never looked up anywhere else.
 
 Every agent names the vendor that runs it, its `runner`, so agents of different vendors

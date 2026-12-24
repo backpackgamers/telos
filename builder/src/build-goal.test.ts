@@ -245,7 +245,7 @@ describe("agents", () => {
   it("are fields, an agent file or a vendor agent's name", async () => {
     write("shared/team.yaml", TEAM.replace(/  coder:\n[^]*?You code\.\n/, "  coder: ./team/coder.md\n"));
     expect(await errors()).toEqual([
-      'team.yaml:4 agents.coder: "./team/coder.md" isn\'t an agent: define it here, give an agent file\'s path (it ends in .yaml), or name one of the repo\'s vendor agents, such as code-reviewer',
+      'team.yaml:4 agents.coder: "./team/coder.md" isn\'t an agent: define it here, give an agent file\'s path (it ends in .yaml), or name one of the repo\'s agents, such as code-reviewer',
     ]);
   });
 });
@@ -318,7 +318,7 @@ describe("the repo's vendor agents", () => {
     write("shared/team.yaml", TEAM.replace(/  reviewer:\n[^]*?You review\.\n/, "  reviewer: code-reviewer\n"));
   });
 
-  it("are found by plain name, as they are in the base commit, and run on their vendor", async () => {
+  it("are found by plain name, as they are in the repo's folder, committed or not, and run on their vendor", async () => {
     write("app/.claude/agents/code-reviewer.md", REVIEWER.replace("opus", "haiku"));
     const result = await build();
     expect(result.ok && result.sources).toContain(at("app/.claude/agents/code-reviewer.md"));
@@ -326,28 +326,19 @@ describe("the repo's vendor agents", () => {
     expect(goal && goal.ok && goal.goal.agents["reviewer"]).toEqual({
       name: "code-reviewer",
       runner: "claude-code",
-      model: "opus",
+      model: "haiku",
       tools: { read: true, edit: false, shell: ["git diff*"], search: false, fetch: false, skills: false },
       skills: [],
       instructions: ["You review."],
     });
   });
 
-  it("without a worktree, are as they are in the folder", async () => {
-    write("projects/app.yaml", PROJECT.replace("  isolation: worktree\n  base: main", "  isolation: none"));
-    write("app/.claude/agents/code-reviewer.md", REVIEWER.replace("opus", "haiku"));
-    const result = await build();
-    expect(result.ok && result.text).toContain("    model: haiku\n");
-  });
-
   it("say why one can't be used", async () => {
     write("shared/team.yaml", TEAM.replace(/  reviewer:\n[^]*?You review\.\n/, "  reviewer: security\n"));
-    write("app/.claude/agents/security.md", REVIEWER.replace("tools: Read, Grep, Bash(git diff*)\n", ""));
     expect(await errors()).toEqual([
-      `team.yaml:9 agents.reviewer: there's no agent "security" in the repo (.claude/agents/security.md or .github/agents/security.agent.md or .github/agents/security.md); it's in the folder, but not in main`,
+      `team.yaml:9 agents.reviewer: there's no agent "security" in the repo: not in .telos/agents, or a vendor's folder, such as .claude/agents`,
     ]);
-    app("add", ".");
-    app("commit", "-q", "-m", "security");
+    write("app/.claude/agents/security.md", REVIEWER.replace("tools: Read, Grep, Bash(git diff*)\n", ""));
     expect(await errors()).toEqual(["team.yaml:9 agents.reviewer: .claude/agents/security.md has no tools, which in Claude Code means every tool: name its tools"]);
   });
 
@@ -355,15 +346,40 @@ describe("the repo's vendor agents", () => {
     write("app/.claude/agents/new.md", REVIEWER);
     expect(await repoAgents(file("projects/app.yaml"))).toEqual({
       ok: true,
-      agents: [expect.objectContaining({ name: "code-reviewer", runner: "claude-code", ok: true, agent: expect.objectContaining({ model: "opus" }) })],
+      agents: [
+        expect.objectContaining({ name: "code-reviewer", runner: "claude-code", ok: true, agent: expect.objectContaining({ model: "opus" }) }),
+        expect.objectContaining({ name: "new", ok: true }),
+      ],
     });
-    // Without a worktree, the folder as it is.
-    write("projects/app.yaml", PROJECT.replace("  isolation: worktree\n  base: main", "  isolation: none"));
-    const folder = await repoAgents(file("projects/app.yaml"));
-    expect(folder.ok && folder.agents.map((a) => a.name)).toEqual(["code-reviewer", "new"]);
     expect(await repoAgents({ text: PROJECT, name: "app" })).toEqual({ ok: false, errors: [{ file: "app", line: 4, path: "workspace.path", message: "is relative, but app is text with no dir for it to start from" }] });
-    expect(await repoAgents({ text: PROJECT.replace("base: main", "base: nope"), dir: at("projects") })).toEqual({ ok: false, errors: [{ file: "project", path: "workspace", message: `"nope" isn't a branch, tag or commit in ${at("app")}` }] });
+    expect(await repoAgents({ text: PROJECT, dir: at("projects/x") })).toEqual({ ok: false, errors: [{ file: "project", path: "workspace", message: `${at("projects/app")} isn't a folder` }] });
     expect(await repoAgents({ text: "kind: Project\n" })).toMatchObject({ ok: false, errors: [{ file: "project", path: "apiVersion" }] });
+  });
+
+  it("can be telos's own, for any vendor, in .telos/agents", async () => {
+    const own = "apiVersion: goals/v1alpha1\nkind: Agent\nrunner: copilot\nmodel: m\ntools: [read, shell: [\"${pm} test\"]]\ninstructions: ./security.md\n";
+    write("shared/team.yaml", TEAM.replace(/  reviewer:\n[^]*?You review\.\n/, "  reviewer: security\n"));
+    write("app/.telos/agents/security.yaml", own);
+    write("app/.telos/agents/security.md", "You look for holes.\n");
+    const result = await build();
+    expect(result.ok && result.sources).toContain(at("app/.telos/agents/security.yaml"));
+    // As any agent file: its vars are filled in, and its paths start from its folder.
+    const goal = result.ok && parseGoal(result.text);
+    expect(goal && goal.ok && goal.goal.agents["reviewer"]).toMatchObject({ name: "security", runner: "copilot", model: "m", tools: { shell: ["pnpm test"] }, instructions: ["../../app/.telos/agents/security.md"] });
+
+    write("app/.telos/agents/code-reviewer.yaml", own);
+    write("app/.telos/agents/wrong.yaml", own.replace("model: m\n", ""));
+    const twice = '"code-reviewer" is more than one agent (.telos/agents/code-reviewer.yaml and .claude/agents/code-reviewer.md); keep one';
+    expect(await repoAgents(file("projects/app.yaml"))).toEqual({
+      ok: true,
+      agents: [
+        { name: "code-reviewer", file: ".telos/agents/code-reviewer.yaml", ok: false, errors: [twice] },
+        expect.objectContaining({ name: "security", runner: "copilot", file: ".telos/agents/security.yaml", ok: true, agent: expect.objectContaining({ model: "m" }) }),
+        { name: "wrong", file: ".telos/agents/wrong.yaml", ok: false, errors: [expect.stringMatching(/^\.telos\/agents\/wrong\.yaml.*model/)] },
+      ],
+    });
+    write("shared/team.yaml", TEAM.replace(/  reviewer:\n[^]*?You review\.\n/, "  reviewer: code-reviewer\n"));
+    expect(await errors()).toEqual([`team.yaml:9 agents.reviewer: ${twice}`]);
   });
 
   it("names are plain names; paths have a slash or a dot", () => {

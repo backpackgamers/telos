@@ -3,8 +3,8 @@ import { expandHome } from "@telos/engine";
 import type { ProjectFile } from "./sources.ts";
 
 /**
- * The repo a project's goals work on, and use the vendor agents of: as `ref`, its base, is
- * now, or the folder as it is without a worktree. `root` is missing when the
+ * The repo a project's goals work on, and use the agents of. `ref` is its base, which
+ * goals start from, and is missing without a worktree. `root` is missing when the
  * workspace's path is relative and the project has no folder to start it from.
  */
 export function repoOf(project: { data: ProjectFile; dir?: string }): { root?: string; ref?: string } {

@@ -2,6 +2,7 @@
 // in this process. What a goal does is the engine's, and what a file means is the
 // builder's: this keeps goals, builds them when they start, and waits for a person when
 // the engine asks.
+import { homedir } from "node:os";
 import path from "node:path";
 import {
   addStarterSet,
@@ -23,6 +24,7 @@ import {
   projectChanges,
   pushProject,
   repoAgents,
+  type RepoAgent,
   readConfig,
   readLibrary,
   saveLibraryFile,
@@ -48,7 +50,6 @@ import {
   supportedRunners,
   type Approval,
   type GoalEvent,
-  type RepoAgentEntry,
   type GoalStats,
   type Guardrails,
   type Runner,
@@ -100,8 +101,17 @@ export interface ProjectSummary {
   problems: Problem[];
 }
 
+/** A path with "/", and "~" for the home folder. */
+export function asWritten(file: string): string {
+  const inHome = path.relative(homedir(), file);
+  const outside = inHome === ".." || inHome.startsWith(`..${path.sep}`) || path.isAbsolute(inHome);
+  return (outside ? file : path.join("~", inHome)).replaceAll(path.sep, "/");
+}
+
 /** The library, and what a new file in it starts as. */
 export interface LibraryView extends Library {
+  /** Its agents' folder, as people write it: ~/.telos/agents. */
+  agentsDir: string;
   templates: Record<LibraryKind, string>;
 }
 
@@ -230,7 +240,7 @@ export class Board {
   /** Reads it again: it's files, which can change outside the board. */
   async library(): Promise<LibraryView> {
     const library = await readLibrary(await this.#libraryDir());
-    return { ...library, templates: libraryTemplates(...this.#starter(this.#checked)) };
+    return { ...library, agentsDir: asWritten(path.join(library.dir, "agents")), templates: libraryTemplates(...this.#starter(this.#checked)) };
   }
 
   /** Saves an agent or loop. With `oldName`, it was renamed: the old file goes. */
@@ -309,8 +319,8 @@ export class Board {
     return { ok: true, id };
   }
 
-  /** The project repo's vendor agents, which a role can choose: as building would find them, each usable or saying why not. */
-  async repoAgents(id: string): Promise<{ ok: true; agents: RepoAgentEntry[] } | { ok: false; errors: string[] }> {
+  /** The project repo's agents, which a role can choose: as building would find them, each usable or saying why not. */
+  async repoAgents(id: string): Promise<{ ok: true; agents: RepoAgent[] } | { ok: false; errors: string[] }> {
     const project = this.#options.store.project(id);
     if (!project) return { ok: false, errors: ["there's no such project"] };
     const listed = await repoAgents({ text: project.yaml, dir: project.folder, name: `the project "${project.name}"` });

@@ -75,7 +75,7 @@ Git URLs and other machines aren't supported: a path is a folder this machine ca
 up in a vendor's folders. Every agent a step or review names must be in the goal's
 `agents`. Reusable know-how belongs in skills, which every vendor can read. To share
 agents between goals, build goals from parts: a team, which can define agents, point to
-agent files, and name the repo's vendor agents, all of which the builder copies in.
+agent files, and name the repo's agents, all of which the builder copies in.
 
 **What a goal points to is read when it runs, not copied in.** Its agents are in the
 goal file, but instruction files, skills and plugins are references, read from where

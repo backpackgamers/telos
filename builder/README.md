@@ -42,12 +42,13 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   can name Markdown files, which several agents can share.
 - **Agent files** are one agent each, `kind: Agent`. Their paths start from their own
   folder. Each is read once, however many roles it plays, and is among the sources.
-- **The repo's vendor agents:** a plain name is found by the engine's `findRepoAgent`, in
-  each vendor's agents folder (`.claude/agents/<name>.md`, or Copilot's
-  `.github/agents/<name>.agent.md` or `<name>.md`), as it is in the project's `base` commit, or in the folder without a worktree. It runs on that vendor, and its
-  fields are translated; one telos can't enforce is an error. Each is read once, however
+- **The repo's agents:** a plain name is one of telos's own, `.telos/agents/<name>.yaml`,
+  which is an agent file like any other, or a vendor's, from the engine's
+  `listRepoAgents`: in each vendor's agents folder (`.claude/agents/<name>.md`, or Copilot's
+  `.github/agents/<name>.agent.md` or `<name>.md`), as it is in the repo's folder, committed or not.
+  The same name in two is an error. A vendor's runs on that vendor, and its fields are translated; one telos can't enforce is an error. Each is read once, however
   many roles it plays. `repoAgents(project)` lists the ones a project's goals can use,
-  from the same commit, each usable or saying why not.
+  each usable or saying why not.
 - **Each agent in the goal can say who it is,** as `name`, under its role. The engine
   passes it on in its events, so what shows a goal can say who did the work, not only
   which role. Where it comes from depends on how the team gives the agent:

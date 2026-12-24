@@ -198,26 +198,27 @@ no runner for a whole team, a whole goal, or by default in the settings, so an a
 picked from one place and put beside one from another never depends on a default it
 didn't come with. The goal writes each agent's runner, and the engine requires it.
 
-### A vendor's agent, found like a skill
+### A vendor's agent, and a skill
 
 | | Skills | A vendor's agent |
 |---|---|---|
 | Written as | a plain name | a plain name, in a team: `security: code-reviewer` |
 | Looked up in | the repo: `.agents/skills`, then the vendor's folder | the repo: each vendor's folder, `.claude/agents` or `.github/agents` |
 | Which vendor | the agent's runner | the vendor whose folder it's in |
-| Read from | `base` when the goal starts | `base` when the goal is built |
-| Uncommitted | an error that says so | an error that says so |
+| Read from | `base` when the goal starts | the repo's folder when the goal is built |
+| Uncommitted | an error that says so | used as it is, since the goal gets a copy |
 | A person's own, in `~/.claude` | no | no |
 | From plugins | `<plugin>:<name>` | no |
 
-- **Built and started at different times,** they can come from different commits: the
-  CLI can build a goal, and run it after `base` has moved on. The board builds a goal
-  when it starts it, so there they're the same. Agents rarely change in step with
-  skills, so this is said in the docs rather than pinned.
+- **They can be from different versions:** an agent is copied from the folder, whatever
+  branch it's on, and its skills come from `base`. So an agent works as soon as it's
+  saved, but one that names a skill that isn't in `base` yet can't start.
 - **There's no shared agents folder,** as `.agents/skills` is for skills: Claude Code has
   `.claude/agents/*.md`, Copilot `.github/agents/*.agent.md`, and Codex
   `.codex/agents/*.toml`. Each vendor's is looked in,
   and the same name in two is an error.
+- **Telos's own can be in the repo too,** in `.telos/agents/<name>.yaml`: the library's
+  format, for any vendor, named and read as a vendor's agent is.
 
 ### Translating, behind `Vendor`
 
@@ -259,7 +260,7 @@ For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
    runner, and the default runner goes (an old `defaultRunner` setting is ignored).
    Loops are named by path, and the builder finds nothing in the library by name and
    does nothing with library skills. `~` in paths. Claude Code's reader is
-   `src/claude-agents.ts`, and `findRepoAgent` finds one by name. Agents files took
+   `src/claude-agents.ts`, and `listRepoAgents` finds them. Agents files took
    fields or a vendor agent's name, and the board picked `<team>/<agent>`: step 2
    replaces both.
 2. **Built on 2026-12-21. Agents and teams:** the Agent and Team kinds, and the Agents
@@ -267,7 +268,7 @@ For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
    project's only. The library's `agents/` holds agent files, the starter set is two of
    them and a loop, and the board writes a team for each goal.
 3. **Built on 2026-12-21. The board and the library page:** a role picks from the
-   library's agents and the repo's vendor agents, as they are in `base`, which the
+   library's agents and the repo's vendor agents, as they are in its folder, which the
    engine's `listRepoAgents` lists and the builder's `repoAgents` finds for a project. A
    goal keeps each choice as `{ library: <name> }` or `{ repo: <name> }`. One that can't
    be used says why. The library page edits agents and loops, with no skills, and the

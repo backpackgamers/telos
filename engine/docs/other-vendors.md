@@ -21,9 +21,8 @@ them again first.
    checks it). A vendor that takes new instructions when it reopens one is fine too.
 3. **Optional: its agent files,** `agents` in its `VENDORS` row: their folder, their
    extensions, and `read`, which translates one into a telos agent (neutral tools, a
-   model, skills and instructions) or says what in it can't be used. `findRepoAgent`
-   (`src/repo-agents.ts`) looks for a name in every vendor's folder; a name in two is an
-   error. `listRepoAgents` lists every one, as it would find each, for the board's picker. A vendor without `agents` simply has no agents to name. Claude Code's reader is
+   model, skills and instructions) or says what in it can't be used. `listRepoAgents`
+   (`src/repo-agents.ts`) lists every vendor's, for the builder; a name in two is an error. A vendor without `agents` simply has no agents to name. Claude Code's reader is
    `src/claude-agents.ts`: it refuses an agent with no `tools` (in Claude Code that means
    every tool), a model to `inherit`, any tool it has no name for, and fields such as
    `hooks` and `mcpServers` that telos can't enforce. Copilot's is `src/copilot-agents.ts`.

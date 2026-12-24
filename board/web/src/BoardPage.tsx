@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { closestCorners, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { choiceText, send, useUnmerged, type Column, type GoalSummary, type Place, type Library, type ProjectSummary } from "./api.ts";
+import { send, useUnmerged, type Column, type GoalSummary, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
 import { EndGoal } from "./EndGoal.tsx";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
@@ -22,7 +22,7 @@ export function BoardPage({
   project: ProjectSummary;
   goals: GoalSummary[];
   openId: string | undefined;
-  library: { data: Library | undefined; reload: () => Promise<void> };
+  library: { data: LibraryView | undefined; reload: () => Promise<void> };
 }) {
   const [errors, setErrors] = useState<string[]>();
   /** The card being dragged, or dropped and on its way: where it's shown meanwhile. */
@@ -221,8 +221,8 @@ function SortableCard({ goal, unmerged, selected }: CardProps & { selected: bool
 }
 
 function CardBody({ goal, unmerged }: CardProps) {
-  // Once it has started, as its goal file names them; before, as they were picked.
-  const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map(choiceText))];
+  // Only their names, as its goal file has once it has started.
+  const agents = goal.agents ?? [...new Set(Object.values(goal.roles).map((choice) => ("library" in choice ? choice.library : choice.repo)))];
   return (
     <>
       <div className="title">
