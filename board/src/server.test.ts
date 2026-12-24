@@ -201,6 +201,11 @@ it("has projects and the library", async () => {
   expect(await json(post("/api/goals", goal))).toEqual({ ok: false, errors: ['roles must map each role to { library: "<name>" } or { repo: "<name>" }'] });
   expect(await json(post("/api/goals", { ...goal, roles: { coder: { repo: "helper", library: "coder" } } }))).toMatchObject({ ok: false });
 
+  const planned = (await json(post("/api/goals", { projectId: id, title: "x" }))) as { id: string };
+  const choices = { objective: "Do it.", loop: { library: "build-approve" }, roles: { coder: { library: "coder" } } };
+  expect(await json(post(`/api/goals/${planned.id}/preview`, choices))).toMatchObject({ ok: true, goalText: expect.stringContaining("Do it."), problems: [] });
+  expect(await json(post(`/api/goals/${planned.id}/preview`))).toMatchObject({ ok: false });
+
   expect(await json(fetch(`${base}/api/library`))).toMatchObject({ agents: [{ name: "coder" }], loops: [{ name: "build-approve", roles: ["coder"] }] });
   const agent = ((await json(fetch(`${base}/api/library`))) as { agents: { text: string }[] }).agents[0]!.text;
   expect(await json(send("PUT", "/api/library/agents/tester", { text: agent }))).toEqual({ ok: true });

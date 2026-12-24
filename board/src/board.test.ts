@@ -91,6 +91,28 @@ describe("goals", () => {
     }
   });
 
+  it("show the goal file they'd get, with choices that aren't saved, and save nothing", async () => {
+    const { projectId, id } = await t.goal();
+    const before = await t.board.goal(id);
+    const unsaved = await t.board.previewGoal(id, { title: "Something else", objective: "Do it well." });
+    expect(unsaved).toMatchObject({ ok: true, problems: [], goalText: expect.stringContaining("branch: goals/something-else") });
+    expect(unsaved.ok && unsaved.goalText).toContain("Do it well.");
+    expect(await t.board.previewGoal(id, { loop: null })).toEqual({ ok: false, errors: ["choose a loop"] });
+    expect(await t.board.previewGoal(id, { roles: {} })).toMatchObject({ ok: false, errors: [expect.stringContaining('"coder" isn\'t in the team')] });
+    // It can be built, but wouldn't run.
+    t.write("config/agents/lost.md", LIBRARY_AGENT.replace("tools:", "skills: [nowhere]\ntools:"));
+    expect(await t.board.previewGoal(id, { roles: { coder: { library: "lost" } } })).toMatchObject({ ok: true, problems: [expect.stringContaining("nowhere")] });
+    expect(await t.board.goal(id)).toEqual(before);
+    expect((await t.board.goals(projectId)).length).toBe(1);
+
+    // It's what it starts with.
+    const preview = await t.board.previewGoal(id);
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    expect(preview).toEqual({ ok: true, problems: [], goalText: (await t.board.goal(id))!.goalText });
+    expect(await t.board.previewGoal(id)).toEqual({ ok: false, errors: ["it has started, so it has its goal file"] });
+  });
+
   it("can't start until they have what they need, and say why on the card", async () => {
     const { projectId } = await t.goal();
     const added = await t.board.addGoal({ projectId, title: "Second", objective: "x", loop: { library: "build-approve" } });

@@ -65,11 +65,14 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
   const chosen = loopOf(loop, library, repo.data);
   const changed = title !== goal.title || objective !== goal.objective || JSON.stringify(loop) !== JSON.stringify(goal.loop) || JSON.stringify(roles) !== JSON.stringify(goal.roles);
 
+  const [tab, setTab] = useState<"goal" | "file">("goal");
+  // Only the roles this loop names.
+  const kept = Object.fromEntries((chosen?.roles ?? Object.keys(roles)).flatMap((r) => (roles[r] ? [[r, roles[r]]] : [])));
+  const choices = { title, objective, loop: loop ?? null, roles: kept };
+
   const save = async (): Promise<boolean> => {
     if (!changed) return true;
-    // Only the roles this loop names.
-    const kept = Object.fromEntries((chosen?.roles ?? Object.keys(roles)).flatMap((r) => (roles[r] ? [[r, roles[r]]] : [])));
-    const saved = await send("PATCH", `/api/goals/${goal.id}`, { title, objective, loop: loop ?? null, roles: kept });
+    const saved = await send("PATCH", `/api/goals/${goal.id}`, choices);
     setErrors(saved.ok ? undefined : saved.errors);
     return saved.ok;
   };
@@ -94,96 +97,102 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
     <>
       <header>
         <Header goal={goal} onClose={onClose} />
-        <Tabs tabs={[["goal", "Goal"]]} value="goal" onChange={() => {}} />
+        <Tabs tabs={[["goal", "Goal"], ["file", "Goal file"]]} value={tab} onChange={setTab} />
       </header>
       <div className="scroll">
         <div className="stack loose">
-          <section className="panel">
-            <div className="body stack">
-              <label className="field">
-                <span>Title</span>
-                <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Objective</span>
-                <textarea className="input" rows={7} value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="What it should do, and how you'll know it's done." />
-                <span className="hint">Every agent gets this. Markdown is fine.</span>
-              </label>
-            </div>
-          </section>
-
-          <section className="panel">
-            <header className="spread">
-              <h3>Loop</h3>
-              {loop && "library" in loop && (
-                <a className="small" href={href("library", "loops", loop.library)}>
-                  Open in the library
-                </a>
-              )}
-            </header>
-            <div className="body stack">
-              <Picker
-                label="Loop"
-                none="Choose a loop"
-                value={loop}
-                onChange={setLoop}
-                loaded={Boolean(loop && ("library" in loop ? library : repo.data))}
-                parts={[
-                  ...(repo.data?.ok ? repo.data.loops : []).map((l) => ({ choice: { repo: l.name }, dir: ".telos/loops", wrong: l.problems.length > 0 && "has mistakes" })),
-                  ...(library?.loops ?? []).map((l) => ({ choice: { library: l.name }, dir: `${library!.shownDir}/loops`, wrong: l.problems.length > 0 && "has mistakes" })),
-                ]}
-              />
-              {chosen?.data && <LoopSummary steps={chosen.data.steps} />}
-              {library && library.loops.length === 0 && !(repo.data?.ok && repo.data.loops.length > 0) && (
-                <p className="hint">
-                  The library has no loops. <a href={href("library", "loops")}>Add one</a>, or add the starter set.
-                </p>
-              )}
-            </div>
-          </section>
-
-          {chosen && chosen.roles.length > 0 && (
-            <section className="panel">
-              <header>
-                <h3>Who plays each role</h3>
-              </header>
-              <div className="body stack">
-                <p className="hint">
-                  The loop names roles. Pick an agent for each: one from the library, or one in the project's folder, in <span className="mono">.telos/agents</span>, <span className="mono">.claude/agents</span> or <span className="mono">.github/agents</span>. A copy goes into the goal when it starts, so later edits don't change a goal that has started.
-                </p>
-                <div className="tool-grid">
-                  {chosen.roles.map((role) => {
-                    const choice = roles[role];
-                    const fromLibrary = choice && "library" in choice ? library?.agents.find((a) => a.name === choice.library) : undefined;
-                    const fromRepo = choice && "repo" in choice && repo.data?.ok ? repo.data.agents.find((a) => a.name === choice.repo) : undefined;
-                    return (
-                      <div className="tool-line" key={role}>
-                        <RoleName role={role} steps={chosen.data?.steps ?? []} />
-                        <div className="stack tight">
-                          <Picker
-                            label={role}
-                            none="Choose an agent"
-                            value={choice}
-                            onChange={(to) => setRoles({ ...roles, [role]: to })}
-                            loaded={Boolean(choice && ("library" in choice ? library : repo.data))}
-                            parts={[
-                              ...(repo.data?.ok ? repo.data.agents : []).map((a) => ({ choice: { repo: a.name }, dir: a.file.slice(0, a.file.lastIndexOf("/")), wrong: !a.ok && "can't be used" })),
-                              ...(library?.agents ?? []).map((a) => ({ choice: { library: a.name }, dir: `${library!.shownDir}/agents`, wrong: a.problems.length > 0 && "has mistakes" })),
-                            ]}
-                          />
-                          {fromLibrary?.data && <AgentTags fields={fromLibrary.data} />}
-                          {fromRepo && (fromRepo.ok ? <AgentTags fields={fromRepo.agent} /> : <Errors errors={fromRepo.errors} />)}
-                        </div>
-                      </div>
-                    );
-                  })}
+          {tab === "file" ? (
+            <GoalFile goalId={goal.id} choices={choices} />
+          ) : (
+            <>
+              <section className="panel">
+                <div className="body stack">
+                  <label className="field">
+                    <span>Title</span>
+                    <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Objective</span>
+                    <textarea className="input" rows={7} value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="What it should do, and how you'll know it's done." />
+                    <span className="hint">Every agent gets this. Markdown is fine.</span>
+                  </label>
                 </div>
-                {repo.data && !repo.data.ok && <Errors errors={repo.data.errors} />}
-              </div>
-            </section>
+              </section>
+
+              <section className="panel">
+                <header className="spread">
+                  <h3>Loop</h3>
+                  {loop && "library" in loop && (
+                    <a className="small" href={href("library", "loops", loop.library)}>
+                      Open in the library
+                    </a>
+                  )}
+                </header>
+                <div className="body stack">
+                  <Picker
+                    label="Loop"
+                    none="Choose a loop"
+                    value={loop}
+                    onChange={setLoop}
+                    loaded={Boolean(loop && ("library" in loop ? library : repo.data))}
+                    parts={[
+                      ...(repo.data?.ok ? repo.data.loops : []).map((l) => ({ choice: { repo: l.name }, dir: ".telos/loops", wrong: l.problems.length > 0 && "has mistakes" })),
+                      ...(library?.loops ?? []).map((l) => ({ choice: { library: l.name }, dir: `${library!.shownDir}/loops`, wrong: l.problems.length > 0 && "has mistakes" })),
+                    ]}
+                  />
+                  {chosen?.data && <LoopSummary steps={chosen.data.steps} />}
+                  {library && library.loops.length === 0 && !(repo.data?.ok && repo.data.loops.length > 0) && (
+                    <p className="hint">
+                      The library has no loops. <a href={href("library", "loops")}>Add one</a>, or add the starter set.
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              {chosen && chosen.roles.length > 0 && (
+                <section className="panel">
+                  <header>
+                    <h3>Who plays each role</h3>
+                  </header>
+                  <div className="body stack">
+                    <p className="hint">
+                      The loop names roles. Pick an agent for each: one from the library, or one in the project's folder, in <span className="mono">.telos/agents</span>, <span className="mono">.claude/agents</span> or <span className="mono">.github/agents</span>. A copy goes into the goal when it starts, so later edits don't change a goal that has started.
+                    </p>
+                    <div className="tool-grid">
+                      {chosen.roles.map((role) => {
+                        const choice = roles[role];
+                        const fromLibrary = choice && "library" in choice ? library?.agents.find((a) => a.name === choice.library) : undefined;
+                        const fromRepo = choice && "repo" in choice && repo.data?.ok ? repo.data.agents.find((a) => a.name === choice.repo) : undefined;
+                        return (
+                          <div className="tool-line" key={role}>
+                            <RoleName role={role} steps={chosen.data?.steps ?? []} />
+                            <div className="stack tight">
+                              <Picker
+                                label={role}
+                                none="Choose an agent"
+                                value={choice}
+                                onChange={(to) => setRoles({ ...roles, [role]: to })}
+                                loaded={Boolean(choice && ("library" in choice ? library : repo.data))}
+                                parts={[
+                                  ...(repo.data?.ok ? repo.data.agents : []).map((a) => ({ choice: { repo: a.name }, dir: a.file.slice(0, a.file.lastIndexOf("/")), wrong: !a.ok && "can't be used" })),
+                                  ...(library?.agents ?? []).map((a) => ({ choice: { library: a.name }, dir: `${library!.shownDir}/agents`, wrong: a.problems.length > 0 && "has mistakes" })),
+                                ]}
+                              />
+                              {fromLibrary?.data && <AgentTags fields={fromLibrary.data} />}
+                              {fromRepo && (fromRepo.ok ? <AgentTags fields={fromRepo.agent} /> : <Errors errors={fromRepo.errors} />)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {repo.data && !repo.data.ok && <Errors errors={repo.data.errors} />}
+                  </div>
+                </section>
+              )}
+            </>
           )}
 
-          {problems.length > 0 && (
+          {tab === "goal" && problems.length > 0 && (
             <div className="notice stack tight">
               <strong>{goal.column === "ready" ? "It couldn't start" : "Before it can start"}</strong>
               <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
@@ -209,6 +218,41 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
           </div>
         </div>
       </div>
+    </>
+  );
+}
+
+/** The goal file it would get if it started now, from what's in the form, saved or not. */
+function GoalFile({ goalId, choices }: { goalId: string; choices: object }) {
+  const [file, setFile] = useState<Result<{ goalText: string; problems: string[] }>>();
+  // Read once: the form can't change while this shows instead.
+  useEffect(() => {
+    let open = true;
+    void send<{ goalText: string; problems: string[] }>("POST", `/api/goals/${goalId}/preview`, choices).then((made) => open && setFile(made));
+    return () => void (open = false);
+  }, [goalId]);
+  if (!file) return <Loader />;
+  const problems = file.ok ? file.problems : file.errors;
+  return (
+    <>
+      {problems.length > 0 && (
+        <div className="notice stack tight">
+          <strong>{file.ok ? "It couldn't start with this" : "There's no goal file yet"}</strong>
+          <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+            {problems.map((p, i) => (
+              <li key={i}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {file.ok && (
+        <section className="panel">
+          <div className="body stack">
+            <p className="hint">What the engine will run, if you start it now. It's made again when it starts, so later changes to the project, the loop or the agents reach it until then.</p>
+            <pre className="block whole">{file.goalText}</pre>
+          </div>
+        </section>
+      )}
     </>
   );
 }

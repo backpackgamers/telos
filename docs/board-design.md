@@ -557,43 +557,40 @@ it with its worktree. A goal can be deleted with its branch too. Cards
 are dragged, by mouse or keyboard, to start, resume, stop and end goals. Finished
 cards show if their branch is still to merge or delete, and leave the board after 7 days. The
 project's settings switch it to another branch, new or not, and delete branches, goals' too. The window's Goal tab shows the goal's details or
-its goal file. Cards show the tokens a goal has used, and parts what each
+its goal file, which can be seen before it starts too. Cards show the tokens a goal has used, and parts what each
 agent did. Cards and parts say who each agent is, by the `name` the builder puts in
 the goal file, not by a lookup in the board. The look follows groundctrl's: its Lagoon
 palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, and all
 of telos's git is in `@telos/git`.
 
-**Seeing more:**
-1. The goal file a goal would get, before it starts.
-
 **Pages in the mockups that aren't built:**
-2. Waiting: every question and approval, across projects. The nav's badge counts
+1. Waiting: every question and approval, across projects. The nav's badge counts
    them, but there's no page.
-3. Search, with FTS5, over titles, objectives and results.
-4. Settings: the library's folder, how long to keep detail,
+2. Search, with FTS5, over titles, objectives and results.
+3. Settings: the library's folder, how long to keep detail,
    backups with `VACUUM INTO`.
-5. Forms for agents and loops, beside their text. Projects have them.
+4. Forms for agents and loops, beside their text. Projects have them.
 
 **Keeping things tidy:**
-6. Keep detail for a while: drop old goals' events and prompts, but keep their
+5. Keep detail for a while: drop old goals' events and prompts, but keep their
    summaries.
-7. Search finds the finished goals that have left the board. How long they stay, 7 days
-    now, becomes a setting (item 4).
+6. Search finds the finished goals that have left the board. How long they stay, 7 days
+    now, becomes a setting (item 3).
     Leave them out in the database's query, too: now every goal is read and sent, and the
     page hides the old ones. "Show older" would ask for those.
 
 **The CLI:**
-8. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+7. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-9. The engine doesn't save a goal's base in its progress, so the board reads it from
+8. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-10. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
+9. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
     (diffs, for the board) both list what changed since a commit. One could use the other.
-11. A goal's Result still says which worktree its work is in after that was deleted.
+10. A goal's Result still says which worktree its work is in after that was deleted.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.

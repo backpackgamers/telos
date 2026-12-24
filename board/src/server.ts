@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from "node:path";
 import type { LibraryKind } from "@telos/builder";
 import type { Approval } from "@telos/engine";
-import type { Board, Done, GoalDetail, Update } from "./board.ts";
+import type { Board, Choices, Done, GoalDetail, Update } from "./board.ts";
 import type { Place, Choice } from "./store.ts";
 
 export interface ServerOptions {
@@ -170,17 +170,11 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       return send(res, 200, goal);
     }
     case "PATCH /goals/:": {
-      const { title, objective, loop, roles } = await body(req);
-      return done(
-        res,
-        await board.updateGoal(param, {
-          ...(title !== undefined && { title: text(title, "title") }),
-          ...(objective !== undefined && { objective: text(objective, "objective") }),
-          ...(loop !== undefined && { loop: loop === null ? null : loopChoice(loop) }),
-          ...(roles !== undefined && { roles: roleMap(roles) }),
-        }),
-      );
+      return done(res, await board.updateGoal(param, choicesIn(await body(req))));
     }
+    // Only reads: it's a POST for what's chosen in the form, which may not be saved.
+    case "POST /goals/:/preview":
+      return send(res, 200, await board.previewGoal(param, choicesIn(await body(req))));
     case "PATCH /goals/:/limits": {
       const given = await body(req);
       const limits: Record<string, number> = {};
@@ -263,6 +257,15 @@ function parsed(url: string): URL | undefined {
   } catch {
     return undefined;
   }
+}
+
+function choicesIn({ title, objective, loop, roles }: Record<string, unknown>): Choices {
+  return {
+    ...(title !== undefined && { title: text(title, "title") }),
+    ...(objective !== undefined && { objective: text(objective, "objective") }),
+    ...(loop !== undefined && { loop: loop === null ? null : loopChoice(loop) }),
+    ...(roles !== undefined && { roles: roleMap(roles) }),
+  };
 }
 
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {

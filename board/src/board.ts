@@ -158,6 +158,14 @@ export interface GoalSummary {
   agents?: { name: string; reviews: boolean }[];
 }
 
+/** What can be chosen for a goal until it starts. A `loop` of null is none. */
+export interface Choices {
+  title?: string;
+  objective?: string;
+  loop?: Choice | null;
+  roles?: Record<string, Choice>;
+}
+
 /** A project's branches, with those that are goals'. */
 export interface BranchesView extends ProjectBranches {
   goals: GoalsBranch[];
@@ -497,7 +505,7 @@ export class Board {
   }
 
   /** Changes its choices, until it starts. */
-  async updateGoal(id: string, choices: { title?: string; objective?: string; loop?: Choice | null; roles?: Record<string, Choice> }): Promise<Done> {
+  async updateGoal(id: string, choices: Choices): Promise<Done> {
     const { store } = this.#options;
     const row = store.goal(id);
     if (!row) return { ok: false, errors: ["there's no such goal"] };
@@ -511,6 +519,23 @@ export class Board {
     });
     this.#notify(id);
     return { ok: true };
+  }
+
+  /**
+   * The goal file it would get if it started now, with these choices over its own. Nothing is
+   * saved. `problems` are what would stop the file from running; whether its vendors are ready
+   * is only checked when it starts.
+   */
+  async previewGoal(id: string, { loop, ...choices }: Choices = {}): Promise<{ ok: true; goalText: string; problems: string[] } | { ok: false; errors: string[] }> {
+    const row = this.#options.store.goal(id);
+    if (!row) return { ok: false, errors: ["there's no such goal"] };
+    if (row.goalText) return { ok: false, errors: ["it has started, so it has its goal file"] };
+    const { loop: its, ...rest } = row;
+    const chosen = loop === undefined ? its : loop;
+    const built = await this.#build({ ...rest, ...choices, ...(chosen && { loop: chosen }) });
+    if (!built.ok) return built;
+    const checked = await this.#resolve(built.text, built.goalDir, undefined);
+    return { ok: true, goalText: built.text, problems: checked.ok ? [] : checked.errors };
   }
 
   /**
