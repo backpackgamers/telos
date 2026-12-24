@@ -91,7 +91,7 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **Comments** in the shared files aren't copied.
 - **The user's settings**, in `~/.telos/config.yaml`, are read here too, so the `telos`
   command and the board share them: `readConfig(dir)` gives `library`, and
-  `libraryDir(dir, config)` is the library, `library` beside the file unless it says
+  `libraryDir(dir, config)` is the library, the file's own folder unless it says
   otherwise. `saveConfig` writes them. An old `defaultRunner` is ignored, and dropped
   the next time they're saved.
 - **It checks the format only.** Whether the repo, agents and skills exist is for

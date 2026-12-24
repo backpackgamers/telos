@@ -325,7 +325,7 @@ it("doesn't run a goal twice at once", async () => {
 
 describe("settings", () => {
   it("are shown and changed with telos config", async () => {
-    expect(await run(["config"])).toEqual({ code: 0, output: `Settings in ${at("config/config.yaml")}\n  library: ${at("config/library")}` });
+    expect(await run(["config"])).toEqual({ code: 0, output: `Settings in ${at("config/config.yaml")}\n  library: ${at("config")}` });
     expect(await run(["config", "library", "lib"])).toEqual({ code: 0, output: `Library: ${at("lib")}, saved in ${at("config/config.yaml")}` });
     expect(readFileSync(at("config/config.yaml"), "utf8")).toBe(`library: ${at("lib")}\n`);
     expect(await run(["config", "colour", "red"])).toEqual({ code: 2, output: 'unknown setting "colour"; there\'s library' });

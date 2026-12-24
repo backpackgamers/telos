@@ -1,5 +1,5 @@
 // The user's settings, in ~/.telos/config.yaml, shared by the telos command and the board.
-// Only where the library is: the goals built say everything, so they run the same anywhere.
+// Only where the agents and loops are, the library: the goals built say everything, so they run the same anywhere.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
@@ -17,9 +17,9 @@ export function configFile(dir: string): string {
   return path.join(dir, "config.yaml");
 }
 
-/** The library's folder: the setting, or else `library` beside config.yaml. */
+/** The library's folder, with `agents/` and `loops/` in it: the setting, or else config.yaml's own. */
 export function libraryDir(dir: string, config: Config): string {
-  return config.library ?? path.join(dir, "library");
+  return config.library ?? dir;
 }
 
 /** No file is no settings. Throws an Error with a readable message if it can't be used. */

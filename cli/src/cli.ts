@@ -45,7 +45,7 @@ const HELP = `telos: build and run goals, described in YAML files.
   telos build <name>    Make a goal, <name>.yaml, in this folder
   telos config          Show your settings, from ~/.telos/config.yaml
   telos config library <folder>
-                        Where the board keeps your agents and loops (default: ~/.telos/library)
+                        Where the board keeps your agents and loops (default: ~/.telos)
 
 Options for run, resume and check
   --workspace <folder>  Work in this repo instead of the goal's workspace.path

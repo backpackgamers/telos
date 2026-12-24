@@ -13,7 +13,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 it("is empty with no file, and the library is beside it", async () => {
   const config = await readConfig(dir);
   expect(config).toEqual({});
-  expect(libraryDir(dir, config)).toBe(path.join(dir, "library"));
+  expect(libraryDir(dir, config)).toBe(dir);
 });
 
 it("keeps what it saves", async () => {

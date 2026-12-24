@@ -22,7 +22,7 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
 - **The board keeps what it makes in a database:** goals, the goal file each one ran,
   its progress, events, prompts, logs and numbers, and the board's own state.
 - **What you write and reuse is files, in a library:** agents, one to a file, and loops,
-  in `~/.telos/library`, which can be a git repo of its own. Skills are the repo's or a
+  in `~/.telos`, or a folder of your own, such as a git repo. Skills are the repo's or a
   plugin's, and a repo's vendor agents can be used too. A goal's team says which agent
   plays each role.
 - **The engine never looks anything up outside the repo and the goal's plugins.** The
@@ -41,14 +41,13 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
   history/         the CLI's archived goals
   board.db         the board's database
   work/            the board's working folders, one per active goal
-  library/         yours: can be a git repo
-    agents/          kind: Agent, one to a file
-    loops/           kind: Loop
+  agents/          yours: kind: Agent, one to a file
+  loops/           yours: kind: Loop
 ```
 
 | What | Where | Why |
 |---|---|---|
-| Agents, loops, skills | `library/` files | You write them, edit them in an editor, keep them in git, and share them |
+| Agents, loops, skills | `agents/` and `loops/` files | You write them, edit them in an editor, keep them in git, and share them |
 | Projects | `board.db`, as Project YAML text | They hold this machine's repo paths, so they aren't for sharing (see Open questions) |
 | Goals, from Backlog on | `board.db` | Searchable, and backed up with the rest |
 | An active goal's agent runs | `work/<goal-id>/` | The engine writes the agent's files there, and the agent reads its skills from it |
@@ -58,8 +57,9 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
 ## The library
 
 The library's place is a setting in `config.yaml`, `library`, defaulting to
-`~/.telos/library`. Keep it in a folder you sync, or `git init` inside it. Putting
-`~/.telos` itself in git would mean excluding runs, history, the database and settings.
+`~/.telos` itself: `~/.telos/agents` and `~/.telos/loops`. To keep them in git or sync
+them, set it to a folder of their own, since `~/.telos` has runs, history and the
+database in it too.
 
 **It holds shared pieces of goals, and nothing else:** agents, in `agents/`, one to a
 file, and loops, in `loops/`. A goal on the board chooses an agent for each role, from
@@ -87,7 +87,7 @@ board lists the library's agents and loops, and writes a team with the paths of 
 you pick:
 
 ```sh
-telos build login --project app.yaml --loop ~/.telos/library/loops/build-and-review.yaml \
+telos build login --project app.yaml --loop ~/.telos/loops/build-and-review.yaml \
   --team team.yaml --objective login.md
 ```
 
@@ -118,7 +118,7 @@ name means the same in all three, so the builder copies steps as they're written
 **An agent file is one agent,** in telos YAML:
 
 ```yaml
-# ~/.telos/library/agents/strict-reviewer.yaml
+# ~/.telos/agents/strict-reviewer.yaml
 apiVersion: goals/v1alpha1
 kind: Agent
 runner: claude-code
@@ -169,8 +169,8 @@ absolute paths and names, and passes it as text. It parses nothing and copies no
 apiVersion: goals/v1alpha1
 kind: Team
 agents:
-  coder: /home/me/.telos/library/agents/coder.yaml
-  reviewer: /home/me/.telos/library/agents/strict-reviewer.yaml
+  coder: /home/me/.telos/agents/coder.yaml
+  reviewer: /home/me/.telos/agents/strict-reviewer.yaml
   security: code-reviewer
 ```
 

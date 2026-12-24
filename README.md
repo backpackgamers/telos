@@ -117,12 +117,12 @@ files and the objective don't reach it.
 ### Keep agents and loops in a library
 
 A library is a folder of parts that any project can use: `agents/`, one agent to a file,
-and `loops/`. It's `~/.telos/library` unless `telos config library <folder>` says
-otherwise. The board keeps it, and a goal there chooses each role's agent from it. Keep
-it in a folder you sync, or `git init` inside it.
+and `loops/`. They're in `~/.telos` unless `telos config library <folder>` says
+otherwise, such as a folder you sync or a git repo. The board keeps it, and a goal there
+chooses each role's agent from it.
 
-Its files are named by path, like any other: a team's `coder: ~/.telos/library/agents/coder.yaml`,
-and `--loop ~/.telos/library/loops/build-and-review.yaml`. `~` is your home folder.
+Its files are named by path, like any other: a team's `coder: ~/.telos/agents/coder.yaml`,
+and `--loop ~/.telos/loops/build-and-review.yaml`. `~` is your home folder.
 Skills aren't kept there: a repo has its own, and a plugin brings others.
 
 In the goal, a relative path from the shared files starts from the goal's folder,

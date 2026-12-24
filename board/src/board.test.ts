@@ -97,7 +97,7 @@ describe("goals", () => {
     await t.board.updateGoal(id, { roles: { coder: { library: "../coder" } } });
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: ['"../coder" isn\'t a library agent\'s name'] });
     await t.board.updateGoal(id, { roles: { coder: { library: "gone" } } });
-    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: [`the goal's team:4  agents.coder: ${t.at("config/library/agents/gone.yaml")} isn't there`] });
+    expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: false, errors: [`the goal's team:4  agents.coder: ${t.at("config/agents/gone.yaml")} isn't there`] });
   });
 
   it("can have the project repo's vendor agents play a role", async () => {
@@ -248,7 +248,7 @@ describe("goals", () => {
 
 describe("a goal with several steps", () => {
   it("says on its summary which steps its loop has, so its card can say which it's in", async () => {
-    t.write("config/library/loops/two.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - id: plan\n    agent: coder\n    prompt: Plan it.\n  - id: build\n    agent: coder\n    prompt: Build it.\n    gates:\n      - type: approval\n");
+    t.write("config/loops/two.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - id: plan\n    agent: coder\n    prompt: Plan it.\n  - id: build\n    agent: coder\n    prompt: Build it.\n    gates:\n      - type: approval\n");
     const { id } = await t.goal();
     expect(await t.board.updateGoal(id, { loop: "two" })).toEqual({ ok: true });
     expect((await t.board.goal(id))?.steps).toBeUndefined(); // not until it's built
@@ -449,7 +449,7 @@ describe("the library", () => {
     expect(await t.board.saveLibraryFile("agents", "broken", "kind: Agent\n")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
     expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/build-and-review"] });
     // Its agents name the runner there is, and nothing is saved as a default.
-    expect(readFileSync(t.at("config/library/agents/coder.yaml"), "utf8")).toContain("\nrunner: claude-code\n");
+    expect(readFileSync(t.at("config/agents/coder.yaml"), "utf8")).toContain("\nrunner: claude-code\n");
     expect(existsSync(t.at("config/config.yaml"))).toBe(false);
   });
 
