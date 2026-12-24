@@ -231,6 +231,7 @@
     <text x="854" y="278" font-size="12" class="mono">summarize(events)</text>
     <text x="854" y="296" font-size="12" class="mono">→ GoalStats</text>
     <text x="854" y="332" font-size="12" class="mono">extraRounds</text>
+    <text x="854" y="350" font-size="12" class="mono">roundCommits</text>
     <line x1="160" y1="105" x2="188" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="350" y1="105" x2="378" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="560" y1="105" x2="588" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="810" y1="105" x2="838" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="1010" y1="105" x2="1038" y2="105" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/>
     <line x1="700" y1="180" x2="700" y2="218" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/><line x1="810" y1="300" x2="838" y2="300" stroke="#5d6675" stroke-width="2" marker-end="url(#m0)"/>
     <text x="813" y="292" font-size="11" fill="#5d6675">events</text>
@@ -607,7 +608,7 @@ guardrails:
 <!-- 6. Show it -->
 <section>
   <h2><span class="stage">6</span>Show it <small>summarize · roundCommits · extraRounds</small></h2>
-  <p class="sub">Helpers that turn what the caller already has into numbers to show. Optional: a caller could work them out itself.</p>
+  <p class="sub">Helpers that turn what the caller already has into something to show. Optional: a caller could work them out itself.</p>
   <div class="two">
     <div class="card">
       <h3>summarize(events) → GoalStats | undefined <small>engine/src/summarize.ts</small></h3>
@@ -628,6 +629,14 @@ guardrails:
       <div class="card">
         <h3>extraRounds(current, maxRounds) → number</h3>
         <ul><li>Rounds a person gave a step on top of <code>maxRounds</code>, by sending work back on its last round. Counted only while the goal's <code>maxRounds</code> is the one they were added to.</li></ul>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>roundCommits(events, startCommit) → RoundCommits[] <small>engine/src/round-commits.ts</small></h3>
+        <ul>
+          <li>For each round, in order: step, round, and the commits its work is between, <code>from</code> and <code>to</code>. Compare them with git to show what it changed. They're the same if it changed nothing.</li>
+          <li><code>startCommit</code> is where the goal started: <code>workspace.startCommit</code> in its <code>GoalState</code>.</li>
+          <li>A person's edits count in the round they were made in.</li>
+        </ul>
       </div>
     </div>
   </div>
