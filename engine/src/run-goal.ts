@@ -53,6 +53,11 @@ export interface ApprovalRequest {
   summary: string;
   /** One line per file this step changed, e.g. `M src/app.ts`. Empty without a worktree. */
   changes: string[];
+  /**
+   * Where that work is in the repo: the commits the step and this round started from, and
+   * the last one. `round` is missing if it isn't known. Missing without a worktree.
+   */
+  commits?: { step: string; round?: string; last: string };
   /** Aborted when the goal stops while waiting. */
   signal: AbortSignal;
 }
@@ -338,7 +343,7 @@ class GoalRun {
     const startCommit = await this.#worktree?.head();
     const fresh: StepState = {
       step: step.id,
-      ...(startCommit && { startCommit }),
+      ...(startCommit && { startCommit, roundCommit: startCommit }),
       round: 1,
       extraRounds: 0,
       stage: "work",
@@ -374,6 +379,8 @@ class GoalRun {
         current.extraFor = this.#goal.guardrails.maxRounds;
       }
       current.round++;
+      const head = await this.#worktree?.head();
+      if (head) current.roundCommit = head;
       current.stage = "work";
       current.feedback = `${HEADINGS[failed.gate]}\n\n${failed.findings}`;
       await this.#save();
@@ -532,12 +539,14 @@ class GoalRun {
   }
 
   async #approval(current: StepState): Promise<Verdict> {
-    const { step, round, startCommit: start, summary } = current;
+    const { step, round, startCommit: start, roundCommit, summary } = current;
     const { approve } = this.#options;
     const changes = this.#worktree && start ? await this.#worktree.changes(start) : [];
+    const last = await this.#worktree?.head();
+    const commits = start && last && { step: start, ...(roundCommit && { round: roundCommit }), last };
     this.#emit({ type: "approval_asked", step, round, summary, changes });
     if (!approve) throw new End("needs_input", `step "${step}" needs a person's approval`);
-    const answer = await this.#person((signal) => approve({ step, round, path: this.#path, summary, changes, signal }));
+    const answer = await this.#person((signal) => approve({ step, round, path: this.#path, summary, changes, ...(commits && { commits }), signal }));
     this.#emit({ type: "approval_given", step, round, approved: answer.approved, feedback: answer.approved ? "" : answer.feedback.trim() });
 
     const commit = await this.#worktree?.commit(`${this.#goal.name}: ${step}, round ${round}, changed during approval`);

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { compareLink } from "./remote.ts";
-import { branchChanges, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, pushBranch, pushSquashed, readAt, switchBranch, Worktree } from "./index.ts";
+import { branchChanges, changesBetween, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, pushBranch, pushSquashed, readAt, switchBranch, Worktree } from "./index.ts";
 
 let dir: string;
 let repo: string;
@@ -125,6 +125,17 @@ test("a branch's changes, before and after it's merged", async () => {
   const after = await branchChanges(repo, "goals/g", "main", start);
   expect(after).toMatchObject({ ok: true, changes: { commits: 0, merged: true, files: [{ path: "a.txt" }] } });
   expect(await mergeBranch(repo, "goals/g", "main")).toEqual({ ok: true, kind: "up-to-date", commits: 0 });
+});
+
+test("says what changed between two commits", async () => {
+  const { worktree, start } = await worked();
+  const first = await worktree.head();
+  write(worktree.path, "b.txt", "new\n");
+  const second = await worktree.commit("round 2");
+  expect(await changesBetween(repo, start, second!)).toMatchObject([{ path: "a.txt", status: "M" }, { path: "b.txt", status: "A" }]);
+  expect(await changesBetween(repo, first, second!)).toEqual([{ path: "b.txt", status: "A", added: 1, deleted: 0, diff: expect.stringContaining("+new") }]);
+  expect(await changesBetween(repo, first, first)).toEqual([]);
+  await expect(changesBetween(repo, "0".repeat(40), first)).rejects.toThrow("git failed");
 });
 
 test("a merge refuses uncommitted changes, and leaves a conflict as it was", async () => {

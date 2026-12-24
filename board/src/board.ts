@@ -50,6 +50,7 @@ import {
   summarize,
   supportedRunners,
   type Approval,
+  type ApprovalRequest,
   type GoalEvent,
   type GoalStats,
   type Guardrails,
@@ -57,7 +58,7 @@ import {
   type Setup,
   type Step,
 } from "@telos/engine";
-import { branchChanges, branchesOf, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges } from "@telos/git";
+import { branchChanges, branchesOf, changesBetween, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange } from "@telos/git";
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
@@ -91,7 +92,8 @@ export const COLUMNS: readonly Column[] = ["backlog", "ready", "progress", "inpu
 export type Waiting =
   /** `name` is who the agent is, when its goal file says: `agent` is its key. */
   | { kind: "question"; step: string; round: number; agent: string; name?: string; question: string }
-  | { kind: "approval"; step: string; round: number; summary: string; changes: string[] };
+  /** `commits` are what `approvalChanges` compares. Missing if it works in a folder as it is. */
+  | { kind: "approval"; step: string; round: number; summary: string; commits?: ApprovalRequest["commits"] };
 
 export interface ProjectSummary {
   id: string;
@@ -660,7 +662,7 @@ export class Board {
       },
       save: (state) => store.saveProgress(id, state),
       answer: ({ step, round, agent, name, question, signal }) => this.#ask<string>(id, active, { kind: "question", step, round, agent, ...(name && { name }), question }, signal),
-      approve: ({ step, round, summary, changes, signal }) => this.#ask<Approval>(id, active, { kind: "approval", step, round, summary, changes }, signal),
+      approve: ({ step, round, summary, commits, signal }) => this.#ask<Approval>(id, active, { kind: "approval", step, round, summary, ...(commits && { commits }) }, signal),
     })
       .then(
         ({ eventError: _, ...result }) => store.setOutcome(id, result),
@@ -682,6 +684,24 @@ export class Board {
     if (!(await hasBranch(branch.folder, branch.branch))) return { ok: false, errors: [`its branch ${branch.branch} was deleted`], gone: true };
     const found = await branchChanges(branch.folder, branch.branch, branch.base, branch.startCommit);
     return found.ok ? found : { ok: false, errors: [found.error] };
+  }
+
+  /**
+   * What the work that waits for approval changed: since its step started, and in its last
+   * round alone, if that's not the same.
+   */
+  async approvalChanges(id: string): Promise<{ ok: true; step: FileChange[]; round?: FileChange[] } | { ok: false; errors: string[] }> {
+    const waiting = this.#active.get(id)?.waiting;
+    if (waiting?.kind !== "approval") return { ok: false, errors: ["it isn't waiting for approval"] };
+    const branch = this.#branchOf(id);
+    if (!branch.ok) return branch;
+    if (!waiting.commits) return { ok: false, errors: ["it works in the folder as it is, so its changes aren't known"] };
+    const { step, round, last } = waiting.commits;
+    try {
+      return { ok: true, step: await changesBetween(branch.folder, step, last), ...(round !== undefined && round !== step && { round: await changesBetween(branch.folder, round, last) }) };
+    } catch (err) {
+      return { ok: false, errors: [messageOf(err)] };
+    }
   }
 
   /**

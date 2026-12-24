@@ -1,7 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { choiceText, deleteBranch, loopOf, nameOf, send, useFetched, useGoal, useRepoParts, works, type BranchChanges, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
+import { choiceText, deleteBranch, loopOf, nameOf, send, useFetched, useGoal, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
@@ -580,6 +580,23 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
   );
 }
 
+/** What you're approving: all the step changed, or only its last round. */
+function ApprovalChanges({ goalId, round }: { goalId: string; round: number }) {
+  const { data, error } = useFetched<Result<{ step: FileChange[]; round?: FileChange[] }>>(`/api/goals/${goalId}/approval`);
+  const [shown, setShown] = useState<"step" | "round">("step");
+  if (!data) return error ? <Errors errors={[error]} /> : <Loader />;
+  if (!data.ok) return <Errors errors={data.errors} />;
+  return (
+    <div className="stack tight">
+      <div className="spread">
+        <h4>Changed files</h4>
+        {data.round && <Tabs plain tabs={[["step", "Whole step"], ["round", `Only round ${round}`]]} value={shown} onChange={setShown} />}
+      </div>
+      <FileChanges key={shown} files={(shown === "round" && data.round) || data.step} />
+    </div>
+  );
+}
+
 /** What the goal is waiting for you to do. First, since it's what you came for. */
 function Waiting({ goal }: { goal: GoalDetail }) {
   const [text, setText] = useState("");
@@ -628,24 +645,7 @@ function Waiting({ goal }: { goal: GoalDetail }) {
           <p style={{ whiteSpace: "pre-wrap" }}>{waiting.summary}</p>
         </div>
       )}
-      <div className="stack tight">
-        <h4>Changed files</h4>
-        {waiting.changes.length === 0 ? (
-          <p className="muted small">None</p>
-        ) : (
-          <div className="files">
-            {waiting.changes.map((change) => {
-              const [kind = "", ...file] = change.split("\t");
-              return (
-                <div className="file-row" key={change}>
-                  <span className={kind === "A" ? "add" : kind === "D" ? "del" : "muted"}>{kind}</span>
-                  {file.join(" → ")}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {waiting.commits && <ApprovalChanges key={waiting.commits.last} goalId={goal.id} round={waiting.round} />}
       <label className="field">
         <span>Feedback, if you send it back</span>
         <textarea className="input" rows={2} placeholder="What to change. The agent gets this in its next round." value={text} onChange={(e) => setText(e.target.value)} />

@@ -200,6 +200,9 @@ replies: have an agent write down what the next step needs.
 - **Gates can't add to the work.** After a check or review, the folder goes back to the
   last commit, except for ignored files. A review that changed committed files ends
   the goal as `failed`. A person's changes during an approval are kept, and committed.
+- **An approval says what it's for:** `approve` gets the files the step changed, and
+  `commits`, those the step and the round started from and the last one, so the caller can
+  show the diffs.
 - **It's kept at the end**, however the goal ended. Remove it with
   `git worktree remove <path>`. A goal that continues the branch works in it again.
 - **The repo's git hooks don't run** on the engine's commits, since an agent may be

@@ -562,7 +562,8 @@ palette, tag colours, parts and stat boxes. The page is React, in `board/web/`, 
 of telos's git is in `@telos/git`.
 
 **Seeing more:**
-1. The changes and diffs of each round. The approval shows only file names. Once a goal's
+1. The changes and diffs of each round, when you open one. An approval has them: the whole
+   step's, or only its last round's. Once a goal's
    branch is deleted, its Changes tab shows nothing, so its final diff should be kept.
 2. Tokens on each part of a round, and on the cards.
 3. The goal file a goal would get, before it starts.
@@ -592,7 +593,7 @@ of telos's git is in `@telos/git`.
 11. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-12. `Worktree.changes` (file names, for approvals) and `branchChanges` (diffs, for the
+12. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `branchChanges` (diffs, for the
     Changes tab) both list what changed since a commit. One could use the other, if
     item 1 needs diffs per round.
 13. A goal's Result still says which worktree its work is in after that was deleted.

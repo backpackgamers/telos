@@ -40,11 +40,16 @@ export async function branchChanges(folder: string, branch: string, base: string
   if (!from) return { ok: false, error: `${branch} and ${base} have no commit in common` };
   const merged = (await runGit(folder, ["merge-base", "--is-ancestor", branch, base])).ok;
   const commits = Number((await runGit(folder, ["rev-list", "--count", `${base}..${branch}`])).stdout.trim());
+  return { ok: true, changes: { branch, base, commits, merged, files: await changesBetween(folder, from, branch) } };
+}
+
+/** What changed from one commit to another, a file at a time. Throws if the repo doesn't have them. */
+export async function changesBetween(folder: string, from: string, to: string): Promise<FileChange[]> {
   // Without renames, each file is one entry, in the same order in all three.
-  const range = ["--no-renames", "--no-color", "--no-ext-diff", from, branch];
-  const statuses = (await runGit(folder, ["diff", "--name-status", "-z", ...range])).stdout.split("\0").filter(Boolean);
-  const counts = (await runGit(folder, ["diff", "--numstat", "-z", ...range])).stdout.split("\0").filter(Boolean);
-  const patches = (await runGit(folder, ["diff", ...range])).stdout.split(/^(?=diff --git )/m).filter((p) => p.startsWith("diff --git "));
+  const range = ["--no-renames", "--no-color", "--no-ext-diff", from, to, "--"];
+  const statuses = (await gitOrThrow(folder, ["diff", "--name-status", "-z", ...range])).split("\0").filter(Boolean);
+  const counts = (await gitOrThrow(folder, ["diff", "--numstat", "-z", ...range])).split("\0").filter(Boolean);
+  const patches = (await gitOrThrow(folder, ["diff", ...range])).split(/^(?=diff --git )/m).filter((p) => p.startsWith("diff --git "));
   const files: FileChange[] = [];
   for (let i = 0; i + 1 < statuses.length; i += 2) {
     const [added, deleted] = (counts[i / 2] ?? "").split("\t");
@@ -57,7 +62,7 @@ export async function branchChanges(folder: string, branch: string, base: string
       ...(patch.length > DIFF_LIMIT && { truncated: true }),
     });
   }
-  return { ok: true, changes: { branch, base, commits, merged, files } };
+  return files;
 }
 
 /** Whether `into` has every commit of `branch`. True if there's no such branch, so nothing to merge. */

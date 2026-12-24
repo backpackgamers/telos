@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -152,7 +152,7 @@ describe("goals", () => {
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: true });
     await t.until(id, "waiting");
     const goal = (await t.board.goal(id))!;
-    expect(goal).toMatchObject({ column: "input", name: "make-it-work", startErrors: [], waiting: { kind: "approval", summary: "Built it.", changes: ["A\tmade.txt"] } });
+    expect(goal).toMatchObject({ column: "input", name: "make-it-work", startErrors: [], waiting: { kind: "approval", summary: "Built it." } });
     expect(goal.goalText).toContain("model: haiku");
     expect(goal.goalText).toContain("branch: goals/make-it-work");
     expect(goal.plan).toEqual({
@@ -206,6 +206,29 @@ describe("goals", () => {
     expect(t.board.answer(id, "underscore")).toBe(true);
     await t.until(id, "waiting");
     expect((await t.board.goal(id))!.waiting).toMatchObject({ kind: "approval" });
+  });
+
+  it("show what an approval is for: all the step did, and the last round alone", async () => {
+    let n = 0;
+    act = (request) => {
+      writeFileSync(path.join(request.cwd, `${++n}.txt`), "x\n");
+      return { answer: { reply: "Built it.", question: "" } };
+    };
+    const { id } = await t.goal();
+    expect(await t.board.approvalChanges(id)).toEqual({ ok: false, errors: ["it isn't waiting for approval"] });
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    const added = (name: string) => ({ path: name, status: "A", added: 1, deleted: 0, diff: expect.stringContaining("+x") });
+    expect(await t.board.approvalChanges(id)).toEqual({ ok: true, step: [added("1.txt")] });
+    t.board.approve(id, { approved: false, feedback: "Another." });
+    await t.until(id, "waiting");
+    expect(await t.board.approvalChanges(id)).toEqual({ ok: true, step: [added("1.txt"), added("2.txt")], round: [added("2.txt")] });
+    // Asked again after a restart, it's the same.
+    t.board.stop(id);
+    await t.until(id, "stopped");
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    expect(await t.board.approvalChanges(id)).toMatchObject({ step: [{ path: "1.txt" }, { path: "2.txt" }], round: [{ path: "2.txt" }] });
   });
 
   it("stop, and resume from their progress with the goal file they were built with", async () => {
