@@ -1,6 +1,6 @@
 # Board design
 
-DRAFT, 2026-12-19, last changed 2026-12-23. The plan for a board that runs goals with the engine, and for a
+DRAFT, 2026-12-19, last changed 2026-12-24. The plan for a board that runs goals with the engine, and for a
 library of agents and loops that the board and the `telos` command share. Its
 first version is mostly built, in `board/`: [What's left](#whats-left) says what isn't,
 and text here that depends on it says "not built yet".
@@ -102,7 +102,7 @@ telos build login --project app.yaml --loop ~/.telos/loops/build-and-review.yaml
 - **`~` in paths,** in the CLI and in YAML files, is your home folder.
 - What the builder reads is copied into the goal, and listed among its sources. The
   goal stays self-contained, and the engine never knows a library exists.
-- **What goes from the builder:** `isLibraryName`, finding loops and agents by name,
+- **What went from the builder:** `isLibraryName`, finding loops and agents by name,
   adding the library as a plugin, and writing a library agent's plain skill names as
   `library:<name>`.
 
@@ -182,9 +182,9 @@ agents:
   security: code-reviewer
 ```
 
-**What goes:** the Agents kind and its `plugins`, `agents: { roles }` and `libraryAgent`
+**What went:** the Agents kind and its `plugins`, `agents: { roles }` and `libraryAgent`
 in the builder, `<team>/<agent>` names on the board, and `--agents` in the CLI. The
-starter set becomes two agent files, a coder and a reviewer, and a loop.
+starter set became two agent files, a coder and a reviewer, and a loop.
 
 **Why not the others we weighed:**
 - **Agents files cascading,** later ones replacing roles: for the board to choose one
@@ -301,24 +301,24 @@ For Copilot (`src/copilot-agents.ts`), built 2026-12-23, the same, except:
 
 ## A repo's instructions and skills
 
-Built on 2026-12-20, except what the board shows of it.
+Built on 2026-12-20, and what the board shows of it on 2026-12-23.
 
-**Agents get none by themselves today.** Working in a repo with Claude Code at a
+**Before that, agents got none by themselves.** Working in a repo with Claude Code at a
 terminal, you get its `CLAUDE.md` and its skills, and your own from `~/.claude`. A telos
-agent gets neither: the Claude runner passes `--restricted`, which leaves out
+agent got neither: the Claude runner passes `--restricted`, which leaves out
 `CLAUDE.md` as well as settings, and never enables the `Skill` tool. Checked with real
-runs (see [other vendors](../engine/docs/other-vendors.md)). An agent follows a repo's
-house rules only if the goal names them, which is easy to forget.
+runs (see [other vendors](../engine/docs/other-vendors.md)). An agent followed a repo's
+house rules only if the goal named them, which was easy to forget.
 
-**And `skills:` means something else than at the vendors.** In telos it's an allow list:
-the agent sees only those skills, by description. In Claude Code an agent's `skills`
+**And `skills:` meant something else than at the vendors.** In telos it was an allow list:
+the agent saw only those skills, by description. In Claude Code an agent's `skills`
 are loaded in full when it starts, and it can still use every other skill of the repo's
 and the user's through the `Skill` tool; to stop that, the agent leaves `Skill` out of
 its tools. Copilot's custom agents have `skills` too, "to load into the agent's
-context", and find a repo's skills by themselves. People who know either would be
-surprised by telos.
+context", and find a repo's skills by themselves. People who know either would have
+been surprised by telos.
 
-### The plan: work as the vendors do
+### Working as the vendors do
 
 Every agent works as it would in the repo at a terminal, as far as that's safe and
 reproducible:
@@ -460,16 +460,16 @@ the engine's result, and running a goal clears where it was put:
 
 ## The database
 
-SQLite, through `node:sqlite`, which comes with Node, so nothing needs compiling. To be
-checked before search is built: that it has full-text search (FTS5).
+SQLite, through `node:sqlite`, which comes with Node, so nothing needs compiling. It has
+full-text search (FTS5), for when search is built: checked with Node 24 on 2026-12-24.
 
 `goals_search` and `settings` aren't built yet:
 
 | Table | Holds |
 |---|---|
-| `projects` | Name, the Project YAML text |
-| `goals` | Title, objective, project, loop, the agent for each role, column and position, branch, the built goal file, result, tokens, cost, dates |
-| `progress` | The last `GoalState` of each goal that can be resumed |
+| `projects` | Name, folder, the Project YAML text |
+| `goals` | Title, objective, project, loop, the agent for each role, where you put it, the built goal file, how it ended, why it couldn't start, when it was made. Tokens and cost are added up from its events |
+| `progress` | The last `GoalState` of each goal that has started |
 | `events` | Each goal's events, in order, as JSON, with what each agent was told |
 | `goals_search` | Full-text search over titles, objectives and results, backlog goals included |
 | `settings` | The board's own, such as how long to keep detail |
@@ -502,7 +502,7 @@ Done, except where it says maybe or not built yet:
     the same ones.
 - **cli**
   - Reads `library` from `config.yaml`, and passes it to the builder.
-- **engine:** exports `loadPlugin`, so the builder names the library as the engine does.
+- **engine:** exports `inspectPlugin`, so the builder can check a project's plugins.
   Nothing else for a first version. Maybe later:
   - "Pause after this step", which groundctrl has. Today the engine can only stop.
 
@@ -514,12 +514,12 @@ restart, worktrees and branches, limits, token and cost numbers, skills, and eac
 agent run's prompt and instructions.
 
 **The board does it:**
-- The columns, cards, and the goal window with its rounds grid, built from events
-  with `summarize`.
+- The columns, cards, and the goal window. Its rounds grid is built from events in the page,
+  and its numbers with `summarize`.
 - A step's result, live log, findings, and changes with their diffs.
 - Merge and delete a branch, with its worktree.
-- Later: pasting a plan to make goals, archiving finished cards, `telos board` to open
-  it, and the tunnel with Cloudflare Access.
+- `telos board` opens it, and finished cards leave it by themselves.
+- Later: pasting a plan to make goals, and the tunnel with Cloudflare Access.
 
 **Left out on purpose:**
 - The MCP server, the skill hook, and per-tool approvals. Telos replaced each one, or
@@ -547,7 +547,8 @@ agent run's prompt and instructions.
 Built, as of 2026-12-23: projects, the library (agents in Markdown, loops in YAML, and the
 starter set), a loop and a team for each goal from the library's and the repo's, listed by
 folder, the columns, and the goal window. The window has the goal's result and log, its
-limits (which can be raised, then resumed), the rounds of every step, the live log,
+limits (which can be raised, then resumed), the rounds of every step, the live log, all that each
+agent was told,
 questions and approvals, and its Changes tab: what the goal changed, with diffs, and
 merging a complete goal's branch into its base, pushing it for a pull request, or deleting
 it with its worktree. A goal can be deleted with its branch too. Cards
