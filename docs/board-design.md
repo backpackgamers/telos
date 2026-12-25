@@ -465,8 +465,6 @@ the engine's result, and running a goal clears where it was put:
 SQLite, through `node:sqlite`, which comes with Node, so nothing needs compiling. It has
 full-text search (FTS5), which search uses.
 
-`settings` isn't built yet:
-
 | Table | Holds |
 |---|---|
 | `projects` | Name, folder, the Project YAML text |
@@ -474,7 +472,7 @@ full-text search (FTS5), which search uses.
 | `progress` | The last `GoalState` of each goal that has started |
 | `events` | Each goal's events, in order, as JSON, with what each agent was told |
 | `goals_search` | Full-text search over titles, objectives and results, backlog goals included. Triggers on `goals` keep it up to date |
-| `settings` | The board's own, such as how long to keep detail |
+| `settings` | The board's own: how long finished goals stay on it, and where backups go. The library's place is in `config.yaml`, since the CLI uses it too |
 
 - **Keep the schema small,** with JSON for what's only shown, such as events. Schema
   changes need migrations, and fewer columns means fewer of them.
@@ -485,8 +483,8 @@ full-text search (FTS5), which search uses.
   commits a round made is in the events, so its changes go with them.
 - **Back up** with SQLite's `VACUUM INTO`, which writes one consistent file while the
   board runs. Copying `board.db` while it runs can miss what's still in its `-wal`
-  file. The board copies `board.db` this way before an update changes it. Doing it from the
-  page isn't built yet. The library is files: keep it in a git repo of its own to have its
+  file. The board copies `board.db` this way before an update changes it, and when you ask, in
+  Settings. The library is files: keep it in a git repo of its own to have its
   history.
 
 ## What changes outside the board
@@ -556,8 +554,8 @@ in the same commit as the code. [board/README.md](../board/README.md) says how t
 use the board. `pnpm dev` restarts it when the code changes, which interrupts a goal that's
 running, so check that none is before editing.
 
-**Next:** nothing is chosen. Settings for upkeep (items 2 and 3) are suggested, or which files an
-agent may change (item 9). Waiting (item 1) adds little until there are several projects.
+**Next:** keeping detail for a while (item 2), the last of the settings. Which files an agent may
+change (item 8) was put off on 2026-12-25. Waiting (item 1) adds little until there are several projects.
 
 **Built, as of 2026-12-25:**
 
@@ -571,11 +569,12 @@ agent may change (item 9). Waiting (item 1) adds little until there are several 
 - **The library:** agents and loops, each as a form or its text, in Markdown and YAML. An empty one is
   offered the starter set, the files in `builder/starter/`: a coder, a reviewer, and the
   loops `build-and-review`, `build-and-approve` and, for a project with no tests yet, `approve-only`.
-- **Settings:** agents, loops, and Doctor, which says if git and each vendor are ready.
+- **Settings:** agents, loops, General, and Doctor, which says if git and each vendor are ready.
+  General has the library's folder, how long finished goals stay on the board, and backing up.
 - **The columns.** Cards are dragged, by mouse or keyboard, to start, resume, stop and end
   goals. They show the loop, the agents by name, tokens, and what the goal is doing or how it
   ended. Finished ones show if their branch is still to merge or delete, and leave the
-  board after 7 days: the page only gets them when it asks, with "Show older".
+  board after 7 days, or as long as you set: the page only gets them when it asks, with "Show older".
 - **Search,** over titles, objectives and results, in one project or all, old goals too.
 - **A goal before it starts:** its title and objective, and a loop and an agent for each role,
   from the library or the repo. Its Goal file tab shows what would run, from what's in the
@@ -604,36 +603,41 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 **Pages in the mockups that aren't built:**
 1. Waiting: every question and approval, across projects. The nav's badge counts
    them, but there's no page.
-2. More in Settings, which has only agents, loops and Doctor: choosing the library's folder, how
-   long to keep detail, how long finished goals stay on the board, 7 days now, and backups with
-   `VACUUM INTO`.
 
 **Keeping things tidy:**
-3. Keep detail for a while: drop old goals' events and prompts, but keep their
-   summaries.
+2. Keep detail for a while, as a setting: drop old goals' events and prompts, but keep their
+   summaries. Forever unless you change it, since what's dropped can't be brought back.
 
 **The CLI:**
-4. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+3. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-5. The engine doesn't save a goal's base in its progress, so the board reads it from
+4. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-6. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
+5. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
     (diffs, for the board) both list what changed since a commit. One could use the other.
-7. A cost under a cent shows as $0.00.
-8. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
+6. A cost under a cent shows as $0.00.
+7. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
     only shown.
 
 **Agents:**
-9. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
-    `edit: ["docs/**", "!docs/legal/**"]`. Today it's the whole project or nothing. The engine
-    would check with git what each run changed, so it's the same for every vendor and covers
-    changes made through the shell, though not files git ignores or ones outside the project.
-    Without git it can't be enforced, so the list is refused there. To decide: whether a change
-    that isn't allowed is undone, sent back as a finding, or fails the goal, as a reviewer's does.
+8. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
+    `edit: ["docs/**", "!docs/legal/**"]`: files, folders and wildcards. A plain `edit` stays the
+    whole project. Suggested, in two parts:
+    - **The vendor's own rule** stops the edit as it's tried: Claude Code's `Edit(docs/**)`, and
+      Copilot's `write(docs/**)`, as `copilot help permissions` says. Neither covers all that a
+      shell command can change. Copilot matches a relative path in any folder, so give it whole ones, and has no
+      `!`, only deny rules. From their docs, not tried yet: check that Claude refuses an edit no rule
+      allows when nobody is there to ask.
+    - **The engine checks with git** what each run changed, so it's the same for every vendor and
+      covers the shell, though not files git ignores or ones outside the project. Without git
+      it can't, so the list is refused there.
+
+    To decide: whether a change that isn't allowed is sent back as a finding, which is suggested,
+    is undone, or fails the goal, as a reviewer's does.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.

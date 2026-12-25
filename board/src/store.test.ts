@@ -66,6 +66,43 @@ it("makes no copy of a new one, and keeps only the last three", () => {
   expect(backups()).toEqual([earlier[1], earlier[2], expect.stringMatching(/^board-.*-v1\.db$/), "mine.db"]);
 });
 
+it("keeps its settings, with a default for each", () => {
+  const store = new Store(file());
+  try {
+    expect(store.settings()).toEqual({ shownDays: 7, backupDir: path.join(root, "backups") });
+    store.saveSettings({ shownDays: null });
+    expect(store.settings()).toMatchObject({ shownDays: null });
+    store.saveSettings({ shownDays: 30, backupDir: "/mine" });
+    expect(store.settings()).toEqual({ shownDays: 30, backupDir: "/mine" });
+  } finally {
+    store.close();
+  }
+});
+
+it("backs up into a folder, and upgrades never clear those copies away", () => {
+  const dir = path.join(root, "backups");
+  let store = new Store(file());
+  try {
+    store.addProject({ id: "p", name: "app", folder: "/", yaml: "", createdAt: "now" });
+    expect(store.lastBackup(dir)).toBeUndefined();
+    const made = store.backUp(dir);
+    expect(store.lastBackup(dir)).toEqual(made);
+    const copy = new DatabaseSync(made.file, { readOnly: true });
+    expect(copy.prepare("SELECT name FROM projects").all()).toEqual([{ name: "app" }]);
+    copy.close();
+    store.close();
+
+    const upgrades = ["board-20990101-000000000-v1.db", "board-20990102-000000000-v1.db", "board-20990103-000000000-v1.db", "board-20990104-000000000-v1.db"];
+    for (const name of upgrades) writeFileSync(path.join(dir, name), "");
+    rmSync(file());
+    old(1);
+    store = new Store(file());
+    expect(backups()).toEqual([path.basename(made.file), ...upgrades.slice(1)]);
+  } finally {
+    store.close();
+  }
+});
+
 it("won't open one from a newer board, and says where the copies are", () => {
   old(1);
   const db = new DatabaseSync(file());

@@ -4,6 +4,7 @@ import { useGoals, useLibrary, useProjects, useSetup, type ProjectSummary } from
 import { AddProject } from "./AddProject.tsx";
 import { BoardPage } from "./BoardPage.tsx";
 import { Doctor, setupProblem } from "./Doctor.tsx";
+import { GeneralSettings } from "./GeneralSettings.tsx";
 import { LibraryPage } from "./LibraryPage.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
 import { go, href, lastProject, useRoute } from "./router.ts";
@@ -48,13 +49,19 @@ export function App() {
   let screen;
   if (unreachable) screen = <Unreachable />;
   else if (!list || !goals) screen = <main className="page muted">Loading…</main>;
-  else if (section === "new" || (list.length === 0 && section !== "doctor"))
+  else if (section === "new" || (list.length === 0 && section !== "doctor" && section !== "general"))
     screen = <AddProject first={list.length === 0} library={library.data} reloadLibrary={library.reload} onAdded={async (id) => (await projects.reload(), go("p", id))} />;
   else if (section === "search") screen = <SearchPage projects={list} scope={id} words={sub} />;
   else if (section === "library")
     screen = (
       <SettingsPage tab={id === "loops" ? id : "agents"}>
         <LibraryPage key={id} kind={id === "loops" ? id : "agents"} name={sub} library={library} setup={setup.data} goals={goals} />
+      </SettingsPage>
+    );
+  else if (section === "general")
+    screen = (
+      <SettingsPage tab="general">
+        <GeneralSettings library={library} />
       </SettingsPage>
     );
   else if (section === "doctor")
@@ -101,7 +108,7 @@ export function App() {
               <span className="nav-label">Search</span>
             </a>
           )}
-          <a href={href("library", "agents")} aria-current={section === "library" || section === "doctor" ? "page" : undefined} title="Settings">
+          <a href={href("library", "agents")} aria-current={section === "library" || section === "general" || section === "doctor" ? "page" : undefined} title="Settings">
             <Icon name="gear" />
             <span className="nav-label">Settings</span>
           </a>

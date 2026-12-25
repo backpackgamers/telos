@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats, Setup } from "@telos/engine";
 import type { RepoParts } from "@telos/builder";
-import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, CompleteGoal, Update } from "../../src/board.ts";
+import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, CompleteGoal, SettingsView, Update } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
@@ -49,6 +49,7 @@ export function useFetched<T>(url: string): { data: T | undefined; error: string
 
 export const useProjects = () => useFetched<ProjectSummary[]>("/api/projects");
 export const useLibrary = () => useFetched<LibraryView>("/api/library");
+export const useSettings = () => useFetched<SettingsView>("/api/settings");
 /** Whether this computer can run goals. Takes a second or so. */
 export const useSetup = () => useFetched<Setup>("/api/setup");
 /** The agents and loops in a project's repo, which a goal can choose. */

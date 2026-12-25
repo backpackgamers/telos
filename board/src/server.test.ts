@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -227,4 +228,28 @@ it("has projects and the library", async () => {
 
   expect(await json(send("DELETE", `/api/projects/${id}`))).toEqual({ ok: true });
   expect(await json(fetch(`${base}/api/projects`))).toEqual([]);
+});
+
+it("changes the settings, and backs up", async () => {
+  const settings = () => json(fetch(`${base}/api/settings`));
+  const change = (changes: unknown) => json(send("PATCH", "/api/settings", changes));
+  const library = () => json(fetch(`${base}/api/library`));
+  expect(await settings()).toMatchObject({ library: t.at("config"), defaultLibrary: t.at("config"), shownDays: 7, backupDir: t.at("backups"), database: { file: t.at("board.db") } });
+  expect(await settings()).not.toHaveProperty("lastBackup");
+
+  expect(await change({ library: t.at("mine"), shownDays: null })).toEqual({ ok: true });
+  expect(await settings()).toMatchObject({ library: t.at("mine"), shownDays: null });
+  expect(await library()).toMatchObject({ dir: t.at("mine"), agents: [] });
+  // Back to the default, which isn't written down.
+  expect(await change({ library: t.at("config") })).toEqual({ ok: true });
+  expect(await library()).toMatchObject({ agents: [{ name: "coder" }] });
+  expect(readFileSync(t.at("config", "config.yaml"), "utf8")).not.toContain("library");
+  expect(await change({ library: "mine" })).toEqual({ ok: false, errors: ["give the folder's absolute path: mine"] });
+  expect(await change({ library: t.at("board.db") })).toEqual({ ok: false, errors: [`that's a file, not a folder: ${t.at("board.db")}`] });
+  expect((await send("PATCH", "/api/settings", { shownDays: "7" })).status).toBe(400);
+
+  const made = await json(post("/api/backup", { folder: t.at("copies") }));
+  expect(made).toMatchObject({ ok: true, backup: { file: expect.stringContaining(t.at("copies")) } });
+  expect(await settings()).toMatchObject({ backupDir: t.at("copies"), lastBackup: made["backup"] });
+  expect((await post("/api/backup", { folder: t.at("board.db") })).status).toBe(409);
 });

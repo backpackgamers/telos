@@ -99,6 +99,19 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     case "GET /setup":
       return send(res, 200, await board.setup());
 
+    // ---------- Settings ----------
+    case "GET /settings":
+      return send(res, 200, await board.settings());
+    case "PATCH /settings": {
+      const { library, shownDays } = await body(req);
+      if (shownDays !== undefined && shownDays !== null && typeof shownDays !== "number") throw new HttpError(400, "shownDays must be a number, or null for good");
+      return done(res, await board.saveSettings({ ...(library !== undefined && { library: text(library, "library") }), ...(shownDays !== undefined && { shownDays }) }));
+    }
+    case "POST /backup": {
+      const made = await board.backUp(text((await body(req))["folder"], "folder"));
+      return send(res, made.ok ? 200 : 409, made);
+    }
+
     // ---------- Projects ----------
     case "GET /folder":
       return send(res, 200, await board.inspect(url.searchParams.get("path") ?? ""));

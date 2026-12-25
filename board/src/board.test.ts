@@ -566,6 +566,26 @@ describe("a passed goal", () => {
     }
   });
 
+  it("leaves it after as long as you set, and pages hear of it", async () => {
+    const id = await passed();
+    const shown = async () => (await t.board.goals()).map((g) => g.id);
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: now + 3 * 24 * 60 * 60 * 1000 });
+    try {
+      const heard: unknown[] = [];
+      t.board.listen("*", (update) => heard.push(update.type === "goal" && [update.goal.id, update.goal.old]));
+      expect(await t.board.saveSettings({ shownDays: 2 })).toEqual({ ok: true });
+      expect([await shown(), heard]).toEqual([[], [[id, true]]]);
+      expect(await t.board.saveSettings({ shownDays: null })).toEqual({ ok: true });
+      vi.setSystemTime(now + 5000 * 24 * 60 * 60 * 1000);
+      expect([await shown(), heard]).toEqual([[id], [[id, true], [id, undefined]]]);
+      expect(await t.board.saveSettings({ shownDays: 0 })).toEqual({ ok: false, errors: ["days must be a whole number from 1 to 3650"] });
+      expect(await t.board.settings()).toMatchObject({ shownDays: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("can be deleted with its branch and worktree, or without them", async () => {
     const { id, projectId } = await t.goal();
     await t.board.moveGoal(id, "ready");

@@ -32,10 +32,16 @@ stopped it).
 **Search** finds goals in one project or all of them by their titles, objectives and results,
 with words that start with what you type. That includes finished goals that have left the board.
 
-**Settings** has the library's agents and loops, each as a form or its text, and Doctor: git and each vendor, whether it's installed, who
+**Settings** has the library's agents and loops, each as a form or its text; General, below; and Doctor: git and each vendor, whether it's installed, who
 it's signed in as, its plan, and what to do if one isn't ready, as `telos doctor` says. The
 header says so when no goal can run. A goal whose vendors, models or git aren't ready
 stays in Ready and says why, so its agents can still be changed.
+
+**General** has the library's folder, as `telos config library` sets it, and how long finished goals stay on
+the board. **Back up now** copies the database into a folder, by default `~/.telos/backups`, and
+is safe while goals run. Those copies are never cleared away. To go back to one, stop the
+board, then put it in place of `~/.telos/board.db`, and delete `board.db-wal` and `board.db-shm` if
+they're there.
 
 ## How it's built
 
@@ -50,8 +56,9 @@ stays in Ready and says why, so its agents can still be changed.
 - **`src/store.ts`, `Store`:** the database, `~/.telos/board.db`, through `node:sqlite`.
   Projects; goals, with their choices and then the goal file they run, which is never
   changed; their events, in order, as JSON; and the last progress to resume from.
+  The board's own settings too: how long finished goals stay, and where backups go.
   `PRAGMA user_version` counts the migrations that have run. The database is copied to
-  `~/.telos/backups` before new ones.
+  `~/.telos/backups` before new ones, and the last three of those copies are kept.
 - **`src/server.ts`:** the page, `/brand/`, a JSON API over `Board`, and server-sent
   events. A goal's stream starts with the goal as it is, so nothing falls between.
 - **`web/`:** the page, in React, which Vite builds into `dist/`. It shows what the
@@ -107,7 +114,7 @@ bring the branch back. If a program has the worktree open, nothing is deleted.
 
 Cards in Complete show what's left to clean up: a merge icon while the branch has work its
 base doesn't, or a branch icon while there's only the branch to delete. A goal
-leaves the board 7 days after it last did anything, even if it still has its branch, which
+leaves the board 7 days after it last did anything, or as long as **Settings** says, even if it still has its branch, which
 the project's settings list. **Show older**, under the
 column, brings those back.
 

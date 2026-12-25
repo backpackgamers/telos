@@ -1,7 +1,7 @@
 // The board's database: SQLite, through node:sqlite. Projects; goals, with their choices
 // until they start and the goal file they run after; their events in order; and the
 // progress to resume them from. What's only shown, such as events, is JSON.
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { GoalEvent, GoalResult, GoalState } from "@telos/engine";
@@ -126,7 +126,24 @@ export const MIGRATIONS = [
    CREATE TRIGGER goals_search_deleted AFTER DELETE ON goals BEGIN
      DELETE FROM goals_search WHERE goal_id = old.id;
    END;`,
+  // The board's own settings. Without a row, each has its default. The values are JSON.
+  `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 ];
+
+/** The board's own settings: the library's place is in config.yaml, since the telos command uses it too. */
+export interface Settings {
+  /** How many days a complete goal stays on the board after it last did something. Null is for good. */
+  shownDays: number | null;
+  /** Where backups go. Absolute. */
+  backupDir: string;
+}
+
+/** A copy of the database. */
+export interface Backup {
+  file: string;
+  bytes: number;
+  at: string;
+}
 
 /** Text in parts, with the ones that matched. */
 export type FoundText = { text: string; match?: true }[];
@@ -140,16 +157,20 @@ export interface FoundRow {
 
 type Row = Record<string, unknown>;
 
-/** How many copies are kept. */
+/** How many of the copies from before upgrades are kept. The ones a person makes all are. */
 const BACKUPS = 3;
 
 const backupsOf = (file: string) => path.join(path.dirname(file), "backups");
+/** A copy's name: when it was made, and the version it's from if that was before an upgrade. */
+const COPY = /^-\d{8}-\d{9}(-v\d+)?\.db$/;
 
 export class Store {
   readonly #db: DatabaseSync;
+  readonly #file: string;
 
   /** `file` is a path, or ":memory:". */
   constructor(file: string) {
+    this.#file = file;
     this.#db = new DatabaseSync(file);
     try {
       this.#open(file);
@@ -163,7 +184,7 @@ export class Store {
     this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
     const version = Number((this.#db.prepare("PRAGMA user_version").get() as Row)["user_version"]);
     if (version > MIGRATIONS.length) throw new Error(`${file} is from a newer board (version ${version}); update telos. To stay on this one, put back a copy from ${backupsOf(file)}, made before the upgrade`);
-    if (version > 0 && version < MIGRATIONS.length) this.#backUp(file, version);
+    if (version > 0 && version < MIGRATIONS.length) this.#backUpBefore(version);
     for (const [i, sql] of MIGRATIONS.entries()) {
       if (i < version) continue;
       this.#db.exec("BEGIN");
@@ -184,15 +205,56 @@ export class Store {
   }
 
   /** A copy from before an upgrade, to go back to. Throws if it can't be made, so there's no upgrade without one. */
-  #backUp(file: string, version: number): void {
-    const dir = backupsOf(file);
+  #backUpBefore(version: number): void {
+    const dir = backupsOf(this.#file);
+    this.#copyTo(dir, `-v${version}`);
+    const copies = this.#copiesIn(dir).filter((name) => name.includes("-v"));
+    for (const name of copies.slice(0, -BACKUPS)) rmSync(path.join(dir, name));
+  }
+
+  #copyTo(dir: string, suffix = ""): string {
     mkdirSync(dir, { recursive: true });
     const [day, time] = new Date().toISOString().replace(/[-:.Z]/g, "").split("T");
-    const ours = new RegExp(`^${path.parse(file).name}-\\d{8}-\\d{9}-v\\d+\\.db$`);
+    const copy = path.join(dir, `${path.parse(this.#file).name}-${day}-${time}${suffix}.db`);
     // Not a file copy: some of it may be in the write-ahead log.
-    this.#db.prepare("VACUUM INTO ?").run(path.join(dir, `${path.parse(file).name}-${day}-${time}-v${version}.db`));
-    const copies = readdirSync(dir).filter((name) => ours.test(name)).sort();
-    for (const name of copies.slice(0, -BACKUPS)) rmSync(path.join(dir, name));
+    this.#db.prepare("VACUUM INTO ?").run(copy);
+    return copy;
+  }
+
+  /** The names of this database's copies in a folder, oldest first. */
+  #copiesIn(dir: string): string[] {
+    const { name: ours } = path.parse(this.#file);
+    return readdirSync(dir).filter((name) => name.startsWith(ours) && COPY.test(name.slice(ours.length))).sort();
+  }
+
+  // ---------- Settings and backups ----------
+
+  settings(): Settings {
+    const saved = Object.fromEntries(this.#db.prepare("SELECT key, value FROM settings").all().map((row) => [row["key"], JSON.parse(String(row["value"]))])) as Partial<Settings>;
+    return { shownDays: 7, backupDir: backupsOf(this.#file), ...saved };
+  }
+
+  saveSettings(changes: Partial<Settings>): void {
+    const save = this.#db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value");
+    for (const [key, value] of Object.entries(changes)) save.run(key, JSON.stringify(value));
+  }
+
+  /** The database's file, and its size with what's still in its write-ahead log. */
+  database(): { file: string; bytes: number } {
+    const size = (file: string) => statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    return { file: this.#file, bytes: size(this.#file) + size(`${this.#file}-wal`) };
+  }
+
+  /** Copies the database into a folder, made if it isn't there. It's safe while goals run. */
+  backUp(dir: string): Backup {
+    return backupAt(this.#copyTo(dir));
+  }
+
+  /** The newest copy in a folder, if there's one. */
+  lastBackup(dir: string): Backup | undefined {
+    if (!existsSync(dir)) return undefined;
+    const name = this.#copiesIn(dir).at(-1);
+    return name === undefined ? undefined : backupAt(path.join(dir, name));
   }
 
   // ---------- Projects ----------
@@ -355,6 +417,11 @@ export class Store {
     const row = this.#db.prepare("SELECT state FROM progress WHERE goal_id = ?").get(id);
     return row && (JSON.parse(String(row["state"])) as GoalState);
   }
+}
+
+function backupAt(file: string): Backup {
+  const { size, mtime } = statSync(file);
+  return { file, bytes: size, at: mtime.toISOString() };
 }
 
 const GOAL_COLUMNS = `goals.*, EXISTS (SELECT 1 FROM events WHERE goal_id = goals.id) AS started,

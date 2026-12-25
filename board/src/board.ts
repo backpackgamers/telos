@@ -29,6 +29,7 @@ import {
   type RepoParts,
   readConfig,
   readLibrary,
+  saveConfig,
   saveLibraryFile,
   setLimits,
   starterRunners,
@@ -68,9 +69,9 @@ import { branchChanges, branchesOf, changesBetween, commitsAhead, firstCommit, h
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
 import { HAS_TERMINAL, openFolder, type OpenIn } from "./open.ts";
-import type { FoundRow, GoalRow, Outcome, Place, ProjectRow, Choice, Store } from "./store.ts";
+import type { Backup, FoundRow, GoalRow, Outcome, Place, ProjectRow, Choice, Settings, Store } from "./store.ts";
 
-export type { FoundText, Place, Choice } from "./store.ts";
+export type { Backup, FoundText, Place, Choice } from "./store.ts";
 
 export interface BoardOptions {
   store: Store;
@@ -194,10 +195,18 @@ export interface GoalsBranch {
   canDelete: boolean;
 }
 
-/** How long a complete goal stays on the board after it last did something. */
-const SHOWN_FOR = 7 * 24 * 60 * 60 * 1000;
-/** The time before which one that's complete is old. */
-const oldBefore = () => new Date(Date.now() - SHOWN_FOR).toISOString();
+/** The most days that can be set, about ten years. */
+const MOST_DAYS = 3650;
+
+/** The settings, and what they're about. */
+export interface SettingsView extends Settings {
+  /** The library's folder, and the one it has when none is set. Absolute. */
+  library: string;
+  defaultLibrary: string;
+  database: { file: string; bytes: number };
+  /** The newest copy in `backupDir`. */
+  lastBackup?: Backup;
+}
 
 /** How many goals a search finds: more than anyone reads through. */
 const FOUND = 50;
@@ -348,6 +357,61 @@ export class Board {
   async #libraryDir(): Promise<string> {
     const { configDir } = this.#options;
     return libraryDir(configDir, await readConfig(configDir));
+  }
+
+  // ---------- Settings ----------
+
+  async settings(): Promise<SettingsView> {
+    const { store, configDir } = this.#options;
+    const settings = store.settings();
+    const lastBackup = store.lastBackup(settings.backupDir);
+    return { ...settings, library: await this.#libraryDir(), defaultLibrary: configDir, database: store.database(), ...(lastBackup && { lastBackup }) };
+  }
+
+  /** Nothing is moved when the library's folder changes: its agents and loops are the ones there. */
+  async saveSettings({ library, shownDays }: { library?: string; shownDays?: number | null }): Promise<Done> {
+    const { store, configDir } = this.#options;
+    if (shownDays != null && !(Number.isInteger(shownDays) && shownDays >= 1 && shownDays <= MOST_DAYS)) return { ok: false, errors: [`days must be a whole number from 1 to ${MOST_DAYS}`] };
+    if (library !== undefined) {
+      const wrong = await notAFolder(library);
+      if (wrong) return { ok: false, errors: [wrong] };
+      try {
+        const { library: _, ...config } = await readConfig(configDir);
+        const dir = path.resolve(library);
+        await saveConfig(configDir, { ...config, ...(path.relative(configDir, dir) !== "" && { library: dir }) });
+      } catch (err) {
+        return { ok: false, errors: [messageOf(err)] };
+      }
+    }
+    if (shownDays !== undefined) {
+      const before = this.#oldBefore();
+      store.saveSettings({ shownDays });
+      const after = this.#oldBefore();
+      // Pages hear of the ones that this takes off the board, or brings back.
+      for (const row of store.goals()) if (row.lastAt < before !== row.lastAt < after) this.#notify(row.id);
+    }
+    return { ok: true };
+  }
+
+  /** Copies the database into a folder, which is where the next one goes too. */
+  async backUp(dir: string): Promise<{ ok: true; backup: Backup } | { ok: false; errors: string[] }> {
+    const { store } = this.#options;
+    const wrong = await notAFolder(dir);
+    if (wrong) return { ok: false, errors: [wrong] };
+    try {
+      const backupDir = path.resolve(dir);
+      const backup = store.backUp(backupDir);
+      store.saveSettings({ backupDir });
+      return { ok: true, backup };
+    } catch (err) {
+      return { ok: false, errors: [`couldn't back up: ${messageOf(err)}`] };
+    }
+  }
+
+  /** The time before which a goal that's complete is old. Every time is after "". */
+  #oldBefore(): string {
+    const { shownDays } = this.#options.store.settings();
+    return shownDays === null ? "" : new Date(Date.now() - shownDays * 24 * 60 * 60 * 1000).toISOString();
   }
 
   // ---------- Projects ----------
@@ -521,12 +585,12 @@ export class Board {
 
   /** Every goal the board shows: not the old ones. */
   async goals(): Promise<GoalSummary[]> {
-    return this.#options.store.goalsSince(oldBefore()).map((goal) => this.#summary(goal));
+    return this.#options.store.goalsSince(this.#oldBefore()).map((goal) => this.#summary(goal));
   }
 
   /** A project's old goals. */
   async oldGoals(projectId: string): Promise<GoalSummary[]> {
-    return this.#options.store.goalsBefore(oldBefore(), projectId).map((goal) => this.#summary(goal));
+    return this.#options.store.goalsBefore(this.#oldBefore(), projectId).map((goal) => this.#summary(goal));
   }
 
   /** Goals with all these words in their title, objective or result, old ones too. In one project, or all. */
@@ -861,7 +925,7 @@ export class Board {
         id: row.id,
         title: row.title,
         passed: row.outcome?.status === "passed",
-        ...(row.lastAt < oldBefore() && { old: true }),
+        ...(row.lastAt < this.#oldBefore() && { old: true }),
         ...(its.ok && branch && { branch: { name: its.branch, base: its.base, ...branch } }),
       };
     });
@@ -1096,7 +1160,7 @@ export class Board {
       ...(active?.now && !active.waiting && { now: active.now }),
       ...(active?.waiting && { waiting: waiting as Waiting }),
       ...(row.outcome && !active && { outcome: row.outcome }),
-      ...(column === "complete" && row.lastAt < oldBefore() && { old: true }),
+      ...(column === "complete" && row.lastAt < this.#oldBefore() && { old: true }),
       ...(tokens > 0 && { tokens }),
       ...(!active && this.#extraRounds(row, progress)),
       ...this.#steps(row),
@@ -1233,6 +1297,13 @@ function readPlan(goalText: string): Plan | undefined {
 
 function projectSummary(row: ProjectRow): ProjectSummary {
   return { id: row.id, name: row.name, folder: row.folder, yaml: row.yaml, problems: checkProject(row.yaml) };
+}
+
+/** Why a path can't be a folder to use. One that isn't there yet can: it's made when it's needed. */
+async function notAFolder(dir: string): Promise<string | undefined> {
+  if (!path.isAbsolute(dir)) return `give the folder's absolute path: ${dir}`;
+  const there = await stat(dir).catch(() => undefined);
+  return there && !there.isDirectory() ? `that's a file, not a folder: ${dir}` : undefined;
 }
 
 function problemText(problem: Problem): string {
