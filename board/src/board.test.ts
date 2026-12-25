@@ -163,7 +163,7 @@ describe("goals", () => {
     await t.board.updateGoal(id, { roles: { coder: { repo: "helper" } } });
     expect(await t.board.moveGoal(id, "ready")).toEqual({ ok: true });
     await t.until(id, "waiting");
-    expect((await t.board.goal(id))!.plan?.agents).toEqual({ coder: { name: "helper", runner: "claude-code", model: "sonnet" } });
+    expect((await t.board.goal(id))!.plan?.agents).toMatchObject({ coder: { name: "helper", runner: "claude-code", model: "sonnet" } });
   });
 
   it("read a loop and roles saved as names in the library, from before repo ones", async () => {
@@ -185,10 +185,13 @@ describe("goals", () => {
     expect(goal.stats?.used.tokens).toBe(120);
     expect(goal.goalText).toContain("model: haiku");
     expect(goal.goalText).toContain("branch: goals/make-it-work");
+    const none = { shell: false, search: false, fetch: false, skills: false };
     expect(goal.plan).toEqual({
+      objective: "Make it work.",
+      instructions: [],
       steps: [{ id: "build", agent: "coder", prompt: "Build it.", gates: [{ type: "approval" }] }],
       guardrails: { maxRounds: 3, maxTokens: 400000, maxMinutes: 60, requireFeatureBranch: false },
-      agents: { coder: { name: "coder", runner: "claude-code", model: "haiku" } },
+      agents: { coder: { name: "coder", runner: "claude-code", model: "haiku", tools: { read: true, edit: true, ...none }, skills: [], instructions: [expect.stringContaining("You code.")] } },
       branch: "goals/make-it-work",
       base: "main",
     });

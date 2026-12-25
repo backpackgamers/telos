@@ -209,9 +209,7 @@ pre.block {
 }
 .toggle button:hover { color: var(--text-primary); }
 .toggle button.on { background: var(--raised); color: var(--text-primary); }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
-.kv dt { color: var(--text-secondary); }
-.kv dd { margin: 0; }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Stats: a label above a number. Limits get a meter, rounds get one pip per round, and plain
    counts (turns, cost) sit after a divider, quieter. */
 /* Each stat in its own box, darker than the panel, as groundctrl's. */

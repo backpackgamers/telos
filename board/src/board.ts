@@ -59,10 +59,9 @@ import {
   type GoalEvent,
   type GoalState,
   type GoalStats,
-  type Guardrails,
+  type Goal,
   type Runner,
   type Setup,
-  type Step,
 } from "@telos/engine";
 import { branchChanges, branchesOf, changesBetween, commitsAhead, firstCommit, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange, type FirstCommit } from "@telos/git";
 
@@ -253,11 +252,9 @@ export interface GoalDetail extends GoalSummary {
 }
 
 /** What a started goal's file says, for showing. */
-export interface Plan {
-  steps: Step[];
-  guardrails: Guardrails;
-  /** By the name steps use, their role. `name` is who the agent is, when the goal file says. */
-  agents: Record<string, { name?: string; runner: string; model: string }>;
+export interface Plan extends Pick<Goal, "objective" | "instructions" | "steps" | "guardrails" | "agents"> {
+  /** The command run before the first step. */
+  setup?: string;
   branch?: string;
   base?: string;
 }
@@ -1287,11 +1284,14 @@ function planOf(goalText: string): Plan | undefined {
 function readPlan(goalText: string): Plan | undefined {
   const parsed = parseGoal(goalText);
   if (!parsed.ok) return undefined;
-  const { steps, guardrails, agents, workspace } = parsed.goal;
+  const { objective, instructions, steps, guardrails, agents, workspace } = parsed.goal;
   return {
+    objective,
+    instructions,
     steps,
     guardrails,
-    agents: Object.fromEntries(Object.entries(agents).map(([role, agent]) => [role, { ...(agent.name && { name: agent.name }), runner: agent.runner, model: agent.model }])),
+    agents,
+    ...(workspace.setup && { setup: workspace.setup }),
     ...(workspace.isolation === "worktree" && { branch: workspace.branch, ...(workspace.base && { base: workspace.base }) }),
   };
 }

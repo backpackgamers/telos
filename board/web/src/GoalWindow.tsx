@@ -2,7 +2,7 @@
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { costText } from "@telos/engine/tokens";
-import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useOnReturn, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
+import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useOnReturn, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type Result, type Choice } from "./api.ts";
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
@@ -10,7 +10,7 @@ import { formatTokens, latestPart, logLines, timeline, type Part, type StepView 
 import { ago, COLUMNS, Errors, Loader, Pushed, restedAs, Status, Tabs, timeOf } from "./ui.tsx";
 import { href } from "./router.ts";
 
-export function GoalWindow({ id, project, library, onMerged, onClose }: { onMerged: () => Promise<void>; id: string; project: ProjectSummary; library: LibraryView | undefined; onClose: () => void }) {
+export function GoalWindow({ id, library, onMerged, onClose }: { onMerged: () => Promise<void>; id: string; library: LibraryView | undefined; onClose: () => void }) {
   const goal = useGoal(id);
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) && onClose();
@@ -29,7 +29,7 @@ export function GoalWindow({ id, project, library, onMerged, onClose }: { onMerg
       ) : goal.name === undefined ? (
         <GoalForm goal={goal} library={library} onClose={onClose} />
       ) : (
-        <StartedGoal goal={goal} project={project} onMerged={onMerged} onClose={onClose} />
+        <StartedGoal goal={goal} onMerged={onMerged} onClose={onClose} />
       )}
     </aside>
   );
@@ -268,20 +268,22 @@ function LoopSummary({ steps }: { steps: LoopSteps }) {
           {(step.gates ?? []).map((gate, i) => (
             <span className="row" key={i}>
               <span className="muted">→</span>
-              {gate.type === "check" ? (
-                <Status tone="validating">
-                  check <code>{gate.command}</code>
-                </Status>
-              ) : gate.type === "review" ? (
-                <Status tone="reviewing">review by {gate.agent}</Status>
-              ) : (
-                <Status tone="waiting">your approval</Status>
-              )}
+              <GateName gate={gate} />
             </span>
           ))}
         </div>
       ))}
     </div>
+  );
+}
+
+function GateName({ gate }: { gate: NonNullable<LoopSteps[number]["gates"]>[number] }) {
+  if (gate.type === "approval") return <Status tone="waiting">your approval</Status>;
+  if (gate.type === "review") return <Status tone="reviewing">review by {gate.agent}</Status>;
+  return (
+    <Status tone="validating">
+      check <code>{gate.command}</code>
+    </Status>
   );
 }
 
@@ -371,9 +373,8 @@ export function AgentTags({ fields }: { fields: object }) {
 
 // ---------- After it starts ----------
 
-function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Promise<void>; goal: GoalDetail; project: ProjectSummary; onClose: () => void }) {
-  const [tab, setTab] = useState<"loop" | "workspace" | "goal">("loop");
-  const [asFile, setAsFile] = useState(false);
+function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void>; goal: GoalDetail; onClose: () => void }) {
+  const [tab, setTab] = useState<"goal" | "loop" | "workspace">("loop");
   const [errors, setErrors] = useState<string[]>();
   const live = goal.status === "running" || goal.status === "waiting";
   const view = useMemo(() => timeline(goal.plan?.steps ?? [], goal.events, live, goal.plan?.agents), [goal.plan, goal.events, live]);
@@ -422,9 +423,9 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
         />
         <Tabs
           tabs={[
+            ["goal", "Goal"],
             ["loop", "Loop"],
             ["workspace", "Workspace"],
-            ["goal", "Goal"],
           ]}
           value={tab}
           onChange={setTab}
@@ -434,6 +435,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
         <Errors errors={errors} />
         {deleting && !live && <DeleteGoal goal={goal} onDeleted={() => (onClose(), void onMerged())} onClose={() => setDeleting(false)} />}
         {ending && canEnd && <EndGoal goal={goal} onClose={() => setEnding(false)} />}
+        {tab === "goal" && <WhatItRuns goal={goal} />}
         {tab === "loop" && (
           <>
             <Waiting goal={goal} />
@@ -458,7 +460,7 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
               {started && (
                 <>
                   <span>·</span>
-                  <span>started {ago(started)}</span>
+                  <span title={new Date(started).toLocaleString()}>started {ago(started)}</span>
                 </>
               )}
             </div>
@@ -468,79 +470,137 @@ function StartedGoal({ goal, project, onMerged, onClose }: { onMerged: () => Pro
           </>
         )}
         {tab === "workspace" && <Workspace goal={goal} live={live} onMerged={onMerged} />}
-        {tab === "goal" && (
-          <section className="panel">
-            <div className="body stack">
-              {/* Its details, or the goal file they came from. */}
-              <div className="toggle" role="group" aria-label="Show">
-                <button className={asFile ? "" : "on"} aria-pressed={!asFile} onClick={() => setAsFile(false)}>
-                  Details
-                </button>
-                <button className={asFile ? "on" : ""} aria-pressed={asFile} onClick={() => setAsFile(true)}>
-                  Goal file
-                </button>
-              </div>
-              {asFile ? (
-                <>
-                  <p className="hint">The file the engine runs, kept with the goal. Only its limits change, with Change under Limits.</p>
-                  <pre className="block whole">{goal.goalText}</pre>
-                </>
-              ) : (
-                <dl className="kv">
-                  <dt>Objective</dt>
-                  <dd style={{ whiteSpace: "pre-wrap" }}>{goal.objective}</dd>
-                  <dt>Project</dt>
-                  <dd>{project.name}</dd>
-                  {goal.loop && (
-                    <>
-                      <dt>Loop</dt>
-                      <dd>{choiceText(goal.loop)}</dd>
-                    </>
-                  )}
-                  {goal.plan?.branch && (
-                    <>
-                      <dt>Branch</dt>
-                      <dd>
-                        <span className="mono">{goal.plan.branch}</span>
-                        {goal.plan.base && <span className="muted"> from {goal.plan.base}</span>}
-                      </dd>
-                    </>
-                  )}
-                  {started && (
-                    <>
-                      <dt>Started</dt>
-                      <dd>{new Date(started).toLocaleString()}</dd>
-                    </>
-                  )}
-                  <dt>Roles</dt>
-                  <dd>
-                    {Object.entries(goal.roles)
-                      .map(([role, choice]) => `${role}: ${choiceText(choice)}`)
-                      .join(" · ")}
-                  </dd>
-                  {goal.plan?.agents && (
-                    <>
-                      <dt>Models</dt>
-                      <dd>
-                        {Object.entries(goal.plan.agents)
-                          .map(([role, a]) => `${role}: ${a.model} (${a.runner})`)
-                          .join(" · ")}
-                      </dd>
-                    </>
-                  )}
-                  <dt>Added</dt>
-                  <dd>{new Date(goal.createdAt).toLocaleString()}</dd>
-                </dl>
-              )}
-            </div>
-          </section>
-        )}
       </div>
     </>
   );
 }
 
-/** What the goal's branch changed since it left its base, and merging, pushing or deleting it once it's complete. */
+/** What the goal was set up to do, from the goal file it runs. */
+function WhatItRuns({ goal }: { goal: GoalDetail }) {
+  const { plan, goalText } = goal;
+  return (
+    <>
+      <section className="panel">
+        <header>
+          <h3>Objective</h3>
+        </header>
+        <div className="body">
+          <Prose text={plan?.objective ?? goal.objective} height={400} />
+        </div>
+      </section>
+      {plan && (
+        <>
+          <section className="panel">
+            <header>
+              <h3>Steps</h3>
+            </header>
+            <div className="body stack">
+              {plan.setup && (
+                <div className="row wrap small">
+                  <span className="muted">First, in its folder:</span>
+                  <code>{plan.setup}</code>
+                </div>
+              )}
+              {plan.steps.map((step) => (
+                <div className="card stack" key={step.id}>
+                  <b>{step.id}</b>
+                  <div className="stack tight">
+                    <div className="row small">
+                      <Status tone="working">{step.agent} works</Status>
+                    </div>
+                    <Prose text={step.prompt} />
+                  </div>
+                  {step.gates.map((gate, i) => (
+                    <div className="stack tight" key={i}>
+                      <div className="row wrap small">
+                        <GateName gate={gate} />
+                      </div>
+                      {gate.type === "review" && <Prose text={gate.prompt} />}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="panel">
+            <header>
+              <h3>Agents</h3>
+            </header>
+            <div className="body stack">
+              {Object.entries(plan.agents).map(([role, { name, runner, model, tools, skills, instructions }]) => (
+                <div className="card stack tight" key={role}>
+                  <div className="row wrap">
+                    <RoleName role={role} steps={plan.steps} />
+                    <b>{goal.roles[role] ? choiceText(goal.roles[role]) : name}</b>
+                    <span className="muted small">{runner}</span>
+                  </div>
+                  <AgentTags fields={{ model, skills, tools: Object.entries(tools).flatMap(([tool, allowed]) => (allowed ? [allowed === true ? tool : { [tool]: allowed }] : [])) }} />
+                  <Instructions title="Its instructions" texts={instructions} />
+                </div>
+              ))}
+              <Instructions title="The project's instructions, for every agent" texts={plan.instructions} />
+            </div>
+          </section>
+        </>
+      )}
+      {goalText !== undefined && (
+        <section className="panel">
+          <div className="body">
+            <details>
+              <summary>Goal file</summary>
+              <div className="stack" style={{ marginTop: 12 }}>
+                <div className="spread">
+                  <p className="hint">The file the engine runs, kept as it was when the goal started. Only its limits change, with Change under Limits.</p>
+                  <CopyButton text={goalText} label="Copy" />
+                </div>
+                <pre className="block whole">{goalText}</pre>
+              </div>
+            </details>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Text people wrote, as they wrote it. */
+function Prose({ text, height }: { text: string; height?: number }) {
+  return (
+    <ShowMore {...(height && { height })}>
+      <div className="prose">{text.trim()}</div>
+    </ShowMore>
+  );
+}
+
+function Instructions({ title, texts }: { title: string; texts: string[] }) {
+  if (texts.length === 0) return null;
+  return (
+    <details className="small">
+      <summary>{title}</summary>
+      <div className="stack" style={{ marginTop: 8 }}>
+        {texts.map((text, i) => (
+          <div className="prose" key={i}>
+            {text.trim()}
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [said, setSaid] = useState<string>();
+  const copy = async () => {
+    setSaid(await navigator.clipboard.writeText(text).then(() => "Copied", () => "Couldn't copy: select it instead"));
+    setTimeout(() => setSaid(undefined), 2000);
+  };
+  return (
+    <button type="button" className="btn small" onClick={() => void copy()}>
+      {said ?? label}
+    </button>
+  );
+}
+
 /** Where the goal works, and what it changed there if it has a branch. */
 function Workspace({ goal, live, onMerged }: { goal: GoalDetail; live: boolean; onMerged: () => Promise<void> }) {
   const { data, error, reload } = useFetched<Result<{ path: string; terminal: boolean }>>(`/api/goals/${goal.id}/folder`);
@@ -562,21 +622,10 @@ function Workspace({ goal, live, onMerged }: { goal: GoalDetail; live: boolean; 
 
 /** The folder a goal works in, and opening it on this computer. */
 function Folder({ goalId, path, terminal, live }: { goalId: string; path: string; terminal: boolean; live: boolean }) {
-  const [copied, setCopied] = useState(false);
   const [errors, setErrors] = useState<string[]>();
   const open = async (where: "folder" | "terminal") => {
     const done = await send("POST", `/api/goals/${goalId}/open`, { in: where });
     setErrors(done.ok ? undefined : done.errors);
-  };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(path);
-    } catch {
-      return setErrors(["the browser wouldn't copy it: select the path instead"]);
-    }
-    setErrors(undefined);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
   return (
     <div className="stack tight">
@@ -593,9 +642,7 @@ function Folder({ goalId, path, terminal, live }: { goalId: string; path: string
               Terminal
             </button>
           )}
-          <button className="btn small" onClick={() => void copy()}>
-            {copied ? "Copied" : "Copy path"}
-          </button>
+          <CopyButton text={path} label="Copy path" />
         </div>
       </div>
       {live && <span className="hint">The goal isn't done: anything you change there becomes part of its work.</span>}

@@ -2,7 +2,7 @@
 // work, then each gate), and log lines. Only for showing: what happened, and whether
 // it passed, is what the engine said in its events.
 import { countedTokens } from "@telos/engine/tokens";
-import type { GoalEvent, Plan, Step } from "./api.ts";
+import type { GoalEvent, Step } from "./api.ts";
 
 export type Tone = "idle" | "working" | "validating" | "reviewing" | "waiting" | "success" | "error";
 
@@ -50,7 +50,7 @@ export interface Timeline {
  * file's: a part that hasn't run shows its agent's name from there, and one that has, from
  * its events.
  */
-export function timeline(steps: Step[], events: readonly GoalEvent[], live: boolean, agents: Plan["agents"] = {}): Timeline {
+export function timeline(steps: Step[], events: readonly GoalEvent[], live: boolean, agents: Record<string, { name?: string }> = {}): Timeline {
   const named = (role: string) => agents[role]?.name ?? role;
   const views = steps.map(
     (step): StepView => ({
@@ -306,5 +306,3 @@ export function duration(ms: number): string {
   const m = Math.floor(s / 60);
   return m < 60 ? `${m}m ${String(s % 60).padStart(2, "0")}s` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 }
-
-export type { Plan };

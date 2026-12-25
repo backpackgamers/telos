@@ -25,7 +25,9 @@ file, the builder's format, edited as YAML. A **goal** keeps its choices (a titl
 objective, a loop from the library or the repo and an agent for each of the loop's roles) while
 it's in Backlog or Ready. Moving it to Ready starts it: the builder makes its goal file
 then, and from then on it runs that file, so later changes to the project or the
-library don't reach it. **Goal file**, in its window, shows that file before it starts. Its column follows from what it does: In Progress, Needs You (a
+library don't reach it. **Goal file**, in its window, shows that file before it starts. After that,
+**Goal** shows what the file says: the objective, each step's prompt and gates, and each agent's
+model, tools and instructions, with the file itself at the end. Its column follows from what it does: In Progress, Needs You (a
 question, an approval, a limit it ran out of, or a failure), Complete, or Stopped (you
 stopped it).
 
