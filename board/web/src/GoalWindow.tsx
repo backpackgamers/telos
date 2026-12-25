@@ -1,6 +1,7 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { costText } from "@telos/engine/tokens";
 import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useOnReturn, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type ProjectSummary, type Result, type Choice } from "./api.ts";
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
@@ -988,7 +989,7 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
           {goal.stats?.costUsd !== undefined && (
             <div className="stat quiet">
               <span className="label">Cost</span>
-              <b>${goal.stats.costUsd.toFixed(2)}</b>
+              <b>{costText(goal.stats.costUsd)}</b>
               <span className="note">as the runner reports it</span>
             </div>
           )}

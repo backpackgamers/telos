@@ -1,6 +1,6 @@
 // How a running goal looks in a terminal.
 import { stripVTControlCharacters, styleText } from "node:util";
-import type { GoalEvent, GoalResult, RunEvent } from "@telos/engine";
+import { costText, type GoalEvent, type GoalResult, type RunEvent } from "@telos/engine";
 
 export type Paint = (style: "red" | "green" | "dim" | "bold", text: string) => string;
 
@@ -29,7 +29,7 @@ export const usageText = ({ agentRuns, turns, costUsd }: Pick<GoalResult, "agent
   return [
     count(agentRuns, "agent run"),
     ...(turns !== undefined ? [count(turns, "turn")] : []),
-    ...(costUsd !== undefined ? [`est. cost ${costUsd > 0 && costUsd < 0.01 ? "under $0.01" : `$${costUsd.toFixed(2)}`}`] : []),
+    ...(costUsd !== undefined ? [`est. cost ${costText(costUsd)}`] : []),
   ].join(" · ");
 };
 

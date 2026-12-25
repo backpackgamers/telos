@@ -203,7 +203,7 @@ class GoalRun {
           workspace: {
             path: workspace.path,
             isolation: workspace.isolation,
-            ...(workspace.isolation === "worktree" && { branch: workspace.branch, startCommit: workspace.startCommit }),
+            ...(workspace.isolation === "worktree" && { branch: workspace.branch, ...(workspace.base !== undefined && { base: workspace.base }), startCommit: workspace.startCommit }),
           },
           passedSteps: [],
           tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

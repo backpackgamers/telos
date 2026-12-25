@@ -355,7 +355,7 @@ export async function repoParts(project: Part): Promise<({ ok: true } & RepoPart
 
 function print(goal: object, sources: string[]): string {
   const doc = new Document(goal, { aliasDuplicateObjects: false });
-  doc.commentBefore = ` Built from ${sources.join(", ")}.\n Edit it as you like: later changes to those files don't reach it.`;
+  doc.commentBefore = ` Built from ${sources.join(", ")}.\n Later changes to those files don't reach it.`;
   if (isMap(doc.contents)) {
     for (const { key } of doc.contents.items) {
       if (isScalar(key) && !["apiVersion", "kind", "metadata"].includes(String(key.value))) key.spaceBefore = true;

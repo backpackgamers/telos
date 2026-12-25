@@ -555,7 +555,7 @@ use the board. `pnpm dev` restarts it when the code changes, which interrupts a 
 running, so check that none is before editing.
 
 **Next:** keeping detail for a while (item 2), the last of the settings. Which files an agent may
-change (item 8) was put off on 2026-12-25. Waiting (item 1) adds little until there are several projects.
+change (item 4) was put off on 2026-12-25. Waiting (item 1) adds little until there are several projects.
 
 **Built, as of 2026-12-25:**
 
@@ -613,18 +613,8 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
-**Small things noticed:**
-4. The engine doesn't save a goal's base in its progress, so the board reads it from
-    the goal file for Changes and Merge. Saving it would make the engine's progress the
-    one answer for where a goal's work is.
-5. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
-    (diffs, for the board) both list what changed since a commit. One could use the other.
-6. A cost under a cent shows as $0.00.
-7. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
-    only shown.
-
 **Agents:**
-8. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
+4. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
     `edit: ["docs/**", "!docs/legal/**"]`: files, folders and wildcards. A plain `edit` stays the
     whole project. Suggested, in two parts:
     - **The vendor's own rule** stops the edit as it's tried: Claude Code's `Edit(docs/**)`, and

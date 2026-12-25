@@ -101,6 +101,7 @@ it("goes on in the step it stopped in, without the ones that passed", async () =
   const g = goal([{ gates: [review] }, {}, {}]);
   const first = await run(g, { coder: (r, n) => (writeFileSync(path.join(r.cwd, `${n}`), "x"), n === 2 ? cutOff : undefined) });
   expect(first.result).toMatchObject({ status: "failed", step: "s2" });
+  expect(first.state.workspace).toMatchObject({ branch: "goals/g", base: "main" });
 
   const second = await run(g, {}, first.state);
   expect(second.result).toMatchObject({ status: "passed", tokens: { input: 50 } }); // both runs' 3 + 2
@@ -108,7 +109,7 @@ it("goes on in the step it stopped in, without the ones that passed", async () =
   expect(second.requests[0]?.prompt).toContain("An earlier run on this stopped partway");
   expect(second.requests[1]?.prompt).not.toContain("stopped partway");
   expect(commits()).toEqual(["g: s1, round 1", "g: s2, round 1 (unfinished)", "g: s2, round 1", "g: s3, round 1"]);
-  expect(second.state).toMatchObject({ passedSteps: ["s1", "s2", "s3"] });
+  expect(second.state).toMatchObject({ passedSteps: ["s1", "s2", "s3"], workspace: { base: "main" } });
 });
 
 it("goes back to waiting for a person, without redoing the work or the gates before", async () => {

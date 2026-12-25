@@ -114,6 +114,10 @@ test.runIf(process.platform === "win32")("leaves a worktree that a program has o
 test("a worktree commits on its branch, and lists what changed", async () => {
   const { worktree, start } = await worked();
   expect(await worktree.changes(start)).toEqual(["M\ta.txt"]);
+  // As it's named, not as git quotes it.
+  write(worktree.path, "é b.txt", "new\n");
+  await worktree.commit("another");
+  expect(await worktree.changes(start)).toEqual(["M\ta.txt", "A\té b.txt"]);
   expect(await worktree.commit("nothing")).toBeUndefined();
   expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("one\n"); // the repo's own folder is untouched
 });

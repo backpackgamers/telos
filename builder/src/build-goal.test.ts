@@ -83,7 +83,7 @@ it("builds a goal that needs none of its sources", async () => {
     ok: true,
     sources: [at("projects/app.yaml"), at("shared/team.yaml"), at("shared/loop.yaml")],
     text: `# Built from app.yaml, team.yaml, loop.yaml.
-# Edit it as you like: later changes to those files don't reach it.
+# Later changes to those files don't reach it.
 
 apiVersion: goals/v1alpha1
 kind: Goal

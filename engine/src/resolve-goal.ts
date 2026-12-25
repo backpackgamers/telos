@@ -37,8 +37,8 @@ export interface ResolvedGoal {
 /** `path` is absolute. */
 export type ResolvedWorkspace = { path: string; setup?: string } & (
   | { isolation: "none" }
-  /** `startCommit` is where the work starts; `create` says whether the branch is new. */
-  | { isolation: "worktree"; branch: string; create: boolean; startCommit: string }
+  /** `startCommit` is where the work starts; `create` says whether the branch is new. `base` is what a new one is made from. */
+  | { isolation: "worktree"; branch: string; base?: string; create: boolean; startCommit: string }
 );
 
 export interface ResolvedAgent {
@@ -457,7 +457,7 @@ async function resolveWorkspace(
   if (!startCommit) return fail("workspace.base", `"${base}" isn't a branch, tag or commit in ${root}`);
 
   return {
-    workspace: { ...common, isolation: "worktree", branch, create: base !== undefined, startCommit },
+    workspace: { ...common, isolation: "worktree", branch, ...(base !== undefined && { base }), create: base !== undefined, startCommit },
     files: commitFiles(root, startCommit),
     uncommitted: folderFiles(root),
   };

@@ -1,6 +1,7 @@
 // The one folder a goal's work happens in. Every step, round and gate uses it.
 import { mkdir, realpath, rename, rm } from "node:fs/promises";
 import path from "node:path";
+import { filesBetween } from "./branch.ts";
 import { gitOrThrow } from "./run.ts";
 
 /** Where a goal's worktree comes from. */
@@ -146,7 +147,7 @@ export class Worktree {
 
   /** One line per file changed since `commit`, e.g. `M src/app.ts`. */
   async changes(commit: string): Promise<string[]> {
-    return (await this.git("diff", "--name-status", `${commit}..HEAD`)).split("\n").filter(Boolean);
+    return (await filesBetween(this.path, commit, "HEAD")).map(({ status, path }) => `${status}\t${path}`);
   }
 }
 

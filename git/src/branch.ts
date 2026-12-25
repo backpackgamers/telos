@@ -42,26 +42,31 @@ export async function branchChanges(folder: string, branch: string, base: string
   return { ok: true, changes: { branch, base, commits: await commitsAhead(folder, branch, base), merged, files: await changesBetween(folder, from, branch) } };
 }
 
+/** Without renames, each file is one entry, in the same order in every kind of diff. */
+const rangeOf = (from: string, to: string) => ["--no-renames", "--no-color", "--no-ext-diff", from, to, "--"];
+
+/** The files that changed from one commit to another, without their diffs. */
+export async function filesBetween(folder: string, from: string, to: string): Promise<Pick<FileChange, "path" | "status">[]> {
+  const found = (await gitOrThrow(folder, ["diff", "--name-status", "-z", ...rangeOf(from, to)])).split("\0").filter(Boolean);
+  return Array.from({ length: found.length / 2 }, (_, i) => ({ status: found[i * 2]!, path: found[i * 2 + 1]! }));
+}
+
 /** What changed from one commit to another, a file at a time. Throws if the repo doesn't have them. */
 export async function changesBetween(folder: string, from: string, to: string): Promise<FileChange[]> {
-  // Without renames, each file is one entry, in the same order in all three.
-  const range = ["--no-renames", "--no-color", "--no-ext-diff", from, to, "--"];
-  const statuses = (await gitOrThrow(folder, ["diff", "--name-status", "-z", ...range])).split("\0").filter(Boolean);
+  const range = rangeOf(from, to);
+  const changed = await filesBetween(folder, from, to);
   const counts = (await gitOrThrow(folder, ["diff", "--numstat", "-z", ...range])).split("\0").filter(Boolean);
   const patches = (await gitOrThrow(folder, ["diff", ...range])).split(/^(?=diff --git )/m).filter((p) => p.startsWith("diff --git "));
-  const files: FileChange[] = [];
-  for (let i = 0; i + 1 < statuses.length; i += 2) {
-    const [added, deleted] = (counts[i / 2] ?? "").split("\t");
-    const patch = patches[i / 2] ?? "";
-    files.push({
-      path: statuses[i + 1]!,
-      status: statuses[i]!,
+  return changed.map((file, i) => {
+    const [added, deleted] = (counts[i] ?? "").split("\t");
+    const patch = patches[i] ?? "";
+    return {
+      ...file,
       ...(added !== "-" && added !== undefined && { added: Number(added), deleted: Number(deleted) }),
       diff: patch.length > DIFF_LIMIT ? patch.slice(0, patch.lastIndexOf("\n", DIFF_LIMIT) + 1) : patch,
       ...(patch.length > DIFF_LIMIT && { truncated: true }),
-    });
-  }
-  return files;
+    };
+  });
 }
 
 /** How many commits `branch` has that `base` doesn't. */

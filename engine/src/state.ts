@@ -16,6 +16,8 @@ export const goalState = z.object({
     path: z.string(),
     isolation: z.enum(["worktree", "none"]),
     branch: z.string().optional(),
+    /** What the branch was made from, if the goal made it. Missing from progress saved before this was. */
+    base: z.string().optional(),
     /** Agents and skills are still read from here, so a goal's own commits can't change them. */
     startCommit: z.string().optional(),
   }),

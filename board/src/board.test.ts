@@ -444,6 +444,15 @@ describe("a passed goal", () => {
     expect(await t.board.merge(id)).toEqual({ ok: true, kind: "up-to-date", commits: 0 });
   });
 
+  it("has its base from its goal file, if it's from before that was saved", async () => {
+    const id = await passed();
+    const { workspace, ...progress } = t.store.progress(id)!;
+    expect(workspace.base).toBe("main");
+    const { base: _, ...before } = workspace;
+    t.store.saveProgress(id, { ...progress, workspace: before });
+    expect(await t.board.changes(id)).toMatchObject({ ok: true, changes: { base: "main" } });
+  });
+
   it("merges only into its base, checked out with nothing uncommitted, and never half", async () => {
     const id = await passed();
     app("checkout", "-q", "-b", "other");

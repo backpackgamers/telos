@@ -956,7 +956,8 @@ export class Board {
 
   /**
    * The repo folder, branch and first commit of a started goal that has a worktree, as the
-   * engine saved them when it set the goal up, and the base its goal file names.
+   * engine saved them when it set the goal up. Goals from before it saved the base have it in
+   * their goal file.
    */
   #branchOf(id: string): GoalBranch {
     const { store } = this.#options;
@@ -964,7 +965,7 @@ export class Board {
     if (!row) return { ok: false, errors: ["there's no such goal"] };
     const workspace = store.progress(id)?.workspace;
     if (row.goalText === undefined || !workspace) return { ok: false, errors: ["it hasn't started, so it has no branch yet"] };
-    const base = planOf(row.goalText)?.base;
+    const base = workspace.base ?? planOf(row.goalText)?.base;
     if (workspace.isolation !== "worktree" || !workspace.branch || !base) return { ok: false, errors: ["it works in the folder as it is, so it has no branch"] };
     return { ok: true, folder: workspace.path, branch: workspace.branch, base, ...(workspace.startCommit && { startCommit: workspace.startCommit }) };
   }

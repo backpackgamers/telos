@@ -265,7 +265,8 @@ show a run later, keep its events. They're plain JSON, listed in `src/events.ts`
   turns and working time. Don't add up `agent_paused` or `tokens` events: they're totals
   so far. A run that never finished has only those.
 - **What a round changed** is between two commits, which `roundCommits(events, startCommit)`
-  gives for every round. `startCommit` is in the goal's progress, under `workspace`.
+  gives for every round. `startCommit` is in the goal's progress, under `workspace`, with the branch and
+  the `base` it was made from.
 - **A goal's stats** are `summarize(events)`: tokens, estimated cost, turns and time, in total and
   by step, agent and round. It also works while the goal runs.
 - **Resuming continues the same run**, with another `goal_started`. `seq` then skips

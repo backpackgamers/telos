@@ -73,6 +73,7 @@ describe("the workspace", () => {
       path: at("app"),
       isolation: "worktree",
       branch: "goals/g",
+      base: "main",
       create: true,
       startCommit: git("rev-parse", "main"),
     });
