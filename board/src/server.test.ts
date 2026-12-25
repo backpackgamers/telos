@@ -180,6 +180,7 @@ it("says what's at a folder", async () => {
   expect(await json(fetch(`${base}/api/first-commit?path=${encodeURIComponent(t.at("notes"))}`))).toEqual({ ok: true, files: ["a.md"], addsIgnore: true, repos: [] });
   expect((await post("/api/projects", { name: "x", folder: t.at("notes"), git: "yes" })).status).toBe(400);
   expect(await json(fetch(`${base}/api/folder?path=app`))).toEqual({ kind: "relative" });
+  expect(await json(fetch(`${base}/api/folders?path=${encodeURIComponent(t.at("app"))}`))).toMatchObject({ ok: true, path: t.at("app"), parent: t.at() });
 });
 
 it("sends the page's addresses to Vite while `pnpm dev` runs", async () => {

@@ -1,7 +1,8 @@
 // Adding a project: the first screen when there are none. Also offers the starter set
 // while the library is empty, since goals need its agents and loops.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { get, send, type FirstCommit, type Library, type ProjectFolder, type Result } from "./api.ts";
+import { FolderPicker } from "./FolderPicker.tsx";
 import { Errors, Loader } from "./ui.tsx";
 
 export function AddProject({ first, library, reloadLibrary, onAdded }: { first: boolean; library: Library | undefined; reloadLibrary: () => Promise<void>; onAdded: (id: string) => void }) {
@@ -14,6 +15,8 @@ export function AddProject({ first, library, reloadLibrary, onAdded }: { first: 
   const [looked, setLooked] = useState<{ path: string; found: ProjectFolder }>();
   const [errors, setErrors] = useState<string[]>();
   const [busy, setBusy] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
 
   const path = folder.trim();
   // What's at the folder, a moment after you stop typing.
@@ -67,6 +70,7 @@ export function AddProject({ first, library, reloadLibrary, onAdded }: { first: 
             <label className="field">
               <span>Folder</span>
               <input
+                ref={input}
                 className="input mono"
                 placeholder="D:\develop\my-app"
                 value={folder}
@@ -78,9 +82,24 @@ export function AddProject({ first, library, reloadLibrary, onAdded }: { first: 
                 autoFocus
                 required
               />
-              {found && <span className="hint">{describe(found)}</span>}
+              {found && !browsing && <span className="hint">{describe(found)}</span>}
             </label>
-            {usable && (
+            <button type="button" className="btn small" style={{ justifySelf: "start" }} aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>
+              {browsing ? "Close" : "Browse…"}
+            </button>
+            {browsing && (
+              <FolderPicker
+                from={path}
+                onPick={(picked, more) => {
+                  setFolder(picked);
+                  setErrors(undefined);
+                  setBrowsing(false);
+                  // Its name goes at the end.
+                  if (more) input.current?.focus();
+                }}
+              />
+            )}
+            {usable && !browsing && (
               <>
                 <div className="stack tight">
                   <label className="check-row">
@@ -128,7 +147,7 @@ export function AddProject({ first, library, reloadLibrary, onAdded }: { first: 
             <Errors errors={errors} />
             <div className="spread">
               <span className="hint">You can change the rest later, under the project.</span>
-              <button className="btn primary confirm" disabled={busy || !usable || (git && inside !== undefined)}>
+              <button className="btn primary confirm" disabled={busy || browsing || !usable || (git && inside !== undefined)}>
                 {action}
               </button>
             </div>

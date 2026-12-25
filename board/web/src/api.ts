@@ -8,6 +8,7 @@ import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
 export type { AgentFile, Library, LibraryFile, LibraryLoop, Problem, ProjectFolder } from "@telos/builder";
+export type { Folders } from "../../src/folders.ts";
 export type { FirstCommit } from "@telos/git";
 
 /** What a change gives back: done, or why not. */

@@ -7,6 +7,7 @@ import path from "node:path";
 import type { LibraryKind } from "@telos/builder";
 import type { Approval } from "@telos/engine";
 import type { Board, Choices, Done, GoalDetail, Update } from "./board.ts";
+import { foldersIn } from "./folders.ts";
 import type { Place, Choice } from "./store.ts";
 
 export interface ServerOptions {
@@ -101,6 +102,15 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     // ---------- Projects ----------
     case "GET /folder":
       return send(res, 200, await board.inspect(url.searchParams.get("path") ?? ""));
+    case "GET /folders":
+      return send(
+        res,
+        200,
+        await foldersIn(url.searchParams.get("path") ?? undefined).then(
+          (found) => ({ ok: true, ...found }),
+          (err: Error) => ({ ok: false, errors: [`couldn't open it: ${err.message}`] }),
+        ),
+      );
     case "GET /first-commit":
       return send(res, 200, await board.firstCommit(url.searchParams.get("path") ?? ""));
     case "GET /projects":

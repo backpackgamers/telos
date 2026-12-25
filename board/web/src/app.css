@@ -596,6 +596,7 @@ textarea.input.code { min-height: 320px; }
 
 /* First start, and adding a project. */
 .welcome { flex: 1; display: grid; place-items: center; padding: 32px; overflow-y: auto; }
+.folders { max-height: 280px; overflow-y: auto; }
 .first-commit { max-height: 220px; overflow: auto; }
 .welcome .box { width: min(560px, 100%); display: grid; gap: 20px; }
 .welcome .hero { display: grid; justify-items: center; gap: 8px; text-align: center; }
