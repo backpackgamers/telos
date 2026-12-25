@@ -552,18 +552,22 @@ in the same commit as the code. [board/README.md](../board/README.md) says how t
 use the board. `pnpm dev` restarts it when the code changes, which interrupts a goal that's
 running, so check that none is before editing.
 
-**Next:** nothing is chosen. Search (item 2), with leaving old goals out of the query (item 5), is
+**Next:** a Browse button for the folder when adding a project: the page can't get a folder's
+path from the browser, so the board has to list folders. Then search (item 2), with leaving old goals out of the query (item 5), is
 suggested, since the board reads and sends every goal now. Waiting (item 1) adds little
 until there are several projects.
 
 **Built, as of 2026-12-24:**
 
+- **Adding a project:** a folder that's there or a new one, with git or without. The form says
+  what's at the folder and what adding it will do: make the folder, set up git, or make the
+  first commit, whose files it lists. It fills in the test and setup commands it finds.
 - **Projects,** with settings as a form or YAML, plugins, and a Branches tab to switch
   branch, make one, push it and delete branches. Goals' are under the ones they started from,
   and can be merged there.
 - **The library:** agents and loops, each as a form or its text, in Markdown and YAML. An empty one is
   offered the starter set, the files in `builder/starter/`: a coder, a reviewer, and the
-  loops `build-and-review` and `build-and-approve`.
+  loops `build-and-review`, `build-and-approve` and, for a project with no tests yet, `approve-only`.
 - **Settings:** agents, loops, and Doctor, which says if git and each vendor are ready.
 - **The columns.** Cards are dragged, by mouse or keyboard, to start, resume, stop and end
   goals. They show the loop, the agents by name, tokens, and what the goal is doing or how it

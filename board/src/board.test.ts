@@ -34,6 +34,13 @@ describe("projects", () => {
     expect(t.board.projects()[0]!.yaml).not.toContain("vars");
   });
 
+  it("are made in a new folder, with git or without", async () => {
+    expect(await t.board.addProject({ name: "new", folder: t.at("new"), git: true, create: true })).toMatchObject({ ok: true });
+    expect(t.board.projects()[0]!.yaml).toContain("isolation: worktree\n  base: ");
+    expect(await t.board.addProject({ name: "plain", folder: t.at("plain"), git: false, create: true })).toMatchObject({ ok: true });
+    expect(t.board.projects().find((p) => p.name === "plain")!.yaml).toContain("isolation: none");
+  });
+
   it("say what's wrong", async () => {
     expect(await t.board.addProject({ name: "", folder: "app" })).toEqual({ ok: false, errors: ["give it a name", "give the folder's absolute path: app"] });
     expect(await t.board.addProject({ name: "x", folder: t.at("nope") })).toEqual({ ok: false, errors: [`there's no folder ${t.at("nope")}`] });
@@ -615,7 +622,7 @@ describe("the library", () => {
     expect(asWritten(path.join(homedir(), ".telos", "agents"))).toBe("~/.telos/agents");
     expect(asWritten(path.resolve(homedir(), "..", "shared"))).toBe(path.resolve(homedir(), "..", "shared").replaceAll(path.sep, "/"));
     expect(await t.board.saveLibraryFile("agents", "broken", "---\nkind: Agent\n---\nx")).toMatchObject({ ok: false, errors: [expect.stringContaining("apiVersion")] });
-    expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/build-and-approve", "loops/build-and-review"] });
+    expect(await t.board.addStarterSet()).toEqual({ ok: true, added: ["agents/coder", "agents/reviewer", "loops/approve-only", "loops/build-and-approve", "loops/build-and-review"] });
     // Its agents name the runner there is, and nothing is saved as a default.
     expect(readFileSync(t.at("config/agents/coder.md"), "utf8")).toContain("\nrunner: claude-code\n");
     expect(existsSync(t.at("config/config.yaml"))).toBe(false);

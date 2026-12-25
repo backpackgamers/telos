@@ -174,7 +174,11 @@ it("serves the page and the brand's files, and nothing else", async () => {
 
 it("says what's at a folder", async () => {
   expect(await json(fetch(`${base}/api/folder?path=${encodeURIComponent(t.at("app"))}`))).toEqual({ kind: "repo", branch: "main" });
-  expect(await json(fetch(`${base}/api/folder?path=${encodeURIComponent(t.at("nope"))}`))).toEqual({ kind: "missing" });
+  expect(await json(fetch(`${base}/api/folder?path=${encodeURIComponent(t.at("nope"))}`))).toEqual({ kind: "missing", in: t.at() });
+  expect(await json(fetch(`${base}/api/first-commit?path=${encodeURIComponent(t.at("nope"))}`))).toMatchObject({ ok: false });
+  t.write("notes/a.md", "a");
+  expect(await json(fetch(`${base}/api/first-commit?path=${encodeURIComponent(t.at("notes"))}`))).toEqual({ ok: true, files: ["a.md"], addsIgnore: true, repos: [] });
+  expect((await post("/api/projects", { name: "x", folder: t.at("notes"), git: "yes" })).status).toBe(400);
   expect(await json(fetch(`${base}/api/folder?path=app`))).toEqual({ kind: "relative" });
 });
 
@@ -215,7 +219,7 @@ it("has projects and the library", async () => {
   expect((await send("PUT", "/api/library/agents/tester", { text: "kind: Agent" })).status).toBe(400);
   expect(await json(send("DELETE", "/api/library/agents/tester"))).toEqual({ ok: true });
   expect((await send("DELETE", "/api/library/agents/tester")).status).toBe(404);
-  expect(await json(post("/api/library/starter"))).toMatchObject({ ok: true, added: ["agents/reviewer", "loops/build-and-approve", "loops/build-and-review"] });
+  expect(await json(post("/api/library/starter"))).toMatchObject({ ok: true, added: ["agents/reviewer", "loops/approve-only", "loops/build-and-approve", "loops/build-and-review"] });
 
   expect(await json(send("DELETE", `/api/projects/${id}`))).toEqual({ ok: true });
   expect(await json(fetch(`${base}/api/projects`))).toEqual([]);

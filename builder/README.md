@@ -71,8 +71,11 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   loop's from `libraryLoop`. `libraryTemplates(runner)` is what a new agent or loop starts
   as. The starter set is the files in `starter/`: add one there and it's in the set. Its
   agents get the runner's name and a model of its when they're added.
-- **New projects:** `newProject({ folder, base?, test? })` is a project's YAML, with a
-  worktree per goal from `base` when the folder is a repo, and the usual limits.
+- **New projects:** `inspectProjectFolder` says what's at a folder, with the test and setup
+  commands its files are sure about. `prepareProject({ folder, git?, create?, test?, setup? })`
+  gets it ready and gives the project's YAML: with git, each goal gets a worktree, so a folder
+  that isn't a repo becomes one, and a repo with no commits gets its first. Without, goals work
+  in the folder as it is. `newProject` is only the YAML.
 - **A form for a project:** `projectSections` reads what a form shows, and `editProject`
   changes one value in the text, leaving the rest as it was, as `addPlugin` and
   `removePlugin` do. `checkPlugins` says what each plugin gives. All but that are also at

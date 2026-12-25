@@ -101,11 +101,23 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     // ---------- Projects ----------
     case "GET /folder":
       return send(res, 200, await board.inspect(url.searchParams.get("path") ?? ""));
+    case "GET /first-commit":
+      return send(res, 200, await board.firstCommit(url.searchParams.get("path") ?? ""));
     case "GET /projects":
       return send(res, 200, board.projects());
     case "POST /projects": {
-      const { name, folder, test } = await body(req);
-      return made(res, await board.addProject({ name: text(name, "name"), folder: text(folder, "folder"), ...(test !== undefined && { test: text(test, "test") }) }));
+      const { name, folder, git, create, test, setup } = await body(req);
+      return made(
+        res,
+        await board.addProject({
+          name: text(name, "name"),
+          folder: text(folder, "folder"),
+          ...(git !== undefined && { git: flag(git, "git") }),
+          ...(create !== undefined && { create: flag(create, "create") }),
+          ...(test !== undefined && { test: text(test, "test") }),
+          ...(setup !== undefined && { setup: text(setup, "setup") }),
+        }),
+      );
     }
     case "PATCH /projects/:": {
       const { name, yaml } = await body(req);
@@ -293,6 +305,11 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   } catch {
     throw new HttpError(400, "send a JSON object");
   }
+}
+
+function flag(value: unknown, name: string): boolean {
+  if (typeof value !== "boolean") throw new HttpError(400, `${name} must be true or false`);
+  return value;
 }
 
 function text(value: unknown, name: string): string {

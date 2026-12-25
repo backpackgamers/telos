@@ -14,13 +14,14 @@ import {
   deleteLibraryFile,
   deleteProjectBranch,
   goalName,
+  inspectProjectFolder,
   isAgentName,
   libraryAgent,
   libraryDir,
   libraryLoop,
   libraryTemplates,
-  newProject,
   newTeam,
+  prepareProject,
   projectBranches,
   projectChanges,
   pushProject,
@@ -38,6 +39,7 @@ import {
   type PluginInfo,
   type Problem,
   type ProjectBranches,
+  type ProjectFolder,
 } from "@telos/builder";
 import {
   extraRounds,
@@ -61,7 +63,7 @@ import {
   type Setup,
   type Step,
 } from "@telos/engine";
-import { branchChanges, branchesOf, changesBetween, commitsAhead, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange } from "@telos/git";
+import { branchChanges, branchesOf, changesBetween, commitsAhead, firstCommit, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange, type FirstCommit } from "@telos/git";
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
@@ -334,28 +336,34 @@ export class Board {
   // ---------- Projects ----------
 
   /** What's at a folder, for the form that adds a project. */
-  inspect(folder: string): ReturnType<typeof inspectFolder> | { kind: "relative" } {
-    return path.isAbsolute(folder) ? inspectFolder(folder) : { kind: "relative" };
+  inspect(folder: string): Promise<ProjectFolder> {
+    return inspectProjectFolder(folder);
+  }
+
+  /** What a folder's first commit would have, to see before it's made. */
+  async firstCommit(folder: string): Promise<({ ok: true } & FirstCommit) | { ok: false; errors: string[] }> {
+    const { kind } = await inspectProjectFolder(folder);
+    if (kind !== "folder" && kind !== "repo") return { ok: false, errors: [`there's no folder ${folder}`] };
+    try {
+      return { ok: true, ...(await firstCommit(folder)) };
+    } catch (err) {
+      return { ok: false, errors: [(err as Error).message] };
+    }
   }
 
   projects(): ProjectSummary[] {
     return this.#options.store.projects().map(projectSummary);
   }
 
-  /**
-   * Adds a project for a folder: a git repo gets a worktree per goal, from the branch it's
-   * on, and any other folder is worked in as it is. `test` becomes the var loops check with.
-   */
-  async addProject({ name, folder, test }: { name: string; folder: string; test?: string }): Promise<Made> {
+  /** Adds a project for a folder, getting the folder ready as the builder's `prepareProject` does. */
+  async addProject({ name, folder, ...how }: { name: string } & Parameters<typeof prepareProject>[0]): Promise<Made> {
     const errors = this.#projectNameErrors(name.trim());
     if (!path.isAbsolute(folder)) errors.push(`give the folder's absolute path: ${folder}`);
     if (errors.length > 0) return { ok: false, errors };
-    const found = await inspectFolder(folder);
-    if (found.kind === "missing") return { ok: false, errors: [`there's no folder ${folder}`] };
-    if (found.kind === "repo" && !found.branch) return { ok: false, errors: ["the repo isn't on a branch: check one out, so goals can branch from it"] };
-    const yaml = newProject({ folder, ...(found.kind === "repo" && { base: found.branch! }), ...(test !== undefined && { test }) });
+    const ready = await prepareProject({ folder, ...how });
+    if (!ready.ok) return ready;
     const id = crypto.randomUUID();
-    this.#options.store.addProject({ id, name: name.trim(), folder, yaml, createdAt: new Date().toISOString() });
+    this.#options.store.addProject({ id, name: name.trim(), folder, yaml: ready.yaml, createdAt: new Date().toISOString() });
     return { ok: true, id };
   }
 

@@ -1,15 +1,20 @@
 // What's in a repo: its branches and commits, and files as a commit has them.
 import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
+import path from "node:path";
 import { git, runGit } from "./run.ts";
 
-/** What's at `folder`: nothing, a folder, or a git repo and the branch it's on. */
-export async function inspectFolder(folder: string): Promise<{ kind: "missing" } | { kind: "folder" } | { kind: "repo"; branch?: string }> {
+/**
+ * What's at `folder`: nothing, a folder, or a git repo and the branch it's on. `root` is the
+ * repo's when `folder` is one inside it, and `empty` a repo with no commits yet.
+ */
+export async function inspectFolder(folder: string): Promise<{ kind: "missing" } | { kind: "folder" } | { kind: "repo"; branch?: string; root?: string; empty?: true }> {
   const info = await stat(folder).catch(() => undefined);
   if (!info?.isDirectory()) return { kind: "missing" };
-  if ((await git(folder, ["rev-parse", "--show-toplevel"])) === undefined) return { kind: "folder" };
-  const branch = (await git(folder, ["symbolic-ref", "--quiet", "--short", "HEAD"]))?.trim();
-  return { kind: "repo", ...(branch && { branch }) };
+  const root = (await git(folder, ["rev-parse", "--show-toplevel"]))?.trim();
+  if (root === undefined) return { kind: "folder" };
+  const [branch, atRoot, head] = await Promise.all([git(folder, ["symbolic-ref", "--quiet", "--short", "HEAD"]), isRepoRoot(folder), commitOf(folder, "HEAD")]);
+  return { kind: "repo", ...(branch && { branch: branch.trim() }), ...(!atRoot && { root: path.normalize(root) }), ...(!head && { empty: true }) };
 }
 
 /** Whether `folder` is a repo's root, not a folder inside one. */

@@ -596,6 +596,7 @@ textarea.input.code { min-height: 320px; }
 
 /* First start, and adding a project. */
 .welcome { flex: 1; display: grid; place-items: center; padding: 32px; overflow-y: auto; }
+.first-commit { max-height: 220px; overflow: auto; }
 .welcome .box { width: min(560px, 100%); display: grid; gap: 20px; }
 .welcome .hero { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .welcome .hero .telos-continuum-loader { --telos-loader-size: 120px; margin: 8px 0 12px; }

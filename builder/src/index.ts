@@ -5,6 +5,7 @@ export * from "./config.ts";
 export * from "./library.ts";
 export * from "./limits.ts";
 export { addGate, addStep, editGate, editStep, loopSteps, moveIn, removeFrom, type LoopGate, type LoopList, type LoopStep } from "./loop-edit.ts";
+export { inspectProjectFolder, prepareProject, type FolderCommands, type ProjectFolder } from "./new-project.ts";
 export { checkPlugins, type PluginInfo } from "./plugins.ts";
 export { addPlugin, editProject, projectSections, removePlugin, type ProjectSection } from "./project-edit.ts";
 export type { AgentFile, LoopFile, ProjectFile, TeamFile } from "./sources.ts";

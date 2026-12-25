@@ -87,10 +87,10 @@ const PROJECT_GUARDRAILS = { maxRounds: 3, maxTokens: 400_000, maxMinutes: 60, r
 /**
  * A new project's YAML, for a folder. With `base`, the folder is a git repo and each goal
  * gets a worktree branched from `base`; without it, goals work in the folder as it is.
- * `test` becomes the var loops check with, ${test}.
+ * `test` becomes the var loops check with, ${test}, and `setup` gets each worktree ready.
  */
-export function newProject({ folder, base, test }: { folder: string; base?: string; test?: string }): string {
-  const workspace = base !== undefined ? { path: folder, isolation: "worktree", base } : { path: folder, isolation: "none" };
+export function newProject({ folder, base, test, setup }: { folder: string; base?: string; test?: string; setup?: string }): string {
+  const workspace = { path: folder, ...(base !== undefined ? { isolation: "worktree", base } : { isolation: "none" }), ...(setup?.trim() && { setup: setup.trim() }) };
   return stringify({
     apiVersion: "goals/v1alpha1",
     kind: "Project",

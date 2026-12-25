@@ -1,0 +1,8 @@
+apiVersion: goals/v1alpha1
+kind: Loop
+steps:
+  - id: build
+    agent: coder
+    prompt: Do what the objective says.
+    gates:
+      - type: approval # no check, so it suits a project with no tests yet

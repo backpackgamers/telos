@@ -35,6 +35,8 @@ test("says what a folder is, and finds branches and commits", async () => {
   expect(await inspectFolder(path.join(dir, "none"))).toEqual({ kind: "missing" });
   expect(await inspectFolder(dir)).toEqual({ kind: "folder" });
   expect(await inspectFolder(repo)).toEqual({ kind: "repo", branch: "main" });
+  mkdirSync(path.join(repo, "sub"));
+  expect(await inspectFolder(path.join(repo, "sub"))).toMatchObject({ kind: "repo", branch: "main", root: expect.stringMatching(/repo$/) });
   expect(await isRepoRoot(repo)).toBe(true);
   expect(await hasBranch(repo, "main")).toBe(true);
   expect(await hasBranch(repo, "goals/g")).toBe(false);

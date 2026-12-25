@@ -18,8 +18,9 @@ goals that are running, as stopping the board does: Resume goes on with them. Th
 board's own address (4380) sends you to 4381, so you never see an old build by mistake.
 Stop a board that's running already first: there's one port for it.
 
-A **project** is a folder: a git repo gets a worktree for each goal, branched from the
-branch it's on, and any other folder is worked in as it is. Its settings are a Project
+A **project** is a folder, one that's there or a new one. With git, each goal gets a worktree,
+branched from the branch the repo is on, and a folder that isn't a repo can become one when it's
+added. Without git, goals work in the folder as it is. Its settings are a Project
 file, the builder's format, edited as YAML. A **goal** keeps its choices (a title, an
 objective, a loop from the library or the repo and an agent for each of the loop's roles) while
 it's in Backlog or Ready. Moving it to Ready starts it: the builder makes its goal file
