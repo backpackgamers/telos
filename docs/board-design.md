@@ -1,6 +1,6 @@
 # Board design
 
-DRAFT, 2026-12-19, last changed 2026-12-24. The plan for a board that runs goals with the engine, and for a
+DRAFT, 2026-12-19, last changed 2026-12-25. The plan for a board that runs goals with the engine, and for a
 library of agents and loops that the board and the `telos` command share. Its
 first version is mostly built, in `board/`: [What's left](#whats-left) says what isn't,
 and text here that depends on it says "not built yet".
@@ -57,7 +57,7 @@ A repo can have its own agents and loops, in `.telos/agents` and `.telos/loops`.
 | Goals, from Backlog on | `board.db` | Searchable, and backed up with the rest |
 | A goal's agent runs | `work/<goal-id>/` | The engine writes the agent's files there, and the agent reads its skills from it |
 | What each agent was told | `board.db` | The events have it, so the folder is deleted once the goal is complete |
-| The work itself | The project's repo and worktrees | Code belongs in git |
+| The work itself | The project's repo and worktrees, or its folder when it doesn't use git | Code belongs in git, but not every project is code |
 
 ## The library
 
@@ -184,8 +184,8 @@ agents:
 
 **What went:** the Agents kind and its `plugins`, `agents: { roles }` and `libraryAgent`
 in the builder, `<team>/<agent>` names on the board, and `--agents` in the CLI. The
-starter set became two agent files, a coder and a reviewer, and a loop. It has since got a
-second loop, `build-and-approve`, where you judge the work.
+starter set became two agent files, a coder and a reviewer, and a loop. It has since got two
+more loops where you judge the work: `build-and-approve`, and `approve-only`, which has no check.
 
 **Why not the others we weighed:**
 - **Agents files cascading,** later ones replacing roles: for the board to choose one
@@ -502,6 +502,10 @@ Done, except where it says maybe or not built yet:
     the library has no skills.
   - Reads and saves the user's settings (`config.ts`, from the CLI), so the board reads
     the same ones.
+  - Gets a folder ready to be a project (`prepareProject`), and changes one part of an agent's,
+    a loop's or a project's text, for the forms.
+- **git** (`@telos/git`)**:** starts a repo in a folder, with its first commit (`startRepo`), and
+  says what that commit would have (`firstCommit`).
 - **cli**
   - Reads `library` from `config.yaml`, and passes it to the builder.
 - **engine:** exports `inspectPlugin`, so the builder can check a project's plugins, and
@@ -556,7 +560,7 @@ running, so check that none is before editing.
 is suggested, since the board reads and sends every goal now. Waiting (item 1) adds little
 until there are several projects.
 
-**Built, as of 2026-12-24:**
+**Built, as of 2026-12-25:**
 
 - **Adding a project:** a folder that's there or a new one, with git or without. The form says
   what's at the folder and what adding it will do: make the folder, set up git, or make the
