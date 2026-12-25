@@ -21,7 +21,6 @@ const store = new Store(path.join(home, "board.db"));
 const board = new Board({ store, workDir: path.join(home, "work"), worktreesDir: path.join(home, "worktrees"), configDir: home });
 const server = createBoardServer(board, {
   pageDir: path.join(import.meta.dirname, "../dist"),
-  brandDir: path.join(import.meta.dirname, "../../brand"),
   ...(args["dev-page"] && { devPage: args["dev-page"] }),
 });
 server.on("error", (err: NodeJS.ErrnoException) => {

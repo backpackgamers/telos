@@ -1,0 +1,64 @@
+/* Lagoon: deep slate with blue, fuchsia, amber and emerald. The fuchsia picks up the
+   mascot's pink gills. From Tailwind's color families. Load after telos.css.
+   Root attributes select palette and theme independently. */
+
+/* Status dots, both themes. Dots are paired with a label, so they only need to be seen. */
+:root[data-palette="lagoon"] {
+  --status-idle: #64748B;       /* slate-500 */
+  --status-working: #3B82F6;    /* blue-500 */
+  --status-validating: #8B5CF6; /* violet-500 */
+  --status-reviewing: #D946EF;  /* fuchsia-500 */
+  --status-waiting: #FBBF24;    /* amber-400: needs you */
+  --status-success: #10B981;    /* emerald-500 */
+  --status-error: #F43F5E;      /* rose-500 */
+}
+
+:root[data-palette="lagoon"][data-theme="dark"] {
+  --background: #020617;        /* slate-950 */
+  --surface: #0F172A;           /* slate-900 */
+  --surface-hover: #1E293B;     /* slate-800 */
+  --border: #1E293B;            /* slate-800 */
+  --text-primary: #F1F5F9;      /* slate-100 */
+  --text-secondary: #94A3B8;    /* slate-400 */
+  --primary: #1E40AF;           /* blue-800: buttons, and lines that show what's selected */
+  --primary-hover: #1D4ED8;     /* blue-700 */
+  --primary-active: #2563EB;    /* blue-600 */
+  --primary-foreground: #FFFFFF;
+  --primary-selected: #172554;  /* blue-950 */
+  --focus-ring: #60A5FA;        /* blue-400 */
+  --link: #60A5FA;              /* blue-400 */
+  --disabled-background: #1E293B;
+  --disabled-foreground: #94A3B8;
+  --status-idle-text: #94A3B8;       /* slate-400 */
+  --status-working-text: #93C5FD;    /* blue-300 */
+  --status-validating-text: #C4B5FD; /* violet-300 */
+  --status-reviewing-text: #F0ABFC;  /* fuchsia-300 */
+  --status-waiting-text: #FCD34D;    /* amber-300 */
+  --status-success-text: #6EE7B7;    /* emerald-300 */
+  --status-error-text: #FDA4AF;      /* rose-300 */
+}
+
+:root[data-palette="lagoon"][data-theme="light"], :root[data-palette="lagoon"]:not([data-theme]) {
+  --background: #F8FAFC;        /* slate-50 */
+  --surface: #FFFFFF;
+  --surface-hover: #F1F5F9;     /* slate-100 */
+  --border: #E2E8F0;            /* slate-200 */
+  --text-primary: #0F172A;      /* slate-900 */
+  --text-secondary: #475569;    /* slate-600 */
+  --primary: #2563EB;           /* blue-600 */
+  --primary-hover: #1D4ED8;     /* blue-700 */
+  --primary-active: #1E40AF;    /* blue-800 */
+  --primary-foreground: #FFFFFF;
+  --primary-selected: #DBEAFE;  /* blue-100 */
+  --focus-ring: #2563EB;        /* blue-600 */
+  --link: #1D4ED8;              /* blue-700 */
+  --disabled-background: #E2E8F0;
+  --disabled-foreground: #475569;
+  --status-idle-text: #475569;       /* slate-600 */
+  --status-working-text: #1D4ED8;    /* blue-700 */
+  --status-validating-text: #6D28D9; /* violet-700 */
+  --status-reviewing-text: #A21CAF;  /* fuchsia-700 */
+  --status-waiting-text: #92400E;    /* amber-800 */
+  --status-success-text: #047857;    /* emerald-700 */
+  --status-error-text: #BE123C;      /* rose-700 */
+}

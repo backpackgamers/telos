@@ -1,4 +1,4 @@
-// The board's HTTP side: its page, the brand's files, a JSON API over Board, and
+// The board's HTTP side: its page, a JSON API over Board, and
 // server-sent events for what changes. Only for this machine: agents run commands
 // with your permissions, so anything that can reach it can too.
 import { readFile } from "node:fs/promises";
@@ -13,8 +13,6 @@ import type { Place, Choice } from "./store.ts";
 export interface ServerOptions {
   /** The page, as Vite builds it. Absolute. */
   pageDir: string;
-  /** Served at /brand/: the logo, palette and motion. Absolute. */
-  brandDir: string;
   /**
    * Where the page is served from instead, while `pnpm dev` runs: such as
    * http://localhost:4381. The page's addresses go there, so its built copy isn't shown.
@@ -62,7 +60,6 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
 
   if (parts[0] !== "api") {
     if (method !== "GET") throw new HttpError(405, "only GET here");
-    if (parts[0] === "brand") return serveFile(res, options.brandDir, parts.slice(1));
     if (options.devPage) {
       // The browser keeps the address's #route on the way.
       res.writeHead(307, { location: new URL(url.pathname + url.search, options.devPage).href, "cache-control": "no-store" });

@@ -29,7 +29,7 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
 - **The engine never looks anything up outside the repo and the goal's plugins.** The
   builder reads what it's given by path, finds the repo's agents by name, and copies
   them into the goal.
-- **Dark only, to start,** in the Lagoon palette (`brand/design/palettes/lagoon.css`).
+- **Dark only, to start,** in the Lagoon palette (`board/web/src/theme/lagoon.css`).
   Buttons that confirm, such as Save and Approve, are green. A light theme comes later,
   designed from a light page rather than by flipping the dark one.
 
@@ -608,9 +608,12 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 - **Which commits a round made comes from its `commit` events,** with `roundCommits`. The
   engine saves nothing more for it.
 
-**Pages in the mockups that aren't built:**
-1. Waiting: every question and approval, across projects. The nav's badge counts
-   them, but there's no page.
+**Pages that aren't built:**
+1. Waiting: every project at once, in three lists. What needs you, with the question or
+   what's to approve, and a button to it; what's running, with its round and tokens; and what's
+   ready to merge. The nav's badge counts what needs you, but there's no page. The mockups
+   were deleted on 2026-12-25, once the rest was built: git has this one as
+   `docs/board-mockups/waiting.html`, at `8d219a8`.
 
 **Keeping things tidy:**
 2. Keep detail for a while, as a setting: drop old goals' events and prompts, but keep their

@@ -78,7 +78,7 @@ export function App() {
     <>
       <header className="app-header">
         <a className="brand" href={href()} aria-label="Telos board">
-          <img src="/brand/assets/continuum/svg/continuum.svg" alt="" />
+          <img src="/logo.svg" alt="" />
           Telos
         </a>
         {list && list.length > 0 && shown && <ProjectPicker projects={list} current={shown} />}

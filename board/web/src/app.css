@@ -1,6 +1,5 @@
-/* The board's page: layout and components, from the mockups (docs/board-mockups). Every
-   color comes from the brand's tokens (brand/design/telos-theme.css), so both themes work.
-   What the page adds is at the end. */
+/* The board's page: layout and components. Every color comes from the tokens in
+   theme/, so both themes work. */
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -551,7 +550,7 @@ input.input, select.input { max-width: 100%; }
 }
 
 /* ---------- Lagoon ----------
-   Lagoon (brand/design/palettes/lagoon.css) adds tokens beyond the base theme. */
+   Lagoon (theme/lagoon.css) adds tokens beyond the base theme. */
 :focus-visible { outline-color: var(--focus-ring); }
 .app-nav a[aria-current="page"],
 .list .on { background: var(--primary-selected); }
@@ -560,9 +559,9 @@ input.input, select.input { max-width: 100%; }
 .notice.info { border-color: color-mix(in srgb, var(--link) 40%, var(--border)); background: var(--primary-selected); }
 .notice.info > strong:first-child { color: var(--text-primary); }
 
-/* Continuum loaders (brand/motion/continuum): small, beside a status. Working uses Mini,
+/* Continuum loaders (public/loaders), which animate by themselves: small, beside a status. Working uses Mini,
    and reviewing, validating and waiting use Pulse. */
-.telos-continuum-loader { --telos-loader-size: 22px; }
+.telos-continuum-loader { display: inline-block; flex: none; width: 22px; height: auto; vertical-align: middle; }
 
 /* ---------- The page's own ---------- */
 /* The height of the branch it's reading, so the page doesn't move. */
@@ -609,5 +608,5 @@ mark { background: color-mix(in srgb, var(--status-waiting) 35%, transparent); c
 .first-commit { max-height: 220px; overflow: auto; }
 .welcome .box { width: min(560px, 100%); display: grid; gap: 20px; }
 .welcome .hero { display: grid; justify-items: center; gap: 8px; text-align: center; }
-.welcome .hero .telos-continuum-loader { --telos-loader-size: 120px; margin: 8px 0 12px; }
+.welcome .hero .telos-continuum-loader { width: 120px; margin: 8px 0 12px; }
 .card .mono, .card code { overflow-wrap: anywhere; }

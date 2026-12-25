@@ -1,8 +1,7 @@
 # Board
 
 A localhost app that runs goals with the engine, in its own process, and keeps them in
-SQLite. The plan is in [`docs/board-design.md`](../docs/board-design.md), and the screens
-it's heading for are in [`docs/board-mockups/`](../docs/board-mockups/index.html).
+SQLite. The plan is in [`docs/board-design.md`](../docs/board-design.md).
 
 ```sh
 telos board   # http://localhost:4380, or give --port
@@ -62,7 +61,7 @@ they're there.
   The board's own settings too: how long finished goals stay, and where backups go.
   `PRAGMA user_version` counts the migrations that have run. The database is copied to
   `~/.telos/backups` before new ones, and the last three of those copies are kept.
-- **`src/server.ts`:** the page, `/brand/`, a JSON API over `Board`, and server-sent
+- **`src/server.ts`:** the page, a JSON API over `Board`, and server-sent
   events. A goal's stream starts with the goal as it is, so nothing falls between.
 - **`web/`:** the page, in React, which Vite builds into `dist/`. It shows what the
   server sends, and decides nothing: what's wrong with a file is the builder's to say,

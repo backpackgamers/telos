@@ -15,8 +15,9 @@ beforeEach(async () => {
   // As Vite builds it.
   t.write("page/index.html", '<script src="/assets/app-1a2b.js"></script>');
   t.write("page/assets/app-1a2b.js", "");
+  t.write("page/favicon.svg", "<svg/>");
   // With forward slashes, as a path can be given on Windows too.
-  server = createBoardServer(t.board, { pageDir: t.at("page").replaceAll("\\", "/"), brandDir: path.join(import.meta.dirname, "../../brand") });
+  server = createBoardServer(t.board, { pageDir: t.at("page").replaceAll("\\", "/") });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
 });
@@ -160,7 +161,7 @@ it("is only for this machine, and only changed from its own page", async () => {
   expect(t.board.projects()).toEqual([]);
 });
 
-it("serves the page and the brand's files, and nothing else", async () => {
+it("serves the page's files, and nothing else", async () => {
   const page = await fetch(`${base}/`);
   expect(page.headers.get("content-type")).toContain("text/html");
   expect(await page.text()).toContain("/assets/app-1a2b.js");
@@ -169,11 +170,10 @@ it("serves the page and the brand's files, and nothing else", async () => {
   expect(script.headers.get("cache-control")).toContain("immutable");
   // The page routes itself.
   expect(await (await fetch(`${base}/projects/x`)).text()).toContain("/assets/app-1a2b.js");
-  expect((await fetch(`${base}/brand/assets/continuum/web/favicon.svg`)).headers.get("content-type")).toBe("image/svg+xml");
-  expect((await fetch(`${base}/brand/%2e%2e/package.json`)).status).toBe(404);
+  expect((await fetch(`${base}/favicon.svg`)).headers.get("content-type")).toBe("image/svg+xml");
   expect((await fetch(`${base}/%2e%2e/src/main.ts`)).status).toBe(404);
   expect((await fetch(`${base}/assets/nope.js`)).status).toBe(404);
-  expect((await fetch(`${base}/brand/nope.svg`)).status).toBe(404);
+  expect((await fetch(`${base}/nope.svg`)).status).toBe(404);
 });
 
 it("says what's at a folder", async () => {
@@ -188,15 +188,14 @@ it("says what's at a folder", async () => {
 });
 
 it("sends the page's addresses to Vite while `pnpm dev` runs", async () => {
-  const dev = createBoardServer(t.board, { pageDir: t.at("page"), brandDir: path.join(import.meta.dirname, "../../brand"), devPage: "http://localhost:4381" });
+  const dev = createBoardServer(t.board, { pageDir: t.at("page"), devPage: "http://localhost:4381" });
   await new Promise<void>((resolve) => dev.listen(0, "127.0.0.1", resolve));
   const devBase = `http://localhost:${(dev.address() as AddressInfo).port}`;
   try {
     const page = await fetch(`${devBase}/projects?x=1`, { redirect: "manual" });
     expect([page.status, page.headers.get("location")]).toEqual([307, "http://localhost:4381/projects?x=1"]);
-    // The API and the brand's files are still the board's.
+    // The API is still the board's.
     expect((await fetch(`${devBase}/api/projects`)).status).toBe(200);
-    expect((await fetch(`${devBase}/brand/assets/continuum/web/favicon.svg`)).status).toBe(200);
   } finally {
     dev.closeAllConnections();
     await new Promise((resolve) => dev.close(resolve));

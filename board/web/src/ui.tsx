@@ -51,16 +51,16 @@ export function Status({ tone = "idle", plain, children }: { tone?: Tone; plain?
   return <span className={`status ${tone}${plain ? " plain" : ""}`}>{children}</span>;
 }
 
-/** The Continuum loader: Mini for working, Pulse for reviewing, validating and waiting. */
 /** The column a goal is in. Complete is only green for one that passed, not one you ended. */
 export function Where({ goal }: { goal: GoalSummary }) {
   const [, label, tone] = COLUMNS.find(([c]) => c === goal.column)!;
   return <Status tone={goal.column === "complete" && goal.status !== "passed" ? "idle" : tone}>{label}</Status>;
 }
 
+/** The Continuum loader: Mini for working, Pulse for reviewing, validating and waiting. */
 export function Loader({ tone = "working", big }: { tone?: Tone; big?: boolean }) {
   const name = big ? "flow" : tone === "working" ? "mini" : "pulse";
-  return <img className="telos-continuum-loader" src={`/brand/motion/continuum/continuum-${name}.svg`} alt="" />;
+  return <img className="telos-continuum-loader" src={`/loaders/${name}.svg`} alt="" />;
 }
 
 export function Errors({ errors }: { errors: string[] | undefined }) {

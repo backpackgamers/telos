@@ -1,0 +1,80 @@
+:root {
+  --telos-purple: #5B21B6;
+  --telos-violet: #7C3AED;
+  --telos-cyan: #06B6FF;
+  --telos-amber: #FF8A00;
+  --telos-pink: #FF308F;
+  --telos-cream: #FFF2E6;
+  --telos-gray: #64748B;
+  --telos-green: #10B981;
+  --telos-yellow: #FACC15;
+  --status-idle: var(--telos-gray);
+  --status-working: var(--telos-cyan);
+  --status-validating: var(--telos-violet);
+  --status-reviewing: var(--telos-amber);
+  --status-waiting: var(--telos-yellow);
+  --status-success: var(--telos-green);
+  --status-error: var(--telos-pink);
+  --telos-gradient-signature: linear-gradient(135deg, #06B6FF, #7C3AED, #FF308F, #FF8A00);
+  --telos-gradient-electric: linear-gradient(135deg, #06B6FF, #7C3AED);
+  --telos-gradient-sunburst: linear-gradient(135deg, #FF308F, #FF8A00);
+  --telos-gradient-midnight: linear-gradient(135deg, #0F172A, #5B21B6);
+  --telos-gradient: var(--telos-gradient-signature);
+}
+:root, [data-theme="light"] {
+  --color-scheme-token: light;
+  --background: #F8FAFC;
+  --surface: #FFFFFF;
+  --surface-hover: #F1F5F9;
+  --border: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #64748B;
+  --primary: #5B21B6;
+  --primary-hover: #6D28D9;
+  --primary-foreground: #FFFFFF;
+  --status-idle-text: #475569;
+  --status-working-text: #0369A1;
+  --status-validating-text: #6D28D9;
+  --status-reviewing-text: #92400E;
+  --status-waiting-text: #854D0E;
+  --status-success-text: #047857;
+  --status-error-text: #BE185D;
+}
+[data-theme="dark"] {
+  --color-scheme-token: dark;
+  --background: #0F172A;
+  --surface: #1E293B;
+  --surface-hover: #334155;
+  --border: #334155;
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --primary: #7C3AED;
+  --primary-hover: #6D28D9;
+  --primary-foreground: #FFFFFF;
+  --status-idle-text: #94A3B8;
+  --status-working-text: #06B6FF;
+  --status-validating-text: #A78BFA;
+  --status-reviewing-text: #FF8A00;
+  --status-waiting-text: #FACC15;
+  --status-success-text: #10B981;
+  --status-error-text: #FF79B5;
+}
+
+[data-theme="dark"] { color-scheme: dark; }
+[data-theme="light"] { color-scheme: light; }
+
+/* Mascot paint only; UI colors remain unchanged. */
+:root, [data-theme="dark"] {
+  --mascot-paint-0: #8b5cf6;
+  --mascot-paint-1: #7138db;
+  --mascot-paint-2: #5b21b6;
+  --mascot-paint-3: #c33cce;
+  --mascot-paint-4: #7950e8;
+}
+[data-theme="light"], body.light {
+  --mascot-paint-0: #6527df;
+  --mascot-paint-1: #461a91;
+  --mascot-paint-2: #32156e;
+  --mascot-paint-3: #9d1bb0;
+  --mascot-paint-4: #5924c7;
+}
