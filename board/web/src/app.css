@@ -59,10 +59,14 @@ p { margin: 0; }
 .project-picker .path { color: var(--text-secondary); font-size: 12px; }
 .app-nav { display: flex; gap: 4px; margin-left: auto; align-items: center; }
 .app-nav a {
-  display: flex; align-items: center; gap: 6px;
-  padding: 6px 10px; border-radius: 8px;
+  position: relative; display: flex; align-items: center; gap: 6px;
+  padding: 8px; border-radius: 8px;
   color: var(--text-secondary); text-decoration: none; font-weight: 500;
 }
+.app-nav .icon { width: 20px; height: 20px; }
+/* Only on phones, where there's no pointer to show the title. */
+.app-nav .nav-label { display: none; white-space: nowrap; }
+.app-nav .count { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
 .app-nav a:hover { background: var(--surface-hover); color: var(--text-primary); }
 .app-nav a[aria-current="page"] { background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--text-primary); }
 .count {
@@ -438,13 +442,9 @@ table.table td.small.muted { white-space: nowrap; }
 .diff { overflow-x: auto; }
 .log span { overflow-wrap: anywhere; }
 input.input, select.input { max-width: 100%; }
-.nav-label { white-space: nowrap; }
 
-/* Tablets and small laptops: icons only in the nav, no project path. */
+/* Tablets and small laptops: no project path. */
 @media (max-width: 1000px) {
-  .app-nav .nav-label, .app-nav .kbd { display: none; }
-  .app-nav a { padding: 8px; position: relative; }
-  .app-nav .count { position: absolute; top: 0; right: -2px; }
   .project-picker .path { display: none; }
   .goal-window { width: 100%; box-shadow: none; border-left: 0; }
   .over-board > .board-wrap { display: none; }
@@ -472,8 +472,7 @@ input.input, select.input { max-width: 100%; }
     font-size: 11px; justify-content: center;
   }
   .app-nav .nav-label { display: block; }
-  .app-nav .icon { width: 20px; height: 20px; }
-  .app-nav .count { top: 2px; right: calc(50% - 22px); }
+  .app-nav .count { top: 2px; right: calc(50% - 20px); }
   .app-nav a[aria-current="page"] { background: none; color: var(--primary); }
   .app-nav a[aria-current="page"] { color: var(--link); }
 
