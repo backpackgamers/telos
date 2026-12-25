@@ -110,7 +110,7 @@ describe("goals", () => {
     t.write("config/agents/lost.md", LIBRARY_AGENT.replace("tools:", "skills: [nowhere]\ntools:"));
     expect(await t.board.previewGoal(id, { roles: { coder: { library: "lost" } } })).toMatchObject({ ok: true, problems: [expect.stringContaining("nowhere")] });
     expect(await t.board.goal(id)).toEqual(before);
-    expect((await t.board.goals(projectId)).length).toBe(1);
+    expect((await t.board.goals()).length).toBe(1);
 
     // It's what it starts with.
     const preview = await t.board.previewGoal(id);
@@ -324,11 +324,11 @@ describe("goals", () => {
     const third = await t.board.addGoal({ projectId, title: "Third" });
     const ids = [id, second.ok && second.id, third.ok && third.id] as string[];
     await t.board.moveGoal(ids[2]!, "backlog", { before: ids[0]! });
-    expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "First", "Second"]);
+    expect((await t.board.goals()).map((g) => g.title)).toEqual(["Third", "First", "Second"]);
     await t.board.moveGoal(ids[1]!, "backlog", { before: ids[0]! });
-    expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "Second", "First"]);
+    expect((await t.board.goals()).map((g) => g.title)).toEqual(["Third", "Second", "First"]);
     expect(await t.board.deleteGoal(ids[1]!)).toEqual({ ok: true });
-    expect((await t.board.goals(projectId)).map((g) => g.title)).toEqual(["Third", "First"]);
+    expect((await t.board.goals()).map((g) => g.title)).toEqual(["Third", "First"]);
   });
 });
 
@@ -548,13 +548,19 @@ describe("a passed goal", () => {
   it("leaves the board after a while", async () => {
     const id = await passed();
     const { projectId } = (await t.board.goal(id))!;
-    const old = async () => (await t.board.goals(projectId)).map((g) => g.old);
+    const shown = async () => (await t.board.goals()).map((g) => g.id);
+    const old = async () => (await t.board.oldGoals(projectId)).map((g) => [g.id, g.old]);
+    const marked = async () => (await t.board.complete(projectId)).map((g) => g.old);
+    const left = await t.board.addGoal({ projectId, title: "Never started" });
+    if (!left.ok) throw new Error();
     const now = Date.now();
     vi.useFakeTimers({ toFake: ["Date"], now: now + (7 * 24 - 1) * 60 * 60 * 1000 });
     try {
-      expect(await old()).toEqual([undefined]);
+      expect([await shown(), await old(), await marked()]).toEqual([[id, left.id], [], [undefined]]);
       vi.setSystemTime(now + (7 * 24 + 1) * 60 * 60 * 1000);
-      expect(await old()).toEqual([true]); // only left out, and even with its branch
+      // Only left out, even with its branch. One that isn't complete stays.
+      expect([await shown(), await old(), await marked()]).toEqual([[left.id], [[id, true]], [true]]);
+      expect((await t.board.search("make work")).goals.map((g) => g.goal.old)).toEqual([true]);
     } finally {
       vi.useRealTimers();
     }

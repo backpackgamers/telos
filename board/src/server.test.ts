@@ -77,7 +77,10 @@ it("says whether git and the vendors are ready", async () => {
 
 it("runs a goal from the page, and streams it", async () => {
   const { projectId, id } = await makeGoal();
-  expect(await json(fetch(`${base}/api/goals?project=${projectId}`))).toMatchObject([{ id, title: "Make it work", column: "backlog", status: "new", problems: [] }]);
+  expect(await json(fetch(`${base}/api/goals`))).toMatchObject([{ id, title: "Make it work", column: "backlog", status: "new", problems: [] }]);
+  expect(await json(fetch(`${base}/api/projects/${projectId}/old`))).toEqual([]);
+  expect(await json(fetch(`${base}/api/search?words=make&project=${projectId}`))).toMatchObject({ goals: [{ goal: { id } }], more: false });
+  expect(await json(fetch(`${base}/api/search?words=make&project=other`))).toEqual({ goals: [], more: false });
 
   const seen = await read(`/api/goals/${id}/updates`, statusIs("waiting"), async () =>
     expect(await json(post(`/api/goals/${id}/move`, { place: "ready" }))).toEqual({ ok: true }),

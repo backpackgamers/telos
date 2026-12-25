@@ -7,6 +7,7 @@ import { Doctor, setupProblem } from "./Doctor.tsx";
 import { LibraryPage } from "./LibraryPage.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
 import { go, href, lastProject, useRoute } from "./router.ts";
+import { SearchPage } from "./SearchPage.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { Icon } from "./ui.tsx";
 
@@ -15,7 +16,7 @@ export function App() {
   const projects = useProjects();
   const library = useLibrary();
   const setup = useSetup();
-  const { goals, connected } = useGoals();
+  const { goals, addGoals, connected } = useGoals();
   const [section, id, sub, subId] = route;
 
   // Where to go when the route doesn't say: your last project, or the first.
@@ -49,6 +50,7 @@ export function App() {
   else if (!list || !goals) screen = <main className="page muted">Loading…</main>;
   else if (section === "new" || (list.length === 0 && section !== "doctor"))
     screen = <AddProject first={list.length === 0} library={library.data} reloadLibrary={library.reload} onAdded={async (id) => (await projects.reload(), go("p", id))} />;
+  else if (section === "search") screen = <SearchPage projects={list} scope={id} words={sub} />;
   else if (section === "library")
     screen = (
       <SettingsPage tab={id === "loops" ? id : "agents"}>
@@ -62,7 +64,7 @@ export function App() {
       </SettingsPage>
     );
   else if (current && sub === "settings") screen = <ProjectPage key={current.id} project={current} goals={goals} reload={projects.reload} />;
-  else if (current) screen = <BoardPage project={current} goals={goals.filter((g) => g.projectId === current.id)} openId={sub === "g" ? subId : undefined} library={library} />;
+  else if (current) screen = <BoardPage project={current} goals={goals.filter((g) => g.projectId === current.id)} addGoals={addGoals} openId={sub === "g" ? subId : undefined} library={library} />;
   else screen = <main className="page" />;
 
   return (
@@ -91,6 +93,12 @@ export function App() {
             <a href={href("p", shown.id, "settings")} aria-current={sub === "settings" ? "page" : undefined} title="Project settings">
               <Icon name="folder" />
               <span className="nav-label">Project</span>
+            </a>
+          )}
+          {shown && (
+            <a href={href("search", shown.id)} aria-current={section === "search" ? "page" : undefined} title="Search">
+              <Icon name="search" />
+              <span className="nav-label">Search</span>
             </a>
           )}
           <a href={href("library", "agents")} aria-current={section === "library" || section === "doctor" ? "page" : undefined} title="Settings">

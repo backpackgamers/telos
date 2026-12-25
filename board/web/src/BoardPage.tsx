@@ -1,10 +1,10 @@
 // A project's board: a column for each place a goal can be. Where a goal is follows from
 // what it does and where you put it, and the server says where it can be dragged.
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { closestCorners, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { loopOf, nameOf, send, useComplete, useRepoParts, works, type Column, type CompleteGoal, type GoalSummary, type LoopSteps, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
+import { get, loopOf, nameOf, send, useComplete, useRepoParts, works, type Column, type CompleteGoal, type GoalSummary, type LoopSteps, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
 import { EndGoal } from "./EndGoal.tsx";
 import { GoalWindow } from "./GoalWindow.tsx";
 import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
@@ -17,11 +17,13 @@ const COLUMN_IDS = COLUMNS.map(([id]) => id);
 export function BoardPage({
   project,
   goals,
+  addGoals,
   openId,
   library,
 }: {
   project: ProjectSummary;
   goals: GoalSummary[];
+  addGoals: (old: GoalSummary[]) => void;
   openId: string | undefined;
   library: { data: LibraryView | undefined; reload: () => Promise<void> };
 }) {
@@ -38,12 +40,22 @@ export function BoardPage({
   /** Its loop's steps as they are now: until it starts, they say what its roles do. */
   const stepsOf = (goal: GoalSummary) => loopOf(goal.loop, library.data, repo.data)?.data?.steps;
   const [showOld, setShowOld] = useState(false);
-  const old = goals.filter((g) => g.old).length;
+  const old = complete.data?.filter((g) => g.old).length ?? 0;
+  const toggleOld = async () => {
+    setShowOld(!showOld);
+    if (showOld) return;
+    await get<GoalSummary[]>(`/api/projects/${project.id}/old`).then(addGoals, (err: Error) => setErrors([err.message]));
+  };
   const shown = goals.filter((g) => showOld || !g.old);
   const columns = columnsOf(shown, COLUMN_IDS, placed);
   const ending = goals.find((g) => g.id === endingId && g.moves.includes("complete"));
   const dragged = goals.find((g) => g.id === draggedId);
   const open = openId ? goals.find((g) => g.id === openId) : undefined;
+  // From a search or a link, it can be an old one. If it's gone there's nothing to open.
+  const missing = openId !== undefined && !open;
+  useEffect(() => {
+    if (missing) void get<GoalSummary>(`/api/goals/${encodeURIComponent(openId!)}`).then((goal) => goal.projectId === project.id && addGoals([goal]), () => {});
+  }, [missing, openId, project.id, addGoals]);
 
   const sensors = useSensors(
     // A click still opens the card: dragging takes a move of 5px.
@@ -150,7 +162,7 @@ export function BoardPage({
       >
         <div className="board">
           {COLUMNS.map(([id, label, tone]) => (
-            <ColumnOf key={id} id={id} label={label} tone={tone} goals={columns[id]} blocked={dragged !== undefined && !canMove(dragged, id)} sectionRef={(el) => void (el ? columnEls.current.set(id, el) : columnEls.current.delete(id))} after={id === "backlog" ? <AddGoal projectId={project.id} /> : id === "complete" && old > 0 && <button className="add-goal" onClick={() => setShowOld(!showOld)}>{showOld ? "Hide" : "Show"} {old} older</button>}>
+            <ColumnOf key={id} id={id} label={label} tone={tone} goals={columns[id]} blocked={dragged !== undefined && !canMove(dragged, id)} sectionRef={(el) => void (el ? columnEls.current.set(id, el) : columnEls.current.delete(id))} after={id === "backlog" ? <AddGoal projectId={project.id} /> : id === "complete" && old > 0 && <button className="add-goal" onClick={toggleOld}>{showOld ? "Hide" : "Show"} {old} older</button>}>
               {columns[id].map((goal) => (
                 <SortableCard key={goal.id} goal={goal} steps={stepsOf(goal)} branch={complete.data?.find((g) => g.id === goal.id)?.branch} selected={goal.id === openId} />
               ))}

@@ -44,8 +44,9 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
   const branchesLoading = read.ok && read.sections.workspace["isolation"] === "worktree" && ((!branches.data && !branches.error) || (branches.data?.ok === true && !complete.data && !complete.error));
   const undo = () => (setName(project.name), setYaml(project.yaml), setErrors(undefined));
   const remove = async () => {
-    const count = goals.filter((g) => g.projectId === project.id).length;
-    if (!confirm(`Remove "${project.name}" from the board, with its ${count} goals? Its folder, branches and worktrees stay.`)) return;
+    // The old ones aren't in `goals`, unless the board showed them.
+    const ids = new Set([...goals.filter((g) => g.projectId === project.id), ...(complete.data ?? [])].map((g) => g.id));
+    if (!confirm(`Remove "${project.name}" from the board, with its ${ids.size} goals? Its folder, branches and worktrees stay.`)) return;
     const done = await send("DELETE", `/api/projects/${project.id}`);
     if (!done.ok) return setErrors(done.errors);
     await reload();

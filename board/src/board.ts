@@ -68,9 +68,9 @@ import { branchChanges, branchesOf, changesBetween, commitsAhead, firstCommit, h
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
 import { HAS_TERMINAL, openFolder, type OpenIn } from "./open.ts";
-import type { GoalRow, Outcome, Place, ProjectRow, Choice, Store } from "./store.ts";
+import type { FoundRow, GoalRow, Outcome, Place, ProjectRow, Choice, Store } from "./store.ts";
 
-export type { Place, Choice } from "./store.ts";
+export type { FoundText, Place, Choice } from "./store.ts";
 
 export interface BoardOptions {
   store: Store;
@@ -142,6 +142,8 @@ export interface GoalSummary {
   /** Why it couldn't start, the last time it tried. */
   startErrors: string[];
   createdAt: string;
+  /** When it last did anything, or was made. */
+  lastAt: string;
   /** Set when it starts. Its branch is goals/<name>. */
   name?: string;
   /** What it's doing, while it runs. */
@@ -194,6 +196,19 @@ export interface GoalsBranch {
 
 /** How long a complete goal stays on the board after it last did something. */
 const SHOWN_FOR = 7 * 24 * 60 * 60 * 1000;
+/** The time before which one that's complete is old. */
+const oldBefore = () => new Date(Date.now() - SHOWN_FOR).toISOString();
+
+/** How many goals a search finds: more than anyone reads through. */
+const FOUND = 50;
+
+/** A goal that a search found, and where. */
+export type FoundGoal = Omit<FoundRow, "row"> & { goal: GoalSummary };
+/** `more` if there are others, which weren't as good a match. */
+export interface Found {
+  goals: FoundGoal[];
+  more: boolean;
+}
 
 /** What's left to do about a complete goal. */
 export interface CompleteGoal {
@@ -201,6 +216,8 @@ export interface CompleteGoal {
   title: string;
   /** Not one that a person ended. */
   passed: boolean;
+  /** The board leaves it out unless asked. */
+  old?: true;
   /** While the repo has it. `unmerged` if it has work that `base`, the branch it started from, doesn't. */
   branch?: { name: string; base: string; unmerged: boolean };
 }
@@ -502,9 +519,20 @@ export class Board {
 
   // ---------- Goals ----------
 
-  /** A project's goals, or every goal. */
-  async goals(projectId?: string): Promise<GoalSummary[]> {
-    return this.#options.store.goals(projectId).map((goal) => this.#summary(goal));
+  /** Every goal the board shows: not the old ones. */
+  async goals(): Promise<GoalSummary[]> {
+    return this.#options.store.goalsSince(oldBefore()).map((goal) => this.#summary(goal));
+  }
+
+  /** A project's old goals. */
+  async oldGoals(projectId: string): Promise<GoalSummary[]> {
+    return this.#options.store.goalsBefore(oldBefore(), projectId).map((goal) => this.#summary(goal));
+  }
+
+  /** Goals with all these words in their title, objective or result, old ones too. In one project, or all. */
+  async search(words: string, projectId?: string): Promise<Found> {
+    const found = this.#options.store.search(words, { ...(projectId !== undefined && { projectId }), limit: FOUND + 1 });
+    return { goals: found.slice(0, FOUND).map(({ row, ...where }) => ({ goal: this.#summary(row), ...where })), more: found.length > FOUND };
   }
 
   async goal(id: string): Promise<GoalDetail | undefined> {
@@ -833,6 +861,7 @@ export class Board {
         id: row.id,
         title: row.title,
         passed: row.outcome?.status === "passed",
+        ...(row.lastAt < oldBefore() && { old: true }),
         ...(its.ok && branch && { branch: { name: its.branch, base: its.base, ...branch } }),
       };
     });
@@ -1041,10 +1070,6 @@ export class Board {
     });
   }
 
-  #isOld(row: GoalRow): boolean {
-    return Date.now() - Date.parse(this.#options.store.lastEvent(row.id)?.at ?? row.createdAt) > SHOWN_FOR;
-  }
-
   #summary(row: GoalRow): GoalSummary {
     const active = this.#active.get(row.id);
     const status: Status = active ? (active.waiting ? "waiting" : "running") : row.outcome ? row.outcome.status : row.started ? "interrupted" : "new";
@@ -1066,11 +1091,12 @@ export class Board {
       problems: this.#problems(row),
       startErrors: row.startErrors,
       createdAt: row.createdAt,
+      lastAt: row.lastAt,
       ...(row.name !== undefined && { name: row.name }),
       ...(active?.now && !active.waiting && { now: active.now }),
       ...(active?.waiting && { waiting: waiting as Waiting }),
       ...(row.outcome && !active && { outcome: row.outcome }),
-      ...(column === "complete" && this.#isOld(row) && { old: true }),
+      ...(column === "complete" && row.lastAt < oldBefore() && { old: true }),
       ...(tokens > 0 && { tokens }),
       ...(!active && this.#extraRounds(row, progress)),
       ...this.#steps(row),

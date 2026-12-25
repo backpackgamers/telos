@@ -44,6 +44,8 @@ export interface GoalRow {
   /** Why it couldn't start, the last time it tried. */
   startErrors: string[];
   createdAt: string;
+  /** When it last did anything, or was made. */
+  lastAt: string;
   /** From here on, set when it starts. Also names its branch, goals/<name>. */
   name?: string;
   /** Where the goal file's relative paths start. Absolute. */
@@ -109,7 +111,32 @@ export const MIGRATIONS = [
      outcome TEXT
    );
    CREATE INDEX goals_by_project ON goals(project_id, position);`,
+  // Search. Triggers keep it up to date, and go with `goals` if that's ever made again.
+  `CREATE VIRTUAL TABLE goals_search USING fts5(goal_id UNINDEXED, title, objective, result, tokenize = 'unicode61 remove_diacritics 2');
+   CREATE VIEW goals_said AS
+     SELECT id AS goal_id, title, objective, concat_ws(char(10), json_extract(outcome, '$.message'), json_extract(outcome, '$.summary')) AS result FROM goals;
+   INSERT INTO goals_search SELECT * FROM goals_said;
+   CREATE TRIGGER goals_search_added AFTER INSERT ON goals BEGIN
+     INSERT INTO goals_search SELECT * FROM goals_said WHERE goal_id = new.id;
+   END;
+   CREATE TRIGGER goals_search_changed AFTER UPDATE OF title, objective, outcome ON goals BEGIN
+     DELETE FROM goals_search WHERE goal_id = old.id;
+     INSERT INTO goals_search SELECT * FROM goals_said WHERE goal_id = new.id;
+   END;
+   CREATE TRIGGER goals_search_deleted AFTER DELETE ON goals BEGIN
+     DELETE FROM goals_search WHERE goal_id = old.id;
+   END;`,
 ];
+
+/** Text in parts, with the ones that matched. */
+export type FoundText = { text: string; match?: true }[];
+
+export interface FoundRow {
+  row: GoalRow;
+  title: FoundText;
+  /** Where its result or objective matched. */
+  text?: FoundText;
+}
 
 type Row = Record<string, unknown>;
 
@@ -211,6 +238,36 @@ export class Store {
     return this.#db.prepare(`${SELECT_GOAL} ${where} ORDER BY position, created_at`).all(...args).map(toGoal);
   }
 
+  /** Without the complete ones that last did something before `since`. */
+  goalsSince(since: string): GoalRow[] {
+    return this.#db.prepare(`${SELECT_GOAL} WHERE NOT ${OLD} ORDER BY position, created_at`).all(since).map(toGoal);
+  }
+
+  /** The ones `goalsSince` leaves out, in a project. */
+  goalsBefore(since: string, projectId: string): GoalRow[] {
+    return this.#db.prepare(`${SELECT_GOAL} WHERE ${OLD} AND project_id = ? ORDER BY position, created_at`).all(since, projectId).map(toGoal);
+  }
+
+  /** Goals with every one of these words, or words that start with them, the best matches first. */
+  search(words: string, { projectId, limit }: { projectId?: string; limit: number }): FoundRow[] {
+    // Quoted, so nothing typed is FTS5's syntax. One with no letters or digits would match nothing.
+    const query = words.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).map((word) => `"${word.replaceAll('"', '""')}"*`).join(" ");
+    if (!query) return [];
+    const snippet = (column: number) => `snippet(goals_search, ${column}, char(2), char(3), '…', 24)`;
+    return this.#db
+      .prepare(
+        `SELECT ${GOAL_COLUMNS}, highlight(goals_search, 1, char(2), char(3)) AS in_title, ${snippet(2)} AS in_objective, ${snippet(3)} AS in_result
+         FROM goals_search JOIN goals ON goals.id = goals_search.goal_id
+         WHERE goals_search MATCH ? ${projectId === undefined ? "" : "AND project_id = ?"}
+         ORDER BY bm25(goals_search, 0, 5, 1, 1), last_at DESC LIMIT ?`,
+      )
+      .all(query, ...(projectId === undefined ? [] : [projectId]), limit)
+      .map((row) => {
+        const text = [row["in_result"], row["in_objective"]].map(String).find((t) => t.includes("\u0002"));
+        return { row: toGoal(row), title: foundText(String(row["in_title"])), ...(text !== undefined && { text: foundText(text) }) };
+      });
+  }
+
   goal(id: string): GoalRow | undefined {
     const row = this.#db.prepare(`${SELECT_GOAL} WHERE id = ?`).get(id);
     return row && toGoal(row);
@@ -288,11 +345,6 @@ export class Store {
       .map((row) => JSON.parse(String(row["event"])) as GoalEvent);
   }
 
-  lastEvent(id: string): GoalEvent | undefined {
-    const row = this.#db.prepare("SELECT event FROM events WHERE goal_id = ? ORDER BY id DESC LIMIT 1").get(id);
-    return row && (JSON.parse(String(row["event"])) as GoalEvent);
-  }
-
   saveProgress(id: string, state: GoalState): void {
     this.#db
       .prepare("INSERT INTO progress (goal_id, state) VALUES (?, ?) ON CONFLICT (goal_id) DO UPDATE SET state = excluded.state")
@@ -305,7 +357,19 @@ export class Store {
   }
 }
 
-const SELECT_GOAL = `SELECT *, EXISTS (SELECT 1 FROM events WHERE goal_id = goals.id) AS started FROM goals`;
+const GOAL_COLUMNS = `goals.*, EXISTS (SELECT 1 FROM events WHERE goal_id = goals.id) AS started,
+  COALESCE((SELECT json_extract(event, '$.at') FROM events WHERE goal_id = goals.id ORDER BY id DESC LIMIT 1), created_at) AS last_at`;
+const SELECT_GOAL = `SELECT ${GOAL_COLUMNS} FROM goals`;
+/** Complete, as the board says it, and it last did something before a time. */
+const OLD = "((place IS 'complete' OR json_extract(outcome, '$.status') IS 'passed') AND last_at < ?)";
+
+/** What FTS5 marked: from \u0002 to \u0003, which nothing people write has. */
+function foundText(marked: string): FoundText {
+  return marked
+    .split(/(\u0002[^\u0003]*\u0003)/)
+    .filter(Boolean)
+    .map((part) => (part.startsWith("\u0002") ? { text: part.slice(1, -1), match: true } : { text: part }));
+}
 
 const text = (value: unknown) => (value == null ? undefined : String(value));
 
@@ -331,6 +395,7 @@ function toGoal(row: Row): GoalRow {
     position: Number(row["position"]),
     startErrors: row["start_errors"] == null ? [] : (JSON.parse(String(row["start_errors"])) as string[]),
     createdAt: String(row["created_at"]),
+    lastAt: String(row["last_at"]),
     started: Number(row["started"]) === 1,
     // Only the ones it has, since optional fields can't be undefined.
     ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),

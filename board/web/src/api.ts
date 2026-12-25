@@ -143,11 +143,12 @@ function useStream(url: string | undefined, onMessage: (data: Record<string, unk
   return connected;
 }
 
-/** Every goal, kept up to date. Undefined until the first snapshot. */
-export function useGoals(): { goals: GoalSummary[] | undefined; connected: boolean } {
+/** Every goal on the board, kept up to date. Undefined until the first snapshot. */
+export function useGoals(): { goals: GoalSummary[] | undefined; /** Old ones, which it doesn't start with. */ addGoals: (old: GoalSummary[]) => void; connected: boolean } {
   const [goals, setGoals] = useState<GoalSummary[]>();
   const connected = useStream("/api/updates", (data) => {
-    if (data["type"] === "snapshot") return setGoals(data["goals"] as GoalSummary[]);
+    // After a dropped connection too: the old ones that were added stay.
+    if (data["type"] === "snapshot") return setGoals((had = []) => withGoals(data["goals"] as GoalSummary[], had.filter((g) => g.old)));
     const update = data as Update;
     setGoals((goals = []) => {
       if (update.type === "removed") return goals.filter((g) => g.id !== update.goalId);
@@ -156,7 +157,14 @@ export function useGoals(): { goals: GoalSummary[] | undefined; connected: boole
       return goals.some((g) => g.id === update.goal.id) ? goals.map((g) => (g.id === update.goal.id ? update.goal : g)) : [...others, update.goal];
     });
   });
-  return { goals, connected };
+  const addGoals = useCallback((old: GoalSummary[]) => setGoals((goals) => goals && withGoals(goals, old)), []);
+  return { goals, addGoals, connected };
+}
+
+/** `goals`, and those of `more` that aren't there yet. */
+function withGoals(goals: GoalSummary[], more: GoalSummary[]): GoalSummary[] {
+  const ids = new Set(goals.map((g) => g.id));
+  return [...goals, ...more.filter((g) => !ids.has(g.id))];
 }
 
 /** One goal with its events, kept up to date. Null if it's gone. */

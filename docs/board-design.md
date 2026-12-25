@@ -463,9 +463,9 @@ the engine's result, and running a goal clears where it was put:
 ## The database
 
 SQLite, through `node:sqlite`, which comes with Node, so nothing needs compiling. It has
-full-text search (FTS5), for when search is built: checked with Node 24 on 2026-12-24.
+full-text search (FTS5), which search uses.
 
-`goals_search` and `settings` aren't built yet:
+`settings` isn't built yet:
 
 | Table | Holds |
 |---|---|
@@ -473,7 +473,7 @@ full-text search (FTS5), for when search is built: checked with Node 24 on 2026-
 | `goals` | Title, objective, project, loop, the agent for each role, where you put it, the built goal file, how it ended, why it couldn't start, when it was made. Tokens and cost are added up from its events, and a card's tokens are the ones in `progress` |
 | `progress` | The last `GoalState` of each goal that has started |
 | `events` | Each goal's events, in order, as JSON, with what each agent was told |
-| `goals_search` | Full-text search over titles, objectives and results, backlog goals included |
+| `goals_search` | Full-text search over titles, objectives and results, backlog goals included. Triggers on `goals` keep it up to date |
 | `settings` | The board's own, such as how long to keep detail |
 
 - **Keep the schema small,** with JSON for what's only shown, such as events. Schema
@@ -556,9 +556,8 @@ in the same commit as the code. [board/README.md](../board/README.md) says how t
 use the board. `pnpm dev` restarts it when the code changes, which interrupts a goal that's
 running, so check that none is before editing.
 
-**Next:** nothing is chosen. Search (item 2), with leaving old goals out of the query (item 5),
-is suggested, since the board reads and sends every goal now. Waiting (item 1) adds little
-until there are several projects.
+**Next:** nothing is chosen. Settings for upkeep (items 2 and 3) are suggested, or which files an
+agent may change (item 9). Waiting (item 1) adds little until there are several projects.
 
 **Built, as of 2026-12-25:**
 
@@ -576,7 +575,8 @@ until there are several projects.
 - **The columns.** Cards are dragged, by mouse or keyboard, to start, resume, stop and end
   goals. They show the loop, the agents by name, tokens, and what the goal is doing or how it
   ended. Finished ones show if their branch is still to merge or delete, and leave the
-  board after 7 days.
+  board after 7 days: the page only gets them when it asks, with "Show older".
+- **Search,** over titles, objectives and results, in one project or all, old goals too.
 - **A goal before it starts:** its title and objective, and a loop and an agent for each role,
   from the library or the repo. Its Goal file tab shows what would run, from what's in the
   form, saved or not.
@@ -604,32 +604,36 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 **Pages in the mockups that aren't built:**
 1. Waiting: every question and approval, across projects. The nav's badge counts
    them, but there's no page.
-2. Search, with FTS5, over titles, objectives and results.
-3. More in Settings, which has only agents, loops and Doctor: choosing the library's folder, how
-   long to keep detail, and backups with `VACUUM INTO`.
+2. More in Settings, which has only agents, loops and Doctor: choosing the library's folder, how
+   long to keep detail, how long finished goals stay on the board, 7 days now, and backups with
+   `VACUUM INTO`.
 
 **Keeping things tidy:**
-4. Keep detail for a while: drop old goals' events and prompts, but keep their
+3. Keep detail for a while: drop old goals' events and prompts, but keep their
    summaries.
-5. Search finds the finished goals that have left the board. How long they stay, 7 days
-    now, becomes a setting (item 3).
-    Leave them out in the database's query, too: now every goal is read and sent, and the
-    page hides the old ones. "Show older" would ask for those.
 
 **The CLI:**
-6. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
+4. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
     line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
     board does. And a project's branch, with the builder's `switchProject`.
 
 **Small things noticed:**
-7. The engine doesn't save a goal's base in its progress, so the board reads it from
+5. The engine doesn't save a goal's base in its progress, so the board reads it from
     the goal file for Changes and Merge. Saving it would make the engine's progress the
     one answer for where a goal's work is.
-8. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
+6. `Worktree.changes` (file names, for reviewers and the CLI's approvals) and `changesBetween`
     (diffs, for the board) both list what changed since a commit. One could use the other.
-9. A cost under a cent shows as $0.00.
-10. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
+7. A cost under a cent shows as $0.00.
+8. A goal file starts with "Edit it as you like", which is for the CLI's: on the board it's
     only shown.
+
+**Agents:**
+9. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
+    `edit: ["docs/**", "!docs/legal/**"]`. Today it's the whole project or nothing. The engine
+    would check with git what each run changed, so it's the same for every vendor and covers
+    changes made through the shell, though not files git ignores or ones outside the project.
+    Without git it can't be enforced, so the list is refused there. To decide: whether a change
+    that isn't allowed is undone, sent back as a finding, or fails the goal, as a reviewer's does.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.

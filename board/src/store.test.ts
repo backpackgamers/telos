@@ -73,3 +73,36 @@ it("won't open one from a newer board, and says where the copies are", () => {
   db.close();
   expect(() => new Store(file())).toThrow(/newer board \(version 99\); update telos.*backups/);
 });
+
+it("finds goals by their words, from an old database too, as they change", () => {
+  old(
+    2,
+    `INSERT INTO projects (id, name, folder, yaml, created_at) VALUES ('p', 'app', '/', '', '2026-01-01'), ('q', 'other', '/', '', '2026-01-01');
+     INSERT INTO goals (id, project_id, title, objective, roles, position, created_at, outcome) VALUES
+       ('a', 'p', 'Fix invoices', 'The café total is wrong in invoices_v2.', '{}', 1, '2026-01-01', '{"status":"passed","summary":"Rounded each line."}'),
+       ('b', 'q', 'Send email', 'When an invoice is issued.', '{}', 2, '2026-01-02', NULL)`,
+  );
+  const store = new Store(file());
+  const found = (words: string, projectId?: string) => store.search(words, { limit: 10, ...(projectId && { projectId }) }).map((f) => f.row.id);
+  try {
+    expect(found("invoice")).toEqual(["a", "b"]); // in a title is better
+    expect(found("INVOICE", "q")).toEqual(["b"]);
+    expect(found("cafe invoices_v2")).toEqual(["a"]);
+    expect(found("rounded")).toEqual(["a"]);
+    expect(found("invoice nothing")).toEqual([]);
+    for (const odd of ['"', "- *", 'NOT (', "", 'title:x"']) expect(found(odd)).toEqual([]);
+    expect(store.search("total", { limit: 1 })[0]).toMatchObject({ title: [{ text: "Fix invoices" }], text: [{ text: "The café " }, { text: "total", match: true }, { text: " is wrong in invoices_v2." }] });
+
+    store.updateChoices("b", { title: "Send a letter" });
+    expect([found("email"), found("letter")]).toEqual([[], ["b"]]);
+    store.setOutcome("b", { status: "failed", message: "No printer" });
+    expect(found("printer")).toEqual(["b"]);
+    store.setOutcome("b", undefined);
+    expect(found("printer")).toEqual([]);
+    store.deleteGoal("a");
+    store.deleteProject("q");
+    expect(found("invoice")).toEqual([]);
+  } finally {
+    store.close();
+  }
+});

@@ -169,10 +169,12 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       return send(res, 200, await board.library());
 
     // ---------- Goals ----------
-    case "GET /goals": {
-      const project = url.searchParams.get("project");
-      return send(res, 200, await board.goals(project ?? undefined));
-    }
+    case "GET /goals":
+      return send(res, 200, await board.goals());
+    case "GET /projects/:/old":
+      return send(res, 200, await board.oldGoals(param));
+    case "GET /search":
+      return send(res, 200, await board.search(url.searchParams.get("words") ?? "", url.searchParams.get("project") ?? undefined));
     case "POST /goals": {
       const { projectId, title, objective, loop, roles } = await body(req);
       return made(

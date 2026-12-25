@@ -596,6 +596,11 @@ textarea.input.code { min-height: 320px; }
 
 /* First start, and adding a project. */
 .welcome { flex: 1; display: grid; place-items: center; padding: 32px; overflow-y: auto; }
+.page-inner.search { max-width: 960px; }
+.search select.input { width: auto; }
+.search .muted { overflow-wrap: anywhere; }
+.search td:first-child { width: 55%; }
+mark { background: color-mix(in srgb, var(--status-waiting) 35%, transparent); color: var(--text-primary); border-radius: 2px; }
 .folders { max-height: 280px; overflow-y: auto; }
 .first-commit { max-height: 220px; overflow: auto; }
 .welcome .box { width: min(560px, 100%); display: grid; gap: 20px; }
