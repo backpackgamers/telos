@@ -43,7 +43,7 @@ showing and merging a goal's branch, is in `@telos/git`, with the engine's.
   board.db         the board's database
   work/            the board's working folders, one per goal that can still run
   worktrees/       goals' worktrees, the CLI's too, each until its branch is deleted
-  backups/         copies of board.db, from before an update changed it
+  backups/         copies of board.db, from before an update changed it, and the ones you make
   agents/          yours: kind: Agent, one to a file, in Markdown
   loops/           yours: kind: Loop, in YAML
 ```
@@ -447,8 +447,8 @@ the engine's result, and running a goal clears where it was put:
 - **Complete is also what's left to clean up.** A card there has the merge icon while its
   branch has work its base doesn't, passed or ended, and a quieter branch icon while its
   branch is only there to delete.
-- **It leaves the board 7 days after the goal last did anything,** even with a branch, which
-  the project's settings still list. It's only left out: "Show older" under the column brings
+- **It leaves the board 7 days after the goal last did anything,** or as long as you set, even
+  with a branch, which the project's settings still list. It's only left out: "Show older" under the column brings
   it back.
 - **Changes in the worktree that aren't committed** would be missed by a merge, so ending
   asks whether to commit them or leave them.
@@ -476,9 +476,9 @@ full-text search (FTS5), which search uses.
 
 - **Keep the schema small,** with JSON for what's only shown, such as events. Schema
   changes need migrations, and fewer columns means fewer of them.
-- **Keep detail for a while, summaries forever.** Events and prompts are most of the
-  size: maybe 100 to 500 KB a goal. A setting such as "keep detail for 90 days" drops
-  them from older goals, and can be "forever". What search uses stays. Diffs
+- **Keep detail for a while, summaries forever.** Not built yet: everything is kept. Events and
+  prompts are most of the size: maybe 100 to 500 KB a goal. A setting such as "keep detail for
+  90 days" would drop them from older goals, and can be "forever". What search uses stays. Diffs
   are never saved: they're read from git, so they last as long as its commits. Which
   commits a round made is in the events, so its changes go with them.
 - **Back up** with SQLite's `VACUUM INTO`, which writes one consistent file while the
@@ -507,7 +507,7 @@ Done, except where it says maybe or not built yet:
 - **cli**
   - Reads `library` from `config.yaml`, and passes it to the builder.
 - **engine:** exports `inspectPlugin`, so the builder can check a project's plugins, and
-  helpers for showing a goal: `summarize`, `roundCommits` and `countedTokens`. They read
+  helpers for showing a goal: `summarize`, `roundCommits`, `countedTokens` and `costText`. They read
   events and numbers, and running a goal doesn't use the first two. Maybe later:
   - "Pause after this step", which groundctrl has. Today the engine can only stop.
 
@@ -554,8 +554,16 @@ in the same commit as the code. [board/README.md](../board/README.md) says how t
 use the board. `pnpm dev` restarts it when the code changes, which interrupts a goal that's
 running, so check that none is before editing.
 
-**Next:** keeping detail for a while (item 2), the last of the settings. Which files an agent may
-change (item 4) was put off on 2026-12-25. Waiting (item 1) adds little until there are several projects.
+**Next:** nothing is chosen. Suggested: use it for real work first, which covers what hasn't been
+tried, below. Then Waiting (item 1), once there are several projects; the CLI's commands (item 3);
+or keeping detail for a while (item 2), once the database is big: it was about 6 MB on
+2026-12-25. Which files an agent may change (item 4) was put off that day.
+
+**Not tried yet:**
+
+- A real goal with an agent or a loop saved from its form, or in a project made with the new
+  form. They've been tested with stand-in agents.
+- Browse, and opening a goal's folder or a terminal, on a Mac or Linux.
 
 **Built, as of 2026-12-25:**
 
