@@ -7,8 +7,8 @@ import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
 import { formatTokens, latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
-import { ago, COLUMNS, Errors, Loader, Pushed, restedAs, Status, Tabs, timeOf } from "./ui.tsx";
-import { href } from "./router.ts";
+import { ago, Errors, Loader, Pushed, restedAs, Status, Tabs, timeOf, Where } from "./ui.tsx";
+import { go, href } from "./router.ts";
 
 export function GoalWindow({ id, library, onMerged, onClose }: { onMerged: () => Promise<void>; id: string; library: LibraryView | undefined; onClose: () => void }) {
   const goal = useGoal(id);
@@ -36,12 +36,11 @@ export function GoalWindow({ id, library, onMerged, onClose }: { onMerged: () =>
 }
 
 function Header({ goal, onClose, actions }: { goal: GoalDetail; onClose: () => void; actions?: React.ReactNode }) {
-  const [, label, tone] = COLUMNS.find(([c]) => c === goal.column) ?? COLUMNS[0]!;
   return (
     <div className="spread">
       <div className="row">
-        <Status tone={tone}>{label}</Status>
         <h2>{goal.title}</h2>
+        <Where goal={goal} />
       </div>
       <div className="row">
         {actions}
@@ -478,11 +477,26 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
 /** What the goal was set up to do, from the goal file it runs. */
 function WhatItRuns({ goal }: { goal: GoalDetail }) {
   const { plan, goalText } = goal;
+  const [errors, setErrors] = useState<string[]>();
+  const [busy, setBusy] = useState(false);
+  /** Puts one with the same choices in Backlog, and opens it to change them. */
+  const again = async () => {
+    setBusy(true);
+    const { projectId, title, objective, loop, roles } = goal;
+    const made = await send<{ id: string }>("POST", "/api/goals", { projectId, title, objective, loop, roles });
+    setBusy(false);
+    if (made.ok) go("p", projectId, "g", made.id);
+    else setErrors(made.errors);
+  };
   return (
     <>
+      <Errors errors={errors} />
       <section className="panel">
-        <header>
+        <header className="spread">
           <h3>Objective</h3>
+          <button className="btn small" title="Make a goal in Backlog with this objective, loop and agents, to change before you start it" onClick={() => void again()} disabled={busy}>
+            New goal from this
+          </button>
         </header>
         <div className="body">
           <Prose text={plan?.objective ?? goal.objective} height={400} />

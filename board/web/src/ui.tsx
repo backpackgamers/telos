@@ -52,6 +52,12 @@ export function Status({ tone = "idle", plain, children }: { tone?: Tone; plain?
 }
 
 /** The Continuum loader: Mini for working, Pulse for reviewing, validating and waiting. */
+/** The column a goal is in. Complete is only green for one that passed, not one you ended. */
+export function Where({ goal }: { goal: GoalSummary }) {
+  const [, label, tone] = COLUMNS.find(([c]) => c === goal.column)!;
+  return <Status tone={goal.column === "complete" && goal.status !== "passed" ? "idle" : tone}>{label}</Status>;
+}
+
 export function Loader({ tone = "working", big }: { tone?: Tone; big?: boolean }) {
   const name = big ? "flow" : tone === "working" ? "mini" : "pulse";
   return <img className="telos-continuum-loader" src={`/brand/motion/continuum/continuum-${name}.svg`} alt="" />;

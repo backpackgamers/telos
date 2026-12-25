@@ -588,7 +588,7 @@ or keeping detail for a while (item 2), once the database is big: it was about 6
   from the library or the repo. Its Goal file tab shows what would run, from what's in the
   form, saved or not.
 - **A goal after that:** its result and log, its limits, which can be raised to go on, and
-  every step's rounds. Its Goal tab shows what it was set up to do, from the goal file. Each part of a round has its tokens, turns and time, its log, all that
+  every step's rounds. Its Goal tab shows what it was set up to do, from the goal file, and can make a new goal with the same choices. Each part of a round has its tokens, turns and time, its log, all that
   its agent was told, its findings, and what the round changed.
 - **Questions and approvals.** An approval shows the diffs of the whole step, or of only its
   last round.

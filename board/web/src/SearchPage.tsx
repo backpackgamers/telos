@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { get, nameOf, type Found, type FoundGoal, type FoundText, type ProjectSummary } from "./api.ts";
 import { href } from "./router.ts";
-import { ago, COLUMNS, Errors, Status } from "./ui.tsx";
+import { ago, Errors, Where } from "./ui.tsx";
 
 /** In the scope that's every project's. */
 const ALL = "all";
@@ -70,7 +70,6 @@ export function SearchPage({ projects, scope = ALL, words = "" }: { projects: Pr
 }
 
 function Hit({ hit: { goal, title, text }, project }: { hit: FoundGoal; project: string | undefined }) {
-  const [, label, tone] = COLUMNS.find(([c]) => c === goal.column) ?? COLUMNS[0]!;
   return (
     <tr>
       <td>
@@ -86,7 +85,7 @@ function Hit({ hit: { goal, title, text }, project }: { hit: FoundGoal; project:
         )}
       </td>
       <td>
-        <Status tone={tone}>{label}</Status>
+        <Where goal={goal} />
       </td>
       {project !== undefined && <td className="small muted">{project}</td>}
       <td className="small muted">{goal.loop ? `↻ ${nameOf(goal.loop)}` : ""}</td>

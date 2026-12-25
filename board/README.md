@@ -27,7 +27,8 @@ it's in Backlog or Ready. Moving it to Ready starts it: the builder makes its go
 then, and from then on it runs that file, so later changes to the project or the
 library don't reach it. **Goal file**, in its window, shows that file before it starts. After that,
 **Goal** shows what the file says: the objective, each step's prompt and gates, and each agent's
-model, tools and instructions, with the file itself at the end. Its column follows from what it does: In Progress, Needs You (a
+model, tools and instructions, with the file itself at the end. **New goal from this**, there,
+puts a goal with the same choices in Backlog and opens it, to try again with something changed. Its column follows from what it does: In Progress, Needs You (a
 question, an approval, a limit it ran out of, or a failure), Complete, or Stopped (you
 stopped it).
 
