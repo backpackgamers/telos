@@ -25,7 +25,7 @@ describe("a Claude Code agent", () => {
     // As a list too, and Read alone is read.
     expect(readClaudeAgent(claude("model: opus\ntools: [Read, Edit, Write, Bash, WebSearch, WebFetch]"))).toMatchObject({
       ok: true,
-      agent: { tools: ["read", "edit", "shell", "search", "fetch"] },
+      agent: { tools: ["read", "write", "shell", "search", "fetch"] },
     });
   });
 
@@ -65,7 +65,7 @@ describe("a Copilot agent", () => {
 
   it("has Copilot's names for tools, in any case", () => {
     expect(toolsOf("[search]")).toEqual(["read", "skills"]); // it's files it searches
-    expect(toolsOf("Edit, Execute")).toEqual(["edit", "shell"]);
+    expect(toolsOf("Edit, Execute")).toEqual(["write", "shell"]);
     expect(toolsOf("[web]")).toEqual(["search", "fetch"]);
     expect(toolsOf("[WebFetch]")).toEqual(["fetch"]);
     expect(toolsOf("[]")).toEqual([]);

@@ -57,7 +57,7 @@ agents:
     # refuses to start if it can't enforce them.
     tools:
       - read # read and search files
-      - edit # create and change files
+      - write # create and change files
       - shell: ["pnpm *", "git diff*"] # these, and harmless ones like cat; plain "shell" allows any
       # - search # search the web; searching files is part of read
       # - fetch: ["hono.dev"] # read pages on these sites; plain "fetch" allows any

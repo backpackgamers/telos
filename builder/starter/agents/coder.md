@@ -5,7 +5,7 @@ runner: claude-code
 model: claude-sonnet-5-5
 tools:
   - read
-  - edit
+  - write
   - shell: ["${test}", "git diff*", "git status*"] # ${test} is each project's own test command
 ---
 

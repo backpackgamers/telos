@@ -7,7 +7,7 @@ agents:
     model: claude-haiku-5-5
     tools:
       - read
-      - edit
+      - write
       - shell: ["${test}"] # only the project's own test command
     # Saying what it may run helps: after one refused command, an agent may think that
     # it has no shell at all, and not run the tests.

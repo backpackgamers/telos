@@ -10,7 +10,7 @@ runner: claude-code
 model: haiku # cheap
 tools:
   - read
-  - edit
+  - write
   - shell: ["\${test}", "git diff*"] # \${test} is each project's own
 ---
 
@@ -28,7 +28,7 @@ it("reads an agent file as it's written", () => {
   expect(fields(CODER)).toEqual({
     runner: "claude-code",
     model: "haiku",
-    tools: { read: true, edit: true, shell: ["${test}", "git diff*"], search: false, fetch: false, skills: false },
+    tools: { read: true, write: true, shell: ["${test}", "git diff*"], search: false, fetch: false, skills: false },
     skills: [],
     instructions: "You code.\n\n  Indented, and --- in it.",
   });
@@ -41,7 +41,7 @@ it("changes only what's asked, and keeps comments", () => {
   expect(editAgent(CODER, { instructions: "You test." })).toBe(`${CODER.slice(0, CODER.indexOf("You code."))}You test.\n`);
   const listed = CODER.replace("You code.", "Rules:\n- one");
   expect(editAgent(listed, { model: "opus" })).toBe(listed.replace("model: haiku", "model: opus"));
-  expect(editAgentTool(CODER, "edit", false)).toBe(CODER.replace("  - edit\n", ""));
+  expect(editAgentTool(CODER, "write", false)).toBe(CODER.replace("  - write\n", ""));
   expect(editAgentTool(CODER, "search", true)).toBe(CODER.replace("own\n", "own\n  - search\n"));
   expect(editAgentTool(CODER, "shell", ["${test}", "pnpm lint"])).toBe(CODER.replace('"git diff*"', '"pnpm lint"'));
   expect(editAgentTool(CODER, "shell", true)).toBe(CODER.replace(/  - shell.*\n/, "  - shell\n"));
@@ -70,7 +70,7 @@ it("changes nothing for the same value, in the files telos starts you with", () 
 it("keeps Windows line endings", () => {
   const windows = CODER.replaceAll("\n", "\r\n");
   expect(fields(windows)).toEqual(fields(CODER));
-  expect(editAgentTool(windows, "edit", false)).toBe(CODER.replace("  - edit\n", "").replaceAll("\n", "\r\n"));
+  expect(editAgentTool(windows, "write", false)).toBe(CODER.replace("  - write\n", "").replaceAll("\n", "\r\n"));
   expect(editAgent(windows, { instructions: "One.\nTwo." })).toMatch(/One\.\r\nTwo\.\r\n$/);
 });
 
@@ -79,11 +79,18 @@ it("says what a form can't show, and leaves that as it is", () => {
     ["You code.", "no settings"],
     [CODER.replace("model: haiku", "model: [haiku"), "can't be read"],
     [CODER.replace("- read", "- web"), 'the tool "web"'],
-    [CODER.replace("- read", "- edit"), 'the tool "edit"'],
+    [CODER.replace("- read", "- write"), 'the tool "write"'],
     [CODER.replace("model: haiku", "model: {a: 1}"), "must be names"],
   ] as const) {
     expect(agentFields(text)).toEqual({ ok: false, error: expect.stringContaining(error) });
     expect(editAgent(text, { model: "opus" })).toBe(text);
     expect(editAgentTool(text, "read", false)).toBe(text);
   }
+});
+
+it("takes edit, the first name of write", () => {
+  const old = CODER.replace("  - write\n", "  - edit\n");
+  expect(agentFields(old)).toEqual(agentFields(CODER));
+  expect(editAgent(old, { model: "opus" })).toContain("  - edit\n"); // it's the person's file
+  expect(editAgentTool(old, "write", false)).toBe(old.replace("  - edit\n", ""));
 });

@@ -25,19 +25,19 @@ const SHELL = process.platform === "win32" ? "powershell" : "bash";
 const SHELL_TOOLS = [SHELL, `read_${SHELL}`, `stop_${SHELL}`, `list_${SHELL}`];
 
 /** Throws an Error with a readable message if the CLI couldn't enforce them. */
-export function copilotTools({ read, edit, shell, search, fetch }: Tools): CopilotTools {
+export function copilotTools({ read, write, shell, search, fetch }: Tools): CopilotTools {
   return {
     // Which of these a model gets depends on the model.
     available: [
       ...(read ? ["view", "grep", "rg", "glob"] : []),
-      ...(edit ? ["create", "edit", "apply_patch"] : []),
+      ...(write ? ["create", "edit", "apply_patch"] : []),
       ...(shell ? SHELL_TOOLS : []),
       ...(search ? [SEARCH] : []),
       ...(fetch ? ["web_fetch"] : []),
     ],
     allowed: [
       // The shell needs it too, to send output to a file.
-      ...(edit || shell === true ? ["write"] : []),
+      ...(write || shell === true ? ["write"] : []),
       ...(shell === true ? ["shell"] : shell ? [...new Set(shell.flatMap(rulesFor))] : []),
     ],
     sites: typeof fetch === "boolean" ? fetch || [] : fetch.map(siteOf),

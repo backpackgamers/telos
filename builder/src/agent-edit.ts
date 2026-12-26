@@ -5,8 +5,11 @@ import { FRONTMATTER } from "@telos/engine/agent-file";
 import { isMap, isScalar, isSeq, parseDocument, type Document, type Scalar, type YAMLSeq } from "yaml";
 import { setText, yamlText } from "./yaml-text.ts";
 
-export const AGENT_TOOLS = ["read", "edit", "shell", "search", "fetch", "skills"] as const;
+export const AGENT_TOOLS = ["read", "write", "shell", "search", "fetch", "skills"] as const;
 export type AgentTool = (typeof AGENT_TOOLS)[number];
+
+/** What write was called at first, which files may still say. */
+const nameOf = (tool: unknown) => (tool === "edit" ? "write" : tool);
 
 /** An agent file as it's written, right or not. A runner or model that's missing is "". */
 export interface AgentFields {
@@ -35,9 +38,9 @@ export function agentFields(text: string): { ok: true; fields: AgentFields } | {
   if (typeof (runner ?? "") !== "string" || typeof (model ?? "") !== "string") return { ok: false, error: "Its runner and model must be names" };
   if (!isTexts(skills ?? [])) return { ok: false, error: "Its skills must be a list of names" };
   if (!Array.isArray(listed ?? [])) return { ok: false, error: "Its tools must be a list" };
-  const tools: AgentFields["tools"] = { read: false, edit: false, shell: false, search: false, fetch: false, skills: false };
+  const tools: AgentFields["tools"] = { read: false, write: false, shell: false, search: false, fetch: false, skills: false };
   for (const item of (listed ?? []) as unknown[]) {
-    const [name, only] = typeof item === "object" && item !== null ? (Object.entries(item)[0] ?? []) : [item, true];
+    const [name, only] = typeof item === "object" && item !== null ? (Object.entries(item)[0] ?? []) : [nameOf(item), true];
     const limited = name === "shell" || name === "fetch";
     if (!AGENT_TOOLS.includes(name as AgentTool) || tools[name as AgentTool] !== false || !(only === true || (limited && isTexts(only)))) {
       return { ok: false, error: `A form can't show the tool ${JSON.stringify(item)}` };
@@ -61,7 +64,7 @@ export function editAgent(text: string, change: Partial<Omit<AgentFields, "tools
 export function editAgentTool(text: string, tool: AgentTool, value: boolean | string[]): string {
   return edit(text, undefined, (doc) => {
     const tools = listAt(doc, "tools");
-    const at = tools.items.findIndex((item) => (isScalar(item) ? item.value === tool : isMap(item) && item.has(tool)));
+    const at = tools.items.findIndex((item) => (isScalar(item) ? nameOf(item.value) === tool : isMap(item) && item.has(tool)));
     const item = tools.items[at];
     if (value === false) {
       if (item) tools.items.splice(at, 1);

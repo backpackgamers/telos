@@ -10,7 +10,7 @@ const REFUSED = ["hooks", "mcp-servers", "reasoning-effort", "model-policy", "in
 const TOOLS: [neutral: string, names: string[]][] = [
   // Its search is of files. The web's is in "web".
   ["read", ["read", "notebookread", "view", "search", "grep", "glob"]],
-  ["edit", ["edit", "multiedit", "write", "notebookedit"]],
+  ["write", ["edit", "multiedit", "write", "notebookedit"]],
   ["shell", ["shell", "execute", "bash", "powershell"]],
   ["search", ["web", "websearch"]],
   ["fetch", ["web", "webfetch"]],

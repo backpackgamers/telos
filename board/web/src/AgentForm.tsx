@@ -6,7 +6,7 @@ import type { Setup } from "./api.ts";
 
 const TOOLS: [AgentTool, string, string][] = [
   ["read", "Read files", "Look through the project's files, and search in them."],
-  ["edit", "Edit files", "Create and change files."],
+  ["write", "Write files", "Create and change files."],
   ["shell", "Run commands", "Use the shell, for tests or git."],
   ["search", "Search the web", "Find pages, without opening them."],
   ["fetch", "Read web pages", "Open pages on the web."],

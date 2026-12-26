@@ -9,7 +9,7 @@ import type { Tools } from "../goal.ts";
 import type { ResolvedAgent } from "../resolve-goal.ts";
 import type { RunEvent, RunRequest } from "../runner.ts";
 
-const NONE: Tools = { read: false, edit: false, shell: false, search: false, fetch: false, skills: false };
+const NONE: Tools = { read: false, write: false, shell: false, search: false, fetch: false, skills: false };
 const agent: ResolvedAgent = { runner: "copilot", model: "m", instructions: "You code.", tools: { ...NONE, read: true, shell: ["git diff *"] }, repoInstructions: [], skills: [], offeredSkills: [] };
 const shell = process.platform === "win32" ? "powershell" : "bash";
 
@@ -205,7 +205,7 @@ describe("hook", () => {
 
 describe("copilotTools", () => {
   it("translates neutral tools", () => {
-    expect(copilotTools({ ...NONE, edit: true, fetch: ["Hono.dev", "*.hono.dev"] })).toEqual({ available: ["create", "edit", "apply_patch", "web_fetch"], allowed: ["write"], sites: ["hono.dev", "*.hono.dev"] });
+    expect(copilotTools({ ...NONE, write: true, fetch: ["Hono.dev", "*.hono.dev"] })).toEqual({ available: ["create", "edit", "apply_patch", "web_fetch"], allowed: ["write"], sites: ["hono.dev", "*.hono.dev"] });
     expect(copilotTools({ ...NONE, shell: true, fetch: true })).toMatchObject({ allowed: ["write", "shell"], sites: true });
     expect(copilotTools(NONE)).toEqual({ available: [], allowed: [], sites: [] });
   });

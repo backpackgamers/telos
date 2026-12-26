@@ -27,10 +27,10 @@ export function claudeTools(tools: Tools): ClaudeTools {
   return { available, allowed, sites };
 }
 
-function translate({ read, edit, shell, search, fetch }: Tools): string[] {
+function translate({ read, write, shell, search, fetch }: Tools): string[] {
   return [
     ...(read ? ["Read", "Glob", "Grep"] : []),
-    ...(edit ? ["Edit", "Write", "NotebookEdit"] : []),
+    ...(write ? ["Edit", "Write", "NotebookEdit"] : []),
     ...(shell === true ? ["Bash"] : shell ? shell.map((command) => `Bash(${command})`) : []),
     ...(search ? ["WebSearch"] : []),
     ...(fetch === true ? ["WebFetch"] : fetch ? fetch.map((site) => `WebFetch(domain:${site})`) : []),

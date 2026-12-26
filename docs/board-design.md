@@ -150,7 +150,7 @@ agents:
   coder:                             # defined here: an agent's fields
     runner: claude-code
     model: claude-sonnet-5-5
-    tools: [read, edit, shell]
+    tools: [read, write, shell]
     instructions: ./coder.md
   reviewer: ./strict-reviewer.md     # an agent file: a path
   security: code-reviewer            # the repo's agent: a name
@@ -239,7 +239,7 @@ doesn't have one. For Claude Code:
 
 - **Tools:** `Read`, `Glob` and `Grep` are `read`; `Read` alone is `read` too, which lets
   it search files, since reading and searching are one tool in telos. `Edit`, `Write`
-  and `NotebookEdit` are `edit`; `Bash` and `Bash(<command>)` are `shell`, with the
+  and `NotebookEdit` are `write`; `Bash` and `Bash(<command>)` are `shell`, with the
   commands; `WebSearch` is `search`; `WebFetch` and `WebFetch(domain:<site>)` are
   `fetch`; `Skill` is `skills`.
 - **No `tools`** means every tool in Claude Code. At a terminal it still asks you before
@@ -258,7 +258,7 @@ doesn't have one. For Claude Code:
 
 For Copilot (`src/copilot/agents.ts`), built 2026-12-23, the same, except:
 
-- **Tools,** in any case: `read` and `search` (of files) are `read`; `edit` is `edit`;
+- **Tools,** in any case: `read` and `search` (of files) are `read`; `edit` is `write`;
   `execute` and `shell` are `shell`, always unlimited, since Copilot has no rules in an
   agent file; `web` is `search` and `fetch`. An agent that reads gets `skills` too, as
   Copilot gives every agent its skill tool. No `tools`, or `*`, is every tool: refused.
@@ -332,7 +332,7 @@ reproducible:
 | **The goal's `instructions`** | Always, in full: what the repo doesn't have |
 | **Your own, in `~/.claude`** | Never, unless the goal names them |
 
-**A `skills` tool,** beside `read`, `edit`, `shell`, `search` and `fetch`. With it, an
+**A `skills` tool,** beside `read`, `write`, `shell`, `search` and `fetch`. With it, an
 agent is told of the repo's skills (in `.agents/skills`, and its vendor's folder), and
 every skill of the goal's plugins, and opens one when it applies. Without it, it gets no others than the ones its `skills:`
 loads. As in Claude Code, where leaving out `Skill` does the same. It needs `read`,
@@ -620,8 +620,8 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
    summaries. Forever unless you change it, since what's dropped can't be brought back.
 
 **Agents:**
-2. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
-    `edit: ["docs/**", "!docs/legal/**"]`: files, folders and wildcards. A plain `edit` stays the
+2. Which files an agent may change: `write` takes a list, as `shell` and `fetch` do, such as
+    `write: ["docs/**", "!docs/legal/**"]`: files, folders and wildcards. A plain `write` stays the
     whole project. Suggested, in two parts:
     - **The vendor's own rule** stops the edit as it's tried: Claude Code's `Edit(docs/**)`, and
       Copilot's `write(docs/**)`, as `copilot help permissions` says. Neither covers all that a

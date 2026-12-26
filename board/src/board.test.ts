@@ -152,7 +152,7 @@ describe("goals", () => {
     expect(await t.board.repoParts(projectId)).toMatchObject({
       ok: true,
       agents: [
-        { name: "helper", runner: "claude-code", ok: true, agent: { model: "sonnet", tools: ["read", "edit"] } },
+        { name: "helper", runner: "claude-code", ok: true, agent: { model: "sonnet", tools: ["read", "write"] } },
         { name: "wide", ok: false, errors: [expect.stringContaining("has no tools")] },
       ],
     });
@@ -191,7 +191,7 @@ describe("goals", () => {
       instructions: [],
       steps: [{ id: "build", agent: "coder", prompt: "Build it.", gates: [{ type: "approval" }] }],
       guardrails: { maxRounds: 3, maxTokens: 400000, maxMinutes: 60 },
-      agents: { coder: { name: "coder", runner: "claude-code", model: "haiku", tools: { read: true, edit: true, ...none }, skills: [], instructions: [expect.stringContaining("You code.")] } },
+      agents: { coder: { name: "coder", runner: "claude-code", model: "haiku", tools: { read: true, write: true, ...none }, skills: [], instructions: [expect.stringContaining("You code.")] } },
       branch: "goals/make-it-work",
       base: "main",
     });
@@ -869,4 +869,4 @@ it("puts each goal in a column from where it was put and what it does", () => {
   }
 });
 
-const LIBRARY_AGENT = "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\n---\nYou code.\n";
+const LIBRARY_AGENT = "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, write]\n---\nYou code.\n";

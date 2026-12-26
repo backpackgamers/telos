@@ -15,7 +15,7 @@ Its code goes in a folder of its own, as in `src/claude/` and `src/copilot/`. On
 2. **A runner** (`src/runner.ts` has the interface): starts the CLI, reads its output,
    and translates and enforces tools. It must also let the agent read one folder
    outside the workspace, `RunRequest.skillsDir`, or refuse agents with skills. Claude
-   Code uses `--add-dir`, which `--restricted` still allows. An agent with `edit` can
+   Code uses `--add-dir`, which `--restricted` still allows. An agent with `write` can
    write there too, which is why each run gets a fresh copy. Codex and Copilot
    reportedly have something like it: not confirmed. Files the runner writes for a run,
    such as the agent's instructions, go in `RunRequest.filesDir` when it's given, and
@@ -72,7 +72,7 @@ isn't here: on Windows it couldn't enforce any of them (see "Antigravity CLI, tr
 | Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | A `COPILOT_HOME` of its own, `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | A permission profile with the network off, `windows.sandbox="mxc"` on Windows, `AGENTS.md` and its skills off | `OPENCODE_CONFIG_CONTENT` with `"*": "deny"` (denied tools are gone), `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS` |
 | Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | In the profile, as `"read"` | `external_directory`: `"<folder>/**": "allow"`, else `"deny"` |
 | `read` | `Read`, `Glob`, `Grep` | `view`, `grep`, `glob` (reading the workspace needs no approval) | Refuse: there's no tool for reading but the shell | `read`, `glob`, `grep`, `list` |
-| `edit` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off: no use without `read` | `edit` (its tool is `apply_patch`) |
+| `write` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off: no use without `read` | `edit` (its tool is `apply_patch`) |
 | `shell` | `Bash` | `powershell` or `bash`, and `--allow-tool=shell` | The workspace in the profile, the network off | `bash: "allow"` |
 | `shell: [...]` | `Bash(git diff*)` | `powershell` or `bash`, `--allow-tool=shell(git diff)`, and a hook that checks the whole command, since the rules are looser | Refuse: rules let commands out of the sandbox, not keep others in | `bash: {"*": "deny", "git diff*": "allow"}` |
 | `search` | `WebSearch` | `web_search`, without `--disable-builtin-mcps`: it's in the built-in GitHub server | Only with unrestricted `fetch`: `web_search="live"` | Not tried: no tool without `OPENCODE_ENABLE_EXA` |

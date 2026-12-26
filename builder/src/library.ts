@@ -200,7 +200,7 @@ apiVersion: goals/v1alpha1
 kind: Agent
 runner: ${runner}
 model: ${STARTER_MODELS[runner] ? pick(STARTER_MODELS[runner].coder, has) : "the-model"}
-tools: [read, edit]
+tools: [read, write]
 ---
 
 You are ...

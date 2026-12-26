@@ -92,7 +92,7 @@ describe("checkSetup", () => {
 });
 
 describe("a goal that can't run here", () => {
-  const agent = (name: string): ResolvedAgent => ({ runner: name, model: "m", instructions: name, tools: { read: true, edit: false, shell: false, search: false, fetch: false, skills: false }, repoInstructions: [], skills: [], offeredSkills: [] });
+  const agent = (name: string): ResolvedAgent => ({ runner: name, model: "m", instructions: name, tools: { read: true, write: false, shell: false, search: false, fetch: false, skills: false }, repoInstructions: [], skills: [], offeredSkills: [] });
   const goal = (): ResolvedGoal => ({
     name: "g",
     objective: "o",

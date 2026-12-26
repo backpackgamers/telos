@@ -41,7 +41,7 @@ agents:
   coder:
     runner: ${runner}
     model: ${model}
-    tools: [read, edit]
+    tools: [read, write]
     skills: [notes]
     instructions: You fix small bugs, changing as little as you can.
   reviewer:

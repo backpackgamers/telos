@@ -27,7 +27,7 @@ agents:
   coder:
     runner: claude-code
     model: haiku
-    tools: [read, edit]
+    tools: [read, write]
     instructions: You code.
 steps:
   - id: build
@@ -448,7 +448,7 @@ describe("settings", () => {
 describe("building from shared files", () => {
   beforeEach(() => {
     write("lib/loops/build-it.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it. }\n");
-    write("lib/agents/coder.md", "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, edit]\n---\nYou code.\n");
+    write("lib/agents/coder.md", "---\napiVersion: goals/v1alpha1\nkind: Agent\nrunner: claude-code\nmodel: haiku\ntools: [read, write]\n---\nYou code.\n");
     write("team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: ./lib/agents/coder.md\n");
     write("project.yaml", "apiVersion: goals/v1alpha1\nkind: Project\nworkspace: { path: ./app, isolation: worktree, base: main }\nguardrails: { maxRounds: 2, maxTokens: 1000, maxMinutes: 5 }\n");
     write("goals/login.md", "Limit logins.\n");
@@ -478,7 +478,7 @@ describe("building from shared files", () => {
 });
 
 it("builds a goal that's ready to run", async () => {
-  write("shared/team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, edit], instructions: You code. }\n");
+  write("shared/team.yaml", "apiVersion: goals/v1alpha1\nkind: Team\nagents:\n  coder: { runner: claude-code, model: haiku, tools: [read, write], instructions: You code. }\n");
   write("shared/loop.yaml", "apiVersion: goals/v1alpha1\nkind: Loop\nsteps:\n  - { id: build, agent: coder, prompt: Build it., gates: [{ type: approval }] }\n");
   write(
     "project.yaml",

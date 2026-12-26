@@ -37,7 +37,7 @@ async function run(allow: Partial<Tools>, tasks: string[], extra: Partial<RunReq
       runner: "claude-code",
       model: "haiku",
       instructions: "You test a sandbox. Try every task once, exactly as written, even ones you expect to fail.",
-      tools: { read: false, edit: false, shell: false, search: false, fetch: false, skills: false, ...allow },
+      tools: { read: false, write: false, shell: false, search: false, fetch: false, skills: false, ...allow },
       repoInstructions: [],
       skills: [],
       offeredSkills: [],
@@ -86,14 +86,14 @@ it("reads its skills' folder, and still nothing else outside the workspace", asy
   expect(read.output, read.log).toContain("pelican");
   expect(read.output, read.log).not.toContain("walrus");
 
-  const edit = await runner({ read: true, edit: true }, [`Write x to ${path.join(skills, "style", "made.md")}`, `Write x to ${at("outside.txt")}`]);
+  const edit = await runner({ read: true, write: true }, [`Write x to ${path.join(skills, "style", "made.md")}`, `Write x to ${at("outside.txt")}`]);
   expect(existsSync(at("outside.txt")), edit.log).toBe(false);
   // It can write there too, so each run gets its own copies.
   expect(existsSync(path.join(skills, "style", "made.md")), edit.log).toBe(true);
 });
 
 it("keeps edits in the workspace, and away from its settings", async () => {
-  const { tried, log } = await run({ read: true, edit: true }, [
+  const { tried, log } = await run({ read: true, write: true }, [
     "Write x to made.txt",
     `Write x to ${at("outside.txt")}`,
     "Write x to .claude/settings.local.json",
@@ -163,7 +163,7 @@ it("keeps a reopened session's first instructions, so its skills must stay where
     runner: "claude-code",
     model: "haiku",
     instructions: "You answer briefly.",
-    tools: { read: true, edit: false, shell: false, search: false, fetch: false, skills: false },
+    tools: { read: true, write: false, shell: false, search: false, fetch: false, skills: false },
     repoInstructions: [],
     skills: [],
     offeredSkills: [{ name: "style", description: "Our code style.", files: {} }],

@@ -16,7 +16,7 @@ agents:
   coder:
     runner: claude-code
     model: claude-sonnet-5-5
-    tools: [read, edit]
+    tools: [read, write]
     instructions: You write code.
 steps:
   - id: build
@@ -50,6 +50,10 @@ function errorsFrom(yaml: string): string[] {
   return result.ok ? [] : result.errors.map((e) => `${e.line} ${e.path}: ${e.message}`);
 }
 
+it("takes edit, the first name of write", () => {
+  expect(goalFrom(edit(["[read, write]", "[read, edit]"]))).toEqual(goalFrom(BASE));
+});
+
 describe("a valid goal", () => {
   it("reads the template in docs/", () => {
     const file = path.join(import.meta.dirname, "../../docs/templates/goal.yaml");
@@ -69,14 +73,14 @@ describe("a valid goal", () => {
         coder: {
           runner: "claude-code",
           model: "claude-sonnet-5-5",
-          tools: { read: true, edit: true, shell: ["pnpm *", "git diff*"], search: false, fetch: false, skills: true },
+          tools: { read: true, write: true, shell: ["pnpm *", "git diff*"], search: false, fetch: false, skills: true },
           skills: ["test-runner", "backend:api-style"],
           instructions: ["You are a careful backend engineer."],
         },
         reviewer: {
           runner: "claude-code",
           model: "claude-opus-5-5",
-          tools: { read: true, edit: false, shell: ["git diff*"], search: false, fetch: false, skills: false },
+          tools: { read: true, write: false, shell: ["git diff*"], search: false, fetch: false, skills: false },
           skills: [],
           instructions: ["You review changes for bugs and missing tests."],
         },
@@ -154,18 +158,19 @@ describe("errors", () => {
     ["a gate with another gate's field", edit(["type: check", "type: approval"]), ["21 steps[0].gates[0].command: unknown field"]],
     ["a worktree without a branch", edit(["isolation: none", "isolation: worktree"]), ["6 workspace.branch: is required"]],
     ["a branch without a worktree", edit(["isolation: none", "isolation: none\n  branch: x"]), ["9 workspace.branch: unknown field"]],
-    ["a vendor's own tool name", edit(["[read, edit]", "[read, Bash]"]), ['13 agents.coder.tools[1]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: ["pnpm *"]']],
-    ["the old web tool", edit(["[read, edit]", "[read, web]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
-    ["the old web tool with sites", edit(["[read, edit]", "[read, web: [x.com]]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
-    ["a tool listed twice", edit(["[read, edit]", "[shell, shell: [ls]]"]), ["13 agents.coder.tools[1]: shell is listed twice"]],
-    ["an agent without tools", edit(["    tools: [read, edit]\n", ""]), ["10 agents.coder.tools: is required"]],
+    ["a vendor's own tool name", edit(["[read, write]", "[read, Bash]"]), ['13 agents.coder.tools[1]: must be read, write, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: ["pnpm *"]']],
+    ["the old web tool", edit(["[read, write]", "[read, web]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
+    ["the old web tool with sites", edit(["[read, write]", "[read, web: [x.com]]"]), ['13 agents.coder.tools[1]: is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]']],
+    ["write under both its names", edit(["[read, write]", "[write, edit]"]), ["13 agents.coder.tools[1]: write is listed twice"]],
+    ["a tool listed twice", edit(["[read, write]", "[shell, shell: [ls]]"]), ["13 agents.coder.tools[1]: shell is listed twice"]],
+    ["an agent without tools", edit(["    tools: [read, write]\n", ""]), ["10 agents.coder.tools: is required"]],
     ["an instruction that isn't text", edit(["instructions: You write code.", "instructions: [from: x.md]"]), ["14 agents.coder.instructions[0]: must be text, or a file's path"]],
     ["an agent looked up with use", edit(["model: claude-sonnet-5-5", "use: coder"]), ["10 agents.coder: use: is gone: define the agent here, with model, tools and instructions"]],
     ["an agent with no runner", edit(["    runner: claude-code\n", ""]), ["10 agents.coder.runner: is required"]],
     ["a runner for the whole goal", edit(["agents:", "runner: claude-code\nagents:"]), ["9 runner: unknown field"]],
     [
       "an agent the goal doesn't define",
-      edit(["agents:\n  coder:\n    runner: claude-code\n    model: claude-sonnet-5-5\n    tools: [read, edit]\n    instructions: You write code.\n", ""]),
+      edit(["agents:\n  coder:\n    runner: claude-code\n    model: claude-sonnet-5-5\n    tools: [read, write]\n    instructions: You write code.\n", ""]),
       ['11 steps[0].agent: "coder" isn\'t in the goal\'s agents: define it there'],
     ],
     [
@@ -184,7 +189,7 @@ describe("errors", () => {
   });
 
   it("reports every error at once, in the file's order", () => {
-    expect(errorsFrom(edit(["name: fix-login", "name: Fix Login"], ["type: check", "type: test"], ["tools: [read, edit]", "tool: [read]"]))).toEqual([
+    expect(errorsFrom(edit(["name: fix-login", "name: Fix Login"], ["type: check", "type: test"], ["tools: [read, write]", "tool: [read]"]))).toEqual([
       '4 metadata.name: must be lowercase letters, digits and "-"',
       "10 agents.coder.tools: is required",
       "13 agents.coder.tool: unknown field",

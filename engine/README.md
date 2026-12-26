@@ -176,9 +176,9 @@ agents aren't used, like any agent the goal doesn't define.
 
 ### Tools
 
-Tools use neutral names (`read`, `edit`, `shell`, `search`, `fetch`), which the runner
+Tools use neutral names (`read`, `write`, `shell`, `search`, `fetch`), which the runner
 translates. `resolveGoal` refuses any it couldn't enforce, such as a site name that
-isn't safe to put in a command.
+isn't safe to put in a command. `write` was called `edit` at first, and that's still read.
 
 ## `runGoal`
 

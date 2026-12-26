@@ -18,7 +18,7 @@ agents:
     model: claude-sonnet-5-5
     tools:
       - read
-      - edit
+      - write
       - shell: ["${package-manager} *", "git diff*"] # from the project's vars
     # Text, or a file's path, such as ./rules.md, which other agents can share. Or a
     # list of both. ~ at the start is your home folder.

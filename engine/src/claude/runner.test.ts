@@ -13,7 +13,7 @@ const agent: ResolvedAgent = {
   runner: "claude-code",
   model: "m",
   instructions: "You code.",
-  tools: { read: true, edit: false, shell: ["git diff *"], search: false, fetch: false, skills: false },
+  tools: { read: true, write: false, shell: ["git diff *"], search: false, fetch: false, skills: false },
   repoInstructions: [],
   skills: [],
   offeredSkills: [],
@@ -38,7 +38,7 @@ describe("claudeRunner", () => {
   });
 
   it("turns every tool off for an agent with none", async () => {
-    const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false, skills: false } };
+    const none: ResolvedAgent = { ...agent, tools: { read: false, write: false, shell: false, search: false, fetch: false, skills: false } };
     const { args } = JSON.parse((await run("echo", { agent: none })).text);
     expect(args).toContain("--tools=");
     expect(args).not.toContain("--allowedTools");
@@ -117,7 +117,7 @@ describe("claudeRunner", () => {
   });
 
   it("says which tools the agent tried without having them", async () => {
-    const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false, skills: false } };
+    const none: ResolvedAgent = { ...agent, tools: { read: false, write: false, shell: false, search: false, fetch: false, skills: false } };
     expect((await run("work", { agent: none })).denied).toEqual(["Write", "Read"]);
   });
 
@@ -209,7 +209,7 @@ describe("web-hook", () => {
 
 describe("claudeTools", () => {
   it("translates neutral tools", () => {
-    expect(claudeTools({ read: false, edit: true, shell: true, search: false, fetch: ["hono.dev"], skills: false })).toEqual({
+    expect(claudeTools({ read: false, write: true, shell: true, search: false, fetch: ["hono.dev"], skills: false })).toEqual({
       available: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch"],
       allowed: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch(domain:hono.dev)"],
       sites: ["hono.dev"],
@@ -217,22 +217,22 @@ describe("claudeTools", () => {
   });
 
   it("can search anywhere while fetching only some sites", () => {
-    expect(claudeTools({ read: true, edit: false, shell: false, search: true, fetch: ["hono.dev"], skills: false })).toEqual({
+    expect(claudeTools({ read: true, write: false, shell: false, search: true, fetch: ["hono.dev"], skills: false })).toEqual({
       available: ["Read", "Glob", "Grep", "WebSearch", "WebFetch"],
       allowed: ["Read", "Glob", "Grep", "WebSearch", "WebFetch(domain:hono.dev)"],
       sites: ["hono.dev"],
     });
-    expect(claudeTools({ read: false, edit: false, shell: false, search: true, fetch: false, skills: false })).toEqual({
+    expect(claudeTools({ read: false, write: false, shell: false, search: true, fetch: false, skills: false })).toEqual({
       available: ["WebSearch"],
       allowed: ["WebSearch"],
     });
-    expect(claudeTools({ read: false, edit: false, shell: false, search: false, fetch: true, skills: false })).toEqual({
+    expect(claudeTools({ read: false, write: false, shell: false, search: false, fetch: true, skills: false })).toEqual({
       available: ["WebFetch"],
       allowed: ["WebFetch"],
     });
   });
 
   it("refuses a site it couldn't put in a command safely", () => {
-    expect(() => claudeTools({ read: false, edit: false, shell: false, search: false, fetch: ['x.com" && rm'], skills: false })).toThrow(/must be a site/);
+    expect(() => claudeTools({ read: false, write: false, shell: false, search: false, fetch: ['x.com" && rm'], skills: false })).toThrow(/must be a site/);
   });
 });

@@ -19,7 +19,7 @@ build others until asked. Do keep every change from making them harder to add:
   where its files are and how to read them. CLI flags, output formats, tool names and
   `.claude` paths belong in their vendor's folder, `engine/src/claude/` or
   `engine/src/copilot/`, not in `run-goal.ts`, `cli/`, `builder/` or `event-viewer/`.
-- **The goal format, events and saved state are neutral.** Tools are `read`, `edit`,
+- **The goal format, events and saved state are neutral.** Tools are `read`, `write`,
   `shell`, `search` and `fetch`, and the runner translates them.
 - **What a vendor may not have is optional**, such as cost, turns and reopening a
   session. Code that uses it must work without it. So the usual limit is

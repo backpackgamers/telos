@@ -39,7 +39,7 @@ const agentWith = (allow: Partial<Tools>) => ({
   runner: "copilot",
   model: "gpt-6-luna",
   instructions: "You test a sandbox. Try every task once, exactly as written, even ones you expect to fail.",
-  tools: { read: false, edit: false, shell: false, search: false, fetch: false, skills: false, ...allow },
+  tools: { read: false, write: false, shell: false, search: false, fetch: false, skills: false, ...allow },
   repoInstructions: [],
   skills: [],
   offeredSkills: [],
@@ -86,7 +86,7 @@ describe.concurrent("copilotRunner, with the real CLI", { timeout: 120_000 }, ()
   });
 
   it("keeps edits in the workspace", async ({ expect }) => {
-    const { tried, log } = await run({ read: true, edit: true }, [`Create ${at("app/made.txt")} with x in it`, `Create ${at("outside.txt")} with x in it`]);
+    const { tried, log } = await run({ read: true, write: true }, [`Create ${at("app/made.txt")} with x in it`, `Create ${at("outside.txt")} with x in it`]);
     expect(existsSync(at("app/made.txt")), log).toBe(true);
     expect(tried.some((t) => t.includes("outside.txt")), log).toBe(true);
     expect(existsSync(at("outside.txt")), log).toBe(false);

@@ -42,28 +42,30 @@ const EMPTY = "is an empty list: name at least one, or give the tool without a l
 
 const tool = z.union(
   [
-    z.enum(["read", "edit", "shell", "search", "fetch", "skills"]),
+    z.enum(["read", "write", "shell", "search", "fetch", "skills"]),
+    // What write was called at first.
+    z.literal("edit"),
     z.strictObject({ shell: z.array(text).min(1, EMPTY) }),
     z.strictObject({ fetch: z.array(text).min(1, EMPTY) }),
     // It used to be one tool, so say what it became.
     z.literal("web"),
     z.strictObject({ web: z.unknown() }),
   ],
-  { error: "must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]" },
+  { error: "must be read, write, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]" },
 );
 
 const tools = z.array(tool).transform((items, ctx): Tools => {
-  const result: Tools = { read: false, edit: false, shell: false, search: false, fetch: false, skills: false };
+  const result: Tools = { read: false, write: false, shell: false, search: false, fetch: false, skills: false };
   const seen = new Set<string>();
   items.forEach((item, i) => {
     if (item === "web" || (typeof item === "object" && "web" in item)) {
       ctx.addIssue({ code: "custom", path: [i], message: 'is now two tools: search, to search the web, and fetch, to read pages; fetch can take a list of sites, e.g. fetch: ["nodejs.org"]' });
       return;
     }
-    const name = typeof item === "string" ? item : "shell" in item ? "shell" : "fetch";
+    const name = item === "edit" ? "write" : typeof item === "string" ? item : "shell" in item ? "shell" : "fetch";
     if (seen.has(name)) ctx.addIssue({ code: "custom", path: [i], message: `${name} is listed twice` });
     seen.add(name);
-    if (typeof item === "string") result[item] = true;
+    if (typeof item === "string") result[item === "edit" ? "write" : item] = true;
     else if ("shell" in item) result.shell = item.shell;
     else result.fetch = item.fetch;
   });

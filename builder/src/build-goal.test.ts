@@ -186,7 +186,7 @@ it("says which file and line a mistake is in", async () => {
   write("shared/team.yaml", TEAM.replace("[read, shell", "[fly, shell"));
   write("shared/loop.yaml", LOOP.replace("type: check", "type: chek"));
   expect(await errors()).toEqual([
-    "team.yaml:7 agents.coder.tools[0]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]",
+    "team.yaml:7 agents.coder.tools[0]: must be read, write, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]",
     "loop.yaml:8 steps[0].gates[0].type: must be check, review or approval",
   ]);
   write("projects/app.yaml", PROJECT.replace("base: main", "branch: mine").replace("maxRounds: 3", "maxRounds: 0"));
@@ -303,7 +303,7 @@ Use \${pm}, as in ./style.md
     write("library/agents/quality.md", AGENT("quality").replace("tools: [read]", "tools: [fly]\nplugins: [./mine]"));
     expect(await errors()).toEqual([
       "team.yaml:4 agents.coder: ../library/agents/nope.md isn't there",
-      'quality.md:6 tools[0]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: ["pnpm *"]',
+      'quality.md:6 tools[0]: must be read, write, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: ["pnpm *"]',
       "quality.md:7 plugins: isn't set here: plugins are the project's",
     ]);
     write("library/agents/quality.md", AGENT("quality").replace("kind: Agent", "kind: Team"));
@@ -334,7 +334,7 @@ describe("the repo's vendor agents", () => {
       name: "code-reviewer",
       runner: "claude-code",
       model: "haiku",
-      tools: { read: true, edit: false, shell: ["git diff*"], search: false, fetch: false, skills: false },
+      tools: { read: true, write: false, shell: ["git diff*"], search: false, fetch: false, skills: false },
       skills: [],
       instructions: ["You review."],
     });

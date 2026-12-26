@@ -25,7 +25,7 @@ const git = (...args: string[]) =>
 
 const STYLE = "---\ndescription: Our API style.\n---\nStyle.";
 const TESTS = "---\ndescription: Runs the tests.\n---\nRun the tests.";
-const readOnly = { read: true, edit: false, shell: false, search: false, fetch: false, skills: false };
+const readOnly = { read: true, write: false, shell: false, search: false, fetch: false, skills: false };
 
 beforeEach(() => {
   root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-")));
@@ -221,7 +221,7 @@ describe("plugins and instruction files", () => {
 
     write("app/.claude/skills/test-runner/SKILL.md", "---\ndescription: Runs the tests.\n---\nRun the tests.");
     // Given in full, it needs read only for its other files.
-    const noRead = { read: false, edit: true, shell: ["pnpm test"], search: false, fetch: false, skills: false };
+    const noRead = { read: false, write: true, shell: ["pnpm test"], search: false, fetch: false, skills: false };
     expect(await errors({ ...inFolder, agents: agents({ tools: noRead }) })).toEqual([]);
     write("app/.claude/skills/test-runner/flags.md", "--run");
     expect(await errors({ ...inFolder, agents: agents({ tools: noRead }) })).toEqual(['agents.reviewer: skill "test-runner" has other files beside its SKILL.md, for it to read: give it read']);

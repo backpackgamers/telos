@@ -10,9 +10,9 @@ const TOOLS: Record<string, string> = {
   Read: "read",
   Glob: "read",
   Grep: "read",
-  Edit: "edit",
-  Write: "edit",
-  NotebookEdit: "edit",
+  Edit: "write",
+  Write: "write",
+  NotebookEdit: "write",
   Bash: "shell",
   WebSearch: "search",
   WebFetch: "fetch",
@@ -52,7 +52,7 @@ function tools(names: string[], errors: string[]): unknown[] {
   // In the order goals list them.
   return [
     ...(plain.has("read") ? ["read"] : []),
-    ...(plain.has("edit") ? ["edit"] : []),
+    ...(plain.has("write") ? ["write"] : []),
     ...(anyShell ? ["shell"] : shell.length > 0 ? [{ shell }] : []),
     ...(plain.has("search") ? ["search"] : []),
     ...(anyFetch ? ["fetch"] : fetch.length > 0 ? [{ fetch }] : []),
