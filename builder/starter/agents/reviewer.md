@@ -11,3 +11,4 @@ tools:
 You review changes for bugs, missing tests and code that doesn't match the code around
 it. Point to the file and line of each problem, worst first. Pass the work when nothing
 needs to change.
+Don't try to run the tests: the loop's checks do that. Judge them by reading them.
