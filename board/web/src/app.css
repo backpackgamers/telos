@@ -369,6 +369,10 @@ button.part.reviewing { border-left-color: var(--status-reviewing); }
 .flow-step.setup { padding-bottom: 16px; }
 .flow-step.setup::before { top: 18px; }
 .flow-step.setup > i { width: 9px; height: 9px; margin: 6px auto 0; border-radius: 50%; background: var(--raised-border); }
+/* A loop with one step: no number, line or indent. */
+.flow.single > .flow-step { grid-template-columns: minmax(0, 1fr); }
+.flow.single > .flow-step::before { display: none; }
+.flow.single > .setup { padding-bottom: 10px; }
 .flow-parts { display: grid; grid-template-columns: repeat(var(--parts), minmax(0, 1fr)); gap: 12px 26px; }
 .flow-part {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; padding: 10px 12px; font-size: 13px;

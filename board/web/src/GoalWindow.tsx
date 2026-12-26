@@ -673,11 +673,13 @@ function Limits({ goal, limits, open }: { goal: GoalDetail; limits: NonNullable<
 function StepFlow({ setup, steps }: { setup?: string | undefined; steps: LoopSteps }) {
   // As many columns in every step, so they line up.
   const parts = Math.min(4, Math.max(2, ...steps.map((step) => 1 + (step.gates?.length ?? 0))));
+  // One step has nothing to be told apart from, so it's only its parts.
+  const single = steps.length === 1;
   return (
-    <div className="flow" style={{ "--parts": parts } as React.CSSProperties}>
+    <div className={`flow${single ? " single" : ""}`} style={{ "--parts": parts } as React.CSSProperties}>
       {setup && (
         <div className="flow-step setup">
-          <i />
+          {!single && <i />}
           <div className="row wrap small">
             <span className="muted">Project setup:</span>
             <code>{setup}</code>
@@ -686,9 +688,9 @@ function StepFlow({ setup, steps }: { setup?: string | undefined; steps: LoopSte
       )}
       {steps.map((step, i) => (
         <div className="flow-step" key={step.id}>
-          <span className="round-n">{i + 1}</span>
+          {!single && <span className="round-n">{i + 1}</span>}
           <div className="stack tight">
-            <b>{step.id}</b>
+            {!single && <b>{step.id}</b>}
             <div className="flow-parts">
               <FlowPart tone="working" label={`${step.agent} works`}>
                 <Prose text={step.prompt} />
@@ -1170,27 +1172,35 @@ function Rounds({ goal, view, live }: { goal: GoalDetail; view: ReturnType<typeo
   const part = shown && view.steps.find((s) => s.id === shown.step)?.rounds.find((r) => r.round === shown.round)?.parts[shown.index];
   const step = shown && view.steps.find((s) => s.id === shown.step);
   const again = view.steps.some((s) => s.rounds.length > 1);
+  // One step is only its rounds, as on the Goal tab.
+  const single = view.steps.length === 1;
 
   return (
     <section className="panel">
       <header>
-        <h3>Steps</h3>
+        <h3>{single ? "Rounds" : "Steps"}</h3>
       </header>
       <div className="body">
         {/* Numbered, as on the Goal tab. Rounds are rows, in order: only phones, where a round's parts are stacked, say which is which. */}
-        <div className="flow">
+        <div className={`flow${single ? " single" : ""}`}>
           {view.steps.map((s, i) => {
             const at = s.passed ? "passed" : s.rounds.length === 0 ? "not-started" : live ? "now" : "";
             return (
               <section key={s.id} className={`flow-step ${at}`} aria-label={`Step ${i + 1}: ${s.id}${s.passed ? ", passed" : ""}`}>
-                <span className="round-n" title={s.passed ? "Passed" : undefined}>{i + 1}</span>
+                {!single && (
+                  <span className="round-n" title={s.passed ? "Passed" : undefined}>
+                    {i + 1}
+                  </span>
+                )}
                 <div className="stack">
-                  <div className="row">
-                    <b>{s.id}</b>
-                    {s.rounds.length === 0 && <Status tone="idle">Not started</Status>}
-                  </div>
+                  {!single && (
+                    <div className="row">
+                      <b>{s.id}</b>
+                      {s.rounds.length === 0 && <Status tone="idle">Not started</Status>}
+                    </div>
+                  )}
                   {s.rounds.length === 0 ? (
-                    <p className="muted small">It starts once the step before it passes.</p>
+                    <p className="muted small">{i === 0 ? "Its first round hasn't started." : "It starts once the step before it passes."}</p>
                   ) : (
                     <div className="rounds" style={{ "--parts": s.kinds.length } as React.CSSProperties}>
                       {s.rounds.map((round) => (
