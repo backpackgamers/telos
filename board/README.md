@@ -21,8 +21,8 @@ A **project** is a folder, one that's there or a new one. With git, each goal ge
 branched from the branch the repo is on, and a folder that isn't a repo can become one when it's
 added. Without git, goals work in the folder as it is. Its settings are a Project
 file, the builder's format, edited as YAML. A **goal** keeps its choices (a title, an
-objective, a loop from the library or the repo and an agent for each of the loop's roles) while
-it's in Backlog or Ready. Moving it to Ready starts it: the builder makes its goal file
+objective, a loop from the library or the repo, an agent for each of the loop's roles, and any
+limits it has instead of the project's) while it's in Backlog or Ready. Moving it to Ready starts it: the builder makes its goal file
 then, and from then on it runs that file, so later changes to the project or the
 library don't reach it. **Goal file**, in its window, shows that file before it starts. After that,
 **Goal** shows what the file says: the objective, each step's prompt and gates, and each agent's
@@ -74,7 +74,11 @@ complete or deleted: what the agents were told is in its events. Worktrees go in
 `~/.telos/worktrees`, as with the `telos` command. Settings and the library are the
 command's too: `~/.telos/config.yaml`.
 
-## Going on past a limit
+## Limits, and going on past one
+
+A project's guardrails are what each goal starts with, not a total for the project. Before a
+goal starts, its form can change any of them for that goal. Those it doesn't change follow
+the project until it starts.
 
 What a goal has used keeps counting when it's resumed, so a goal that stopped at a
 limit stops again at once. Raise or clear it first: **Change** on the Limits panel, which is

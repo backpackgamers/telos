@@ -7,7 +7,7 @@ import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
-export type { AgentFile, Library, LibraryFile, LibraryLoop, Problem, ProjectFolder } from "@telos/builder";
+export type { AgentFile, Library, LibraryFile, LibraryLoop, LimitChanges, Problem, ProjectFolder } from "@telos/builder";
 export type { Folders } from "../../src/folders.ts";
 export type { FirstCommit } from "@telos/git";
 
@@ -189,7 +189,7 @@ export function goalUpdated(goal: GoalDetail | null | undefined, data: Record<st
       // doesn't have optional fields that are gone, such as `waiting` once it's answered
       // or given up: those are cleared, so they don't linger from before.
       const cleared = { ...goal };
-      for (const key of ["waiting", "now", "outcome", "loop", "name"] as const) delete cleared[key];
+      for (const key of ["waiting", "now", "outcome", "loop", "limits", "name"] as const) delete cleared[key];
       return { ...cleared, ...(data["goal"] as GoalSummary) };
     }
     case "event":

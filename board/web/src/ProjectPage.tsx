@@ -183,6 +183,7 @@ function Workspace({ folder, values, edit, replace }: { folder: string; values: 
 function Guardrails({ values, edit }: { values: Values; edit: Edit }) {
   return (
     <>
+      <p className="hint">What each goal starts with, not a total for the project. You can change them on a goal before you start it, or once it stops.</p>
       <div className="row wrap" style={{ alignItems: "start" }}>
         <NumberField label="Rounds" value={values["maxRounds"]} onChange={(n) => edit("maxRounds", n)} hint="For each step. Empty for no limit" />
         <NumberField label="Tokens" value={values["maxTokens"]} onChange={(n) => edit("maxTokens", n)} hint="For the whole goal. Cached ones don't count. Empty for no limit" />

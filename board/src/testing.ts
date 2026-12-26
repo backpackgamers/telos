@@ -29,6 +29,7 @@ export const LIBRARY = {
 /** A runner whose agent does `act`: by default, it writes a file and finishes. */
 export function fakeRunner(act: (request: RunRequest) => Partial<RunResult> = writeAndFinish): Runner {
   return {
+    limitsCost: true,
     run: async (request) => ({
       status: "done",
       text: "",

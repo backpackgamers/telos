@@ -185,7 +185,7 @@ export function BoardPage({
   return (
     <div className="over-board">
       {board}
-      <GoalWindow key={open.id} id={open.id} library={library.data} onMerged={complete.reload} onClose={() => go("p", project.id)} />
+      <GoalWindow key={open.id} id={open.id} projectYaml={project.yaml} library={library.data} onMerged={complete.reload} onClose={() => go("p", project.id)} />
     </div>
   );
 }

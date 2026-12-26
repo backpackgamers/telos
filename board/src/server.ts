@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
-import type { LibraryKind } from "@telos/builder";
+import type { LibraryKind, LimitChanges } from "@telos/builder";
 import type { Approval } from "@telos/engine";
 import type { Board, Choices, Done, GoalDetail, Update } from "./board.ts";
 import { foldersIn } from "./folders.ts";
@@ -186,7 +186,7 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     case "GET /search":
       return send(res, 200, await board.search(url.searchParams.get("words") ?? "", url.searchParams.get("project") ?? undefined));
     case "POST /goals": {
-      const { projectId, title, objective, loop, roles } = await body(req);
+      const { projectId, title, objective, loop, roles, limits } = await body(req);
       return made(
         res,
         await board.addGoal({
@@ -195,6 +195,7 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
           ...(objective !== undefined && { objective: text(objective, "objective") }),
           ...(loop !== undefined && loop !== null && { loop: loopChoice(loop) }),
           ...(roles !== undefined && { roles: roleMap(roles) }),
+          ...(limits !== undefined && { limits: limitsIn(limits) }),
         }),
       );
     }
@@ -209,17 +210,8 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     // Only reads: it's a POST for what's chosen in the form, which may not be saved.
     case "POST /goals/:/preview":
       return send(res, 200, await board.previewGoal(param, choicesIn(await body(req))));
-    case "PATCH /goals/:/limits": {
-      const given = await body(req);
-      const limits: Record<string, number | null> = {};
-      for (const name of ["maxRounds", "maxTokens", "maxMinutes", "maxCostUsd"]) {
-        const value = given[name];
-        if (value === undefined) continue;
-        if (typeof value !== "number" && value !== null) throw new HttpError(400, `${name} must be a number, or null for no limit`);
-        limits[name] = value;
-      }
-      return done(res, board.setLimits(param, limits));
-    }
+    case "PATCH /goals/:/limits":
+      return done(res, board.setLimits(param, limitsIn(await body(req))));
     case "DELETE /goals/:": {
       const { branch, force } = await body(req);
       return done(res, await board.deleteGoal(param, { branch: branch === true, force: force === true }), 409);
@@ -301,13 +293,26 @@ function parsed(url: string): URL | undefined {
   }
 }
 
-function choicesIn({ title, objective, loop, roles }: Record<string, unknown>): Choices {
+function choicesIn({ title, objective, loop, roles, limits }: Record<string, unknown>): Choices {
   return {
     ...(title !== undefined && { title: text(title, "title") }),
     ...(objective !== undefined && { objective: text(objective, "objective") }),
     ...(loop !== undefined && { loop: loop === null ? null : loopChoice(loop) }),
     ...(roles !== undefined && { roles: roleMap(roles) }),
+    ...(limits !== undefined && { limits: limitsIn(limits) }),
   };
+}
+
+function limitsIn(given: unknown): LimitChanges {
+  if (typeof given !== "object" || given === null) throw new HttpError(400, "limits must be names and numbers");
+  const limits: LimitChanges = {};
+  for (const name of ["maxRounds", "maxTokens", "maxMinutes", "maxCostUsd"] as const) {
+    const value = (given as Record<string, unknown>)[name];
+    if (value === undefined) continue;
+    if (typeof value !== "number" && value !== null) throw new HttpError(400, `${name} must be a number, or null for no limit`);
+    limits[name] = value;
+  }
+  return limits;
 }
 
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {

@@ -31,6 +31,7 @@ import {
   readLibrary,
   saveConfig,
   saveLibraryFile,
+  limitProblems,
   setLimits,
   starterRunners,
   switchProject,
@@ -131,6 +132,8 @@ export interface GoalSummary {
   objective: string;
   loop?: Choice;
   roles: Record<string, Choice>;
+  /** Those it was given instead of its project's, before it started. Null is no limit. */
+  limits?: LimitChanges;
   column: Column;
   /** Where a person can put it now. */
   moves: Place[];
@@ -165,6 +168,8 @@ export interface Choices {
   objective?: string;
   loop?: Choice | null;
   roles?: Record<string, Choice>;
+  /** All of those it has instead of its project's: one that's left out is the project's. Null is no limit. */
+  limits?: LimitChanges;
 }
 
 /** A project's branches, with those that are goals'. */
@@ -601,10 +606,12 @@ export class Board {
   }
 
   /** A goal in the Backlog: only its choices, until it starts. */
-  async addGoal(choices: { projectId: string; title: string; objective?: string; loop?: Choice; roles?: Record<string, Choice> }): Promise<Made> {
+  async addGoal(choices: { projectId: string; title: string; objective?: string; loop?: Choice; roles?: Record<string, Choice>; limits?: LimitChanges }): Promise<Made> {
     const { store } = this.#options;
     if (!store.project(choices.projectId)) return { ok: false, errors: ["there's no such project"] };
     if (!choices.title.trim()) return { ok: false, errors: ["give it a title"] };
+    const wrong = limitProblems(choices.limits ?? {});
+    if (wrong.length > 0) return { ok: false, errors: wrong };
     const id = crypto.randomUUID();
     store.addGoal({
       id,
@@ -613,6 +620,7 @@ export class Board {
       objective: choices.objective ?? "",
       ...(choices.loop && { loop: choices.loop }),
       roles: choices.roles ?? {},
+      ...(choices.limits && { limits: choices.limits }),
       place: "backlog",
       position: store.lastPosition(choices.projectId) + 1,
       createdAt: new Date().toISOString(),
@@ -628,11 +636,14 @@ export class Board {
     if (!row) return { ok: false, errors: ["there's no such goal"] };
     if (row.goalText) return { ok: false, errors: ["it has started, so its choices are kept as they were"] };
     if (choices.title !== undefined && !choices.title.trim()) return { ok: false, errors: ["give it a title"] };
+    const wrong = limitProblems(choices.limits ?? {});
+    if (wrong.length > 0) return { ok: false, errors: wrong };
     store.updateChoices(id, {
       ...(choices.title !== undefined && { title: choices.title.trim() }),
       ...(choices.objective !== undefined && { objective: choices.objective }),
       ...(choices.loop !== undefined && { loop: choices.loop ?? undefined }),
       ...(choices.roles !== undefined && { roles: choices.roles }),
+      ...(choices.limits !== undefined && { limits: choices.limits }),
     });
     this.#notify(id);
     return { ok: true };
@@ -970,7 +981,7 @@ export class Board {
     const { store } = this.#options;
     const row = store.goal(id);
     if (!row) return { ok: false, errors: ["there's no such goal"] };
-    if (row.goalText === undefined) return { ok: false, errors: ["it hasn't started: its limits are the project's until it does"] };
+    if (row.goalText === undefined) return { ok: false, errors: ["it hasn't started: change its limits with its other choices"] };
     if (this.#active.has(id)) return { ok: false, errors: ["stop it first: it's running with the limits it started with"] };
     const changed = setLimits(row.goalText, limits);
     if (!changed.ok) return changed;
@@ -1080,7 +1091,9 @@ export class Board {
       goalDir: project.folder,
     });
     if (!built.ok) return { ok: false, errors: built.errors.map((e) => buildErrorText(e, path.basename)) };
-    return { ok: true, text: built.text, name, goalDir: project.folder };
+    const limited = setLimits(built.text, row.limits ?? {});
+    if (!limited.ok) return limited;
+    return { ok: true, text: limited.text, name, goalDir: project.folder };
   }
 
   async #resolve(text: string, goalDir: string, resume: ReturnType<Store["progress"]>) {
@@ -1141,6 +1154,7 @@ export class Board {
       objective: row.objective,
       ...(row.loop !== undefined && { loop: row.loop }),
       roles: row.roles,
+      ...(row.limits && { limits: row.limits }),
       column,
       moves: MOVES[column],
       position: row.position,

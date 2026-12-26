@@ -1,5 +1,5 @@
-// Changing a built goal file's limits, so a goal that reached one can go on. The rest of
-// the file, comments included, stays as it was.
+// Changing a built goal file's limits: for a goal with its own instead of the project's, or
+// so one that reached a limit can go on. The rest of the file, comments included, stays as it was.
 import { parseGoal } from "@telos/engine";
 import { editProject, projectSections } from "./project-edit.ts";
 
@@ -8,8 +8,8 @@ const NAMES = ["maxRounds", "maxTokens", "maxMinutes", "maxCostUsd"] as const;
 /** Null takes a limit away. Those left out stay as they are. */
 export type LimitChanges = { [name in (typeof NAMES)[number]]?: number | null };
 
-/** The goal file with these limits in its `guardrails`, or what's wrong. */
-export function setLimits(goalText: string, limits: LimitChanges): { ok: true; text: string } | { ok: false; errors: string[] } {
+/** What's wrong with them, if anything. */
+export function limitProblems(limits: LimitChanges): string[] {
   const errors: string[] = [];
   for (const name of NAMES) {
     const value = limits[name];
@@ -19,6 +19,12 @@ export function setLimits(goalText: string, limits: LimitChanges): { ok: true; t
     } else if (!Number.isInteger(value)) errors.push(`${name} must be a whole number`);
     else if (value < 1) errors.push(`${name} must be at least 1`);
   }
+  return errors;
+}
+
+/** The goal file with these limits in its `guardrails`, or what's wrong. */
+export function setLimits(goalText: string, limits: LimitChanges): { ok: true; text: string } | { ok: false; errors: string[] } {
+  const errors = limitProblems(limits);
   if (errors.length > 0) return { ok: false, errors };
   if (!projectSections(goalText).ok) return { ok: false, errors: ["the goal file can't be read"] };
 

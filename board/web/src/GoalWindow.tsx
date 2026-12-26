@@ -2,7 +2,8 @@
 // doing, what it's waiting on, its limits, its rounds and their logs.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { costText } from "@telos/engine/tokens";
-import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useOnReturn, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LoopSteps, type Result, type Choice } from "./api.ts";
+import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useOnReturn, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LimitChanges, type LoopSteps, type Result, type Choice } from "./api.ts";
+import { projectSections } from "@telos/builder/project-edit";
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
@@ -10,7 +11,7 @@ import { formatTokens, latestPart, logLines, timeline, type Part, type StepView 
 import { ago, Errors, Loader, Pushed, restedAs, Status, Tabs, timeOf, Where } from "./ui.tsx";
 import { go, href } from "./router.ts";
 
-export function GoalWindow({ id, library, onMerged, onClose }: { onMerged: () => Promise<void>; id: string; library: LibraryView | undefined; onClose: () => void }) {
+export function GoalWindow({ id, projectYaml, library, onMerged, onClose }: { projectYaml: string; onMerged: () => Promise<void>; id: string; library: LibraryView | undefined; onClose: () => void }) {
   const goal = useGoal(id);
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) && onClose();
@@ -29,7 +30,7 @@ export function GoalWindow({ id, library, onMerged, onClose }: { onMerged: () =>
             <p className="muted">This goal is gone.</p>
           </div>
         ) : goal.name === undefined ? (
-          <GoalForm goal={goal} library={library} onClose={onClose} />
+          <GoalForm goal={goal} projectYaml={projectYaml} library={library} onClose={onClose} />
         ) : (
           <StartedGoal goal={goal} onMerged={onMerged} onClose={onClose} />
         )}
@@ -57,21 +58,27 @@ function Header({ goal, onClose, actions }: { goal: GoalDetail; onClose: () => v
 
 // ---------- Before it starts ----------
 
-function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: LibraryView | undefined; onClose: () => void }) {
+function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; projectYaml: string; library: LibraryView | undefined; onClose: () => void }) {
   const [title, setTitle] = useState(goal.title);
   const [objective, setObjective] = useState(goal.objective);
   const [loop, setLoop] = useState(goal.loop);
   const [roles, setRoles] = useState<Record<string, Choice | undefined>>(goal.roles);
+  // As typed, and only those that aren't the project's.
+  const [limits, setLimits] = useState<LimitTexts>(() => Object.fromEntries(Object.entries(goal.limits ?? {}).map(([name, value]) => [name, String(value ?? "")])));
+  const project = useMemo(() => {
+    const read = projectSections(projectYaml);
+    return limitTexts(read.ok ? read.sections.guardrails : {});
+  }, [projectYaml]);
   const repo = useRepoParts(goal.projectId);
   const [errors, setErrors] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const chosen = loopOf(loop, library, repo.data);
-  const changed = title !== goal.title || objective !== goal.objective || JSON.stringify(loop) !== JSON.stringify(goal.loop) || JSON.stringify(roles) !== JSON.stringify(goal.roles);
+  const changed = title !== goal.title || objective !== goal.objective || JSON.stringify(loop) !== JSON.stringify(goal.loop) || JSON.stringify(roles) !== JSON.stringify(goal.roles) || !sameLimits(limitsFrom(limits), goal.limits ?? {});
 
   const [tab, setTab] = useState<"goal" | "file">("goal");
   // Only the roles this loop names.
   const kept = Object.fromEntries((chosen?.roles ?? Object.keys(roles)).flatMap((r) => (roles[r] ? [[r, roles[r]]] : [])));
-  const choices = { title, objective, loop: loop ?? null, roles: kept };
+  const choices = { title, objective, loop: loop ?? null, roles: kept, limits: limitsFrom(limits) };
 
   const save = async (): Promise<boolean> => {
     if (!changed) return true;
@@ -192,6 +199,28 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
                   </div>
                 </section>
               )}
+
+              <section className="panel">
+                <header className="spread">
+                  <h3>Limits</h3>
+                  {Object.keys(limits).length > 0 && (
+                    <button className="btn small" onClick={() => setLimits({})}>
+                      Use the project's
+                    </button>
+                  )}
+                </header>
+                <div className="body stack">
+                  <LimitFields
+                    values={{ ...project, ...limits }}
+                    onChange={(name, text) => {
+                      const { [name]: _, ...others } = limits;
+                      setLimits(text === project[name] ? others : { ...others, [name]: text });
+                    }}
+                    note={(name) => (limits[name] === undefined ? undefined : `The project has ${project[name] || "no limit"}`)}
+                  />
+                  <p className="hint">They start as the project's. Change one for this goal, or leave it empty for no limit.</p>
+                </div>
+              </section>
             </>
           )}
 
@@ -222,6 +251,34 @@ function GoalForm({ goal, library, onClose }: { goal: GoalDetail; library: Libra
         </div>
       </div>
     </>
+  );
+}
+
+const LIMITS = [
+  ["maxTokens", "Tokens"],
+  ["maxMinutes", "Minutes"],
+  ["maxRounds", "Rounds a step"],
+  ["maxCostUsd", "Cost in dollars"],
+] as const;
+type LimitName = (typeof LIMITS)[number][0];
+/** As typed. Empty is no limit. */
+type LimitTexts = Partial<Record<LimitName, string>>;
+
+const limitTexts = (limits: Partial<Record<LimitName, unknown>>) => Object.fromEntries(LIMITS.map(([name]) => [name, String(limits[name] ?? "")])) as Record<LimitName, string>;
+const limitsFrom = (texts: LimitTexts): LimitChanges => Object.fromEntries(Object.entries(texts).map(([name, text]) => [name, text === "" ? null : Number(text)]));
+const sameLimits = (a: LimitChanges, b: LimitChanges) => LIMITS.every(([name]) => a[name] === b[name]);
+
+function LimitFields({ values, onChange, note }: { values: LimitTexts; onChange: (name: LimitName, text: string) => void; note?: (name: LimitName) => string | undefined }) {
+  return (
+    <div className="row wrap" style={{ alignItems: "start" }}>
+      {LIMITS.map(([name, label]) => (
+        <label className="field" key={name}>
+          <span>{label}</span>
+          <input className="input" type="number" {...(name === "maxCostUsd" ? { min: 0.01, step: "any" } : { min: 1, step: 1 })} placeholder="No limit" value={values[name] ?? ""} onChange={(e) => onChange(name, e.target.value)} />
+          {note?.(name) && <span className="hint">{note(name)}</span>}
+        </label>
+      ))}
+    </div>
   );
 }
 
@@ -493,8 +550,8 @@ function WhatItRuns({ goal }: { goal: GoalDetail }) {
   /** Puts one with the same choices in Backlog, and opens it to change them. */
   const again = async () => {
     setBusy(true);
-    const { projectId, title, objective, loop, roles } = goal;
-    const made = await send<{ id: string }>("POST", "/api/goals", { projectId, title, objective, loop, roles });
+    const { projectId, title, objective, loop, roles, limits } = goal;
+    const made = await send<{ id: string }>("POST", "/api/goals", { projectId, title, objective, loop, roles, limits });
     setBusy(false);
     if (made.ok) go("p", projectId, "g", made.id);
     else setErrors(made.errors);
@@ -934,7 +991,7 @@ function Outcome({ goal }: { goal: GoalDetail }) {
 /** Tokens, minutes, rounds and cost against the goal's limits, as the engine counts them. */
 function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   const limits = goal.plan?.guardrails;
-  const [editing, setEditing] = useState<Record<"maxTokens" | "maxMinutes" | "maxRounds" | "maxCostUsd", string>>();
+  const [editing, setEditing] = useState<LimitTexts>();
   const [errors, setErrors] = useState<string[]>();
   if (!limits || !goal.stats) return null;
   // Not while it runs, which started with these, nor once it's complete, which won't run again.
@@ -942,7 +999,7 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   const { maxTokens, maxMinutes, maxRounds, maxCostUsd } = limits;
   const save = async () => {
     if (!editing) return;
-    const done = await send("PATCH", `/api/goals/${goal.id}/limits`, Object.fromEntries(Object.entries(editing).map(([name, value]) => [name, value === "" ? null : Number(value)])));
+    const done = await send("PATCH", `/api/goals/${goal.id}/limits`, limitsFrom(editing));
     setErrors(done.ok ? undefined : done.errors);
     if (done.ok) setEditing(undefined);
   };
@@ -961,7 +1018,7 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
       <header className="spread">
         <h3>Limits</h3>
         {changeable && !editing ? (
-          <button className="btn small" onClick={() => setEditing({ maxTokens: String(maxTokens ?? ""), maxMinutes: String(maxMinutes ?? ""), maxRounds: String(maxRounds ?? ""), maxCostUsd: String(maxCostUsd ?? "") })}>
+          <button className="btn small" onClick={() => setEditing(limitTexts(limits))}>
             Change
           </button>
         ) : (
@@ -977,21 +1034,7 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
               void save();
             }}
           >
-            <div className="row wrap">
-              {(
-                [
-                  ["maxTokens", "Tokens"],
-                  ["maxMinutes", "Minutes"],
-                  ["maxRounds", "Rounds a step"],
-                  ["maxCostUsd", "Cost in dollars"],
-                ] as const
-              ).map(([name, label]) => (
-                <label className="field" key={name}>
-                  <span>{label}</span>
-                  <input className="input" type="number" {...(name === "maxCostUsd" ? { min: 0.01, step: "any" } : { min: 1, step: 1 })} placeholder="No limit" value={editing[name]} onChange={(e) => setEditing({ ...editing, [name]: e.target.value })} />
-                </label>
-              ))}
-            </div>
+            <LimitFields values={editing} onChange={(name, text) => setEditing({ ...editing, [name]: text })} />
             <Errors errors={errors} />
             <p className="hint">Leave one empty for no limit. What it has used still counts. The goal's file keeps the new limits, and Resume goes on with them.</p>
             <div className="row">

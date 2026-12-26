@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { GoalEvent, GoalResult, GoalState } from "@telos/engine";
+import type { LimitChanges } from "@telos/builder";
 
 /** How a goal ended: the engine's result, or why it couldn't start. */
 export type Outcome = Pick<GoalResult, "status"> & Partial<Omit<GoalResult, "status">>;
@@ -37,6 +38,8 @@ export interface GoalRow {
   loop?: Choice;
   /** Which agent plays each role the loop names. */
   roles: Record<string, Choice>;
+  /** Those it has instead of its project's. Null is no limit. Only for making its goal file: once it has started, that has its limits. */
+  limits?: LimitChanges;
   /** Missing when it runs, and after, until a person puts it somewhere. */
   place?: Place;
   /** Its order in its column. */
@@ -128,6 +131,8 @@ export const MIGRATIONS = [
    END;`,
   // The board's own settings. Without a row, each has its default. The values are JSON.
   `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  // The limits a goal has instead of its project's, as JSON.
+  `ALTER TABLE goals ADD COLUMN limits TEXT;`,
 ];
 
 /** The board's own settings: the library's place is in config.yaml, since the telos command uses it too. */
@@ -288,10 +293,10 @@ export class Store {
 
   // ---------- Goals ----------
 
-  addGoal(goal: Pick<GoalRow, "id" | "projectId" | "title" | "objective" | "loop" | "roles" | "place" | "position" | "createdAt">): void {
+  addGoal(goal: Pick<GoalRow, "id" | "projectId" | "title" | "objective" | "loop" | "roles" | "limits" | "place" | "position" | "createdAt">): void {
     this.#db
-      .prepare("INSERT INTO goals (id, project_id, title, objective, loop, roles, place, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(goal.id, goal.projectId, goal.title, goal.objective, loopText(goal.loop), JSON.stringify(goal.roles), goal.place ?? null, goal.position, goal.createdAt);
+      .prepare("INSERT INTO goals (id, project_id, title, objective, loop, roles, limits, place, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(goal.id, goal.projectId, goal.title, goal.objective, loopText(goal.loop), JSON.stringify(goal.roles), limitsText(goal.limits), goal.place ?? null, goal.position, goal.createdAt);
   }
 
   goals(projectId?: string): GoalRow[] {
@@ -342,12 +347,13 @@ export class Store {
   }
 
   /** Its choices, while it hasn't started. */
-  updateChoices(id: string, choices: Partial<Pick<GoalRow, "title" | "objective" | "loop" | "roles">>): void {
-    const { title, objective, loop, roles } = choices;
+  updateChoices(id: string, choices: Partial<Pick<GoalRow, "title" | "objective" | "loop" | "roles" | "limits">>): void {
+    const { title, objective, loop, roles, limits } = choices;
     if (title !== undefined) this.#db.prepare("UPDATE goals SET title = ? WHERE id = ?").run(title, id);
     if (objective !== undefined) this.#db.prepare("UPDATE goals SET objective = ? WHERE id = ?").run(objective, id);
     if ("loop" in choices) this.#db.prepare("UPDATE goals SET loop = ? WHERE id = ?").run(loopText(loop), id);
     if (roles !== undefined) this.#db.prepare("UPDATE goals SET roles = ? WHERE id = ?").run(JSON.stringify(roles), id);
+    if (limits !== undefined) this.#db.prepare("UPDATE goals SET limits = ? WHERE id = ?").run(limitsText(limits), id);
   }
 
   move(id: string, place: Place, position: number): void {
@@ -447,6 +453,7 @@ function toProject(row: Row): ProjectRow {
 function toGoal(row: Row): GoalRow {
   const optional = {
     loop: row["loop"] == null ? undefined : loopFrom(String(row["loop"])),
+    limits: row["limits"] == null ? undefined : (JSON.parse(String(row["limits"])) as LimitChanges),
     place: text(row["place"]) as Place | undefined,
     name: text(row["name"]),
     goalDir: text(row["goal_dir"]),
@@ -468,6 +475,8 @@ function toGoal(row: Row): GoalRow {
     ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
   };
 }
+
+const limitsText = (limits: LimitChanges | undefined) => (limits && Object.keys(limits).length > 0 ? JSON.stringify(limits) : null);
 
 const loopText = (loop: Choice | undefined) => (loop ? JSON.stringify(loop) : null);
 /** Goals saved before a repo's loops could be chosen have just a library loop's name. */

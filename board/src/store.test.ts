@@ -54,6 +54,20 @@ it("keeps where a goal is put after it has started", () => {
   }
 });
 
+it("keeps the limits a goal has instead of its project's", () => {
+  old(4, "INSERT INTO projects (id, name, folder, yaml, created_at) VALUES ('p', 'app', '/', '', 'now'); INSERT INTO goals (id, project_id, title, objective, roles, position, created_at) VALUES ('g', 'p', 'First', 'x', '{}', 1, 'now')");
+  const store = new Store(file());
+  try {
+    expect(store.goal("g")).toMatchObject({ title: "First" });
+    expect(store.goal("g")).not.toHaveProperty("limits");
+    store.updateChoices("g", { limits: { maxRounds: null, maxTokens: 5 } });
+    expect(store.goal("g")).toMatchObject({ limits: { maxRounds: null, maxTokens: 5 } });
+    expect(store.search("first", { limit: 5 })).toHaveLength(1);
+  } finally {
+    store.close();
+  }
+});
+
 it("makes no copy of a new one, and keeps only the last three", () => {
   new Store(file()).close();
   expect(readdirSync(root)).not.toContain("backups");

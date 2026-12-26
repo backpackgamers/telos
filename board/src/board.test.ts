@@ -366,11 +366,34 @@ it("says on a goal's summary which of its agents only review", async () => {
 });
 
 describe("a goal's limits", () => {
+  it("can be its own before it starts, and the project's otherwise", async () => {
+    const { id } = await t.goal();
+    expect(await t.board.updateGoal(id, { limits: { maxRounds: 0 } })).toEqual({ ok: false, errors: ["maxRounds must be at least 1"] });
+    expect(await t.board.updateGoal(id, { limits: { maxRounds: null, maxCostUsd: 2.5 } })).toEqual({ ok: true });
+    expect(await t.board.updateGoal(id, { title: "Another" })).toEqual({ ok: true }); // it keeps them
+    expect((await t.board.goal(id))?.limits).toEqual({ maxRounds: null, maxCostUsd: 2.5 });
+    const unsaved = await t.board.previewGoal(id, { limits: {} });
+    expect(unsaved.ok && unsaved.goalText).toContain("maxRounds: 3");
+    await t.board.moveGoal(id, "ready");
+    await t.until(id, "waiting");
+    expect((await t.board.goal(id))?.plan?.guardrails).toEqual({ maxTokens: 400_000, maxMinutes: 60, maxCostUsd: 2.5, requireFeatureBranch: false });
+  });
+
+  it("are the project's again once they're cleared", async () => {
+    const { projectId } = await t.goal();
+    const made = await t.board.addGoal({ projectId, title: "Big one", limits: { maxTokens: 5 } });
+    if (!made.ok) throw new Error(made.errors.join());
+    expect((await t.board.goal(made.id))?.limits).toEqual({ maxTokens: 5 });
+    await t.board.updateGoal(made.id, { limits: {} });
+    expect(await t.board.goal(made.id)).not.toHaveProperty("limits");
+    expect(await t.board.addGoal({ projectId, title: "Wrong", limits: { maxCostUsd: -1 } })).toEqual({ ok: false, errors: ["maxCostUsd must be more than 0"] });
+  });
+
   it("can be raised once it has stopped, so resuming goes on past one", async () => {
     let runs = 0;
     act = (request) => ({ ...writeAndFinish(request), tokens: { input: ++runs === 1 ? 100 : 500_000, output: 0, cacheRead: 0, cacheWrite: 0, complete: true } });
     const { id } = await t.goal();
-    expect(t.board.setLimits(id, { maxTokens: 1 })).toEqual({ ok: false, errors: ["it hasn't started: its limits are the project's until it does"] });
+    expect(t.board.setLimits(id, { maxTokens: 1 })).toEqual({ ok: false, errors: ["it hasn't started: change its limits with its other choices"] });
     await t.board.moveGoal(id, "ready");
     await t.until(id, "waiting");
     expect(t.board.setLimits(id, { maxTokens: 1 })).toEqual({ ok: false, errors: ["stop it first: it's running with the limits it started with"] });
