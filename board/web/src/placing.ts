@@ -8,7 +8,7 @@ export interface Placed {
   before?: string;
 }
 
-/** The columns whose order is yours. In the others, a card goes where its position puts it. */
+/** The columns whose order is yours. In Complete it's the newest first, and in the others a card goes where its position puts it. */
 export const isOrdered = (column: Column) => column === "backlog" || column === "ready";
 
 export const canMove = (goal: GoalSummary, to: Column) => goal.column === to || (goal.moves as Column[]).includes(to);
@@ -17,6 +17,8 @@ export const canMove = (goal: GoalSummary, to: Column) => goal.column === to || 
 export function columnsOf(goals: GoalSummary[], columns: readonly Column[], placed?: Placed): Record<Column, GoalSummary[]> {
   const sorted = [...goals].sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
   const found = Object.fromEntries(columns.map((c) => [c, sorted.filter((g) => (g.id === placed?.id ? placed.to : g.column) === c)])) as Record<Column, GoalSummary[]>;
+  // By when each last did something, as is how long it stays there.
+  found.complete?.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
   if (placed && isOrdered(placed.to)) {
     const others = found[placed.to].filter((g) => g.id !== placed.id);
     const card = found[placed.to].filter((g) => g.id === placed.id);

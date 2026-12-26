@@ -122,7 +122,7 @@ Cards in Complete show what's left to clean up: a merge icon while the branch ha
 base doesn't, or a branch icon while there's only the branch to delete. A goal
 leaves the board 7 days after it last did anything, or as long as **Settings** says, even if it still has its branch, which
 the project's settings list. **Show older**, under the
-column, brings those back.
+column, brings those back. The newest are on top, by when they last did anything.
 
 **Delete**, at the top of a goal's window, deletes the goal from the board, and its branch and
 worktree too unless you untick that. A running goal has to be stopped first.

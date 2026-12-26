@@ -450,6 +450,7 @@ the engine's result, and running a goal clears where it was put:
 - **It leaves the board 7 days after the goal last did anything,** or as long as you set, even
   with a branch, which the project's settings still list. It's only left out: "Show older" under the column brings
   it back.
+- **The newest are on top,** by when the goal last did anything, older ones included.
 - **Changes in the worktree that aren't committed** would be missed by a merge, so ending
   asks whether to commit them or leave them.
 - **A goal's worktree lives as long as its branch,** so the work can be tried after it's

@@ -32,3 +32,9 @@ it("lets a card go only where the server says, or back", () => {
   const card = goal("n", "input", 1, ["stopped", "complete"]);
   expect((["input", "stopped", "complete", "ready"] as const).map((to) => canMove(card, to))).toEqual([true, true, true, false]);
 });
+
+it("puts the newest on top in Complete, wherever they were before", () => {
+  const done = (id: string, position: number, lastAt: string) => ({ ...goal(id, "complete", position), lastAt });
+  const { complete } = columnsOf([done("old", 1, "2026-12-01T09:00:00.000Z"), done("new", 2, "2026-12-25T09:00:00.000Z"), done("mid", 3, "2026-12-20T09:00:00.000Z")], ["complete"]);
+  expect(complete.map((g) => g.id)).toEqual(["new", "mid", "old"]);
+});
