@@ -141,6 +141,7 @@ describe("errors", () => {
     ["no version", edit(["apiVersion: goals/v1alpha1\n", ""]), ["1 apiVersion: is required (goals/v1alpha1)"]],
     ["only the version when it's unknown", edit(["v1alpha1", "v9"], ["kind: Goal", "kind: Nope"]), ["1 apiVersion: isn't supported; use goals/v1alpha1"]],
     ["another kind", edit(["kind: Goal", "kind: Agent"]), ["2 kind: must be Goal"]],
+    ["a cost of nothing", edit(["maxTokens: 1000", "maxCostUsd: 0"]), ["24 guardrails.maxCostUsd: must be more than 0"]],
     ["a misspelled field", edit(["maxTokens", "maxToken"]), ["24 guardrails.maxToken: unknown field"]],
     ["a field with nothing in it", edit(["prompt: Fix it.", "prompt:"]), ["18 steps[0].prompt: is empty"]],
     ["a blank prompt", edit(["prompt: Fix it.", 'prompt: " "']), ["18 steps[0].prompt: is empty"]],

@@ -435,7 +435,7 @@ the engine's result, and running a goal clears where it was put:
 |---|---|---|
 | Backlog, Ready | You put it there. Moving a card to Ready starts it | Backlog, Ready |
 | In Progress | It's running, and nothing waits for a person | Stopped |
-| Needs You | A question or an approval is waiting, or it ended `needs_input`, `limit` ("Out of rounds", "Out of tokens", "Out of time") or `failed`, or a restart interrupted it | Stopped, Complete |
+| Needs You | A question or an approval is waiting, or it ended `needs_input`, `limit` ("Out of rounds", "Out of tokens", "Out of time", "Out of budget") or `failed`, or a restart interrupted it | Stopped, Complete |
 | Stopped | You stopped it, or set it aside when it needed you. It can go on | Ready, which resumes it, or Complete |
 | Complete | It ended `passed`, or you ended it as it is | Nowhere: it's done |
 
@@ -531,8 +531,8 @@ agent run's prompt and instructions.
   dropped it.
 - Talk steps. Telos makes things, and talking turn by turn is closer to operating one.
   Bring them back only if they're missed.
-- A cost budget per loop. Limits count tokens, since not every vendor reports cost.
-  The board shows cost, and raising `maxTokens` and resuming is **Continue**.
+- A cost budget per loop. A goal can have one, `maxCostUsd`, with its other limits.
+  Raising a limit and resuming is **Continue**.
 
 ## Open questions
 

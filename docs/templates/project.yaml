@@ -18,6 +18,7 @@ guardrails:
   maxRounds: 3 # for each step
   maxTokens: 250000 # whole goal
   maxMinutes: 30 # whole goal
+  # maxCostUsd: 5 # whole goal, in dollars, as the vendors estimate it
   # Optional: true refuses to start goals from main, master or the repo's default branch.
   requireFeatureBranch: false
 

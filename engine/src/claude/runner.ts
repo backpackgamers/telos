@@ -32,6 +32,7 @@ export function claudeRunner({
   configDir = process.env["CLAUDE_CONFIG_DIR"] ?? path.join(homedir(), ".claude"),
 }: ClaudeOptions = {}): Runner {
   return {
+    limitsCost: true,
     status: () => claudeStatus(command),
 
     async forget(session) {
@@ -78,6 +79,8 @@ export function claudeRunner({
           "--permission-prompts=none",
           `--tools=${tools.available.join(",")}`,
           ...(tools.sites ? [`--settings=${JSON.stringify(webHook(tools.sites))}`] : []),
+          // A reopened session's earlier cost doesn't count towards it, though it's in the cost reported.
+          ...(request.maxCostUsd !== undefined ? [`--max-budget-usd=${request.maxCostUsd}`] : []),
           ...(request.answerSchema ? [`--json-schema=${JSON.stringify(request.answerSchema)}`] : []),
           // Its skills' files: readable there, though nothing else outside the workspace is.
           ...(request.skillsDir ? [`--add-dir=${request.skillsDir}`] : []),
@@ -162,6 +165,7 @@ function finish(result: any, tokens: Tokens, request: RunRequest, missing: strin
     ...(typeof result.num_turns === "number" && { turns: result.num_turns }),
     denied,
   };
+  if (result.subtype === "error_max_budget_usd") return { status: "stopped", text, costLimit: true, ...used };
   if (result.subtype !== "success" || result.is_error) {
     const errors = Array.isArray(result.errors) ? result.errors.join("; ") : "";
     return { status: "failed", text, error: errors || text || String(result.subtype), ...used };

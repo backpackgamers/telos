@@ -42,6 +42,12 @@ it("takes a limit away, and gives one to a goal without it", () => {
   expect(none.ok && setLimits(none.text, { maxTokens: 5 })).toMatchObject({ ok: true, text: expect.stringContaining("guardrails:\n  maxTokens: 5") });
 });
 
+it("takes a cost with cents", () => {
+  const dear = setLimits(GOAL, { maxCostUsd: 2.5 });
+  expect(dear.ok && parseGoal(dear.text)).toMatchObject({ ok: true, goal: { guardrails: { maxCostUsd: 2.5 } } });
+  expect(setLimits(GOAL, { maxCostUsd: 0 })).toEqual({ ok: false, errors: ["maxCostUsd must be more than 0"] });
+});
+
 it("takes only whole numbers of at least 1", () => {
   expect(setLimits(GOAL, { maxRounds: 0, maxMinutes: 1.5 })).toEqual({ ok: false, errors: ["maxRounds must be at least 1", "maxMinutes must be a whole number"] });
   expect(setLimits("kind: [", { maxRounds: 2 })).toEqual({ ok: false, errors: ["the goal file can't be read"] });

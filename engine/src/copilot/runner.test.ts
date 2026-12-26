@@ -68,6 +68,11 @@ describe("copilotRunner", () => {
     expect(readFileSync(path.join(root, "instructions.md"), "utf8")).toMatch(/^You code\.\n\nHouse rules\./);
   });
 
+  it("stops once it has cost what it may", async () => {
+    expect(await run(`hang ${path.join(root, "pid")}`, { maxCostUsd: 0.25 })).toMatchObject({ status: "stopped", costLimit: true, costUsd: 0.25, turns: 1 });
+    expect(await run("work", { maxCostUsd: 1 })).toMatchObject({ status: "done", costUsd: 0.5 });
+  });
+
   it("reports what the agent does, then the result", async () => {
     const events: RunEvent[] = [];
     const result = await run("work", { onEvent: (e) => events.push(e) });
@@ -96,7 +101,7 @@ describe("copilotRunner", () => {
 
   it("stops a run whose use it can't read", async () => {
     expect(await run("nocost")).toMatchObject({ status: "failed", error: expect.stringContaining("no cost for a model call (its status: unavailable)") });
-    expect(await run("norecord", {}, { recordWaitMs: 200 })).toMatchObject({ status: "failed", error: expect.stringMatching(/token limit can't be kept: the log is locked/) });
+    expect(await run("norecord", {}, { recordWaitMs: 200 })).toMatchObject({ status: "failed", error: expect.stringMatching(/limits can't be kept: the log is locked/) });
     expect(await run("late", {}, { recordWaitMs: 5000 })).toMatchObject({ status: "done", tokens: { ...TOKENS, complete: true } });
   });
 

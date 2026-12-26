@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { checkSetup, checkStart, expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner, type Setup } from "@telos/engine";
+import { checkSetup, checkStart, costText, expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner, type Setup } from "@telos/engine";
 import { build } from "./build.ts";
 import { buildErrorText, configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
 import { startBoard } from "./board.ts";
@@ -300,7 +300,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   if (next) print(`\n${next}`);
   if (archived) print(`${next ? "" : "\n"}  Its runs:  ${archived}`);
   if (result.status !== "passed" && last) {
-    const raise = result.limit ? ` (raise ${{ rounds: "maxRounds", tokens: "maxTokens", minutes: "maxMinutes" }[result.limit]} in the goal file first, or leave it out)` : "";
+    const raise = result.limit ? ` (raise ${{ rounds: "maxRounds", tokens: "maxTokens", minutes: "maxMinutes", cost: "maxCostUsd" }[result.limit]} in the goal file first, or leave it out)` : "";
     print(`${next ? "" : "\n"}  Go on:     telos resume ${again}${raise}`);
     print(`  Its runs:  ${savedIn}`);
   }
@@ -344,14 +344,16 @@ function describe(goal: ResolvedGoal): string {
   return lines.join("\n");
 }
 
-function limitsText({ maxRounds, maxTokens, maxMinutes }: ResolvedGoal["guardrails"]): string {
+function limitsText({ maxRounds, maxTokens, maxMinutes, maxCostUsd }: ResolvedGoal["guardrails"]): string {
   const and = new Intl.ListFormat("en-GB");
   const count = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
   const most = [
     ...(maxRounds !== undefined ? [`${count(maxRounds, "round")} per step`] : []),
     ...(maxTokens !== undefined ? [count(maxTokens, "uncached token")] : []),
     ...(maxMinutes !== undefined ? [count(maxMinutes, "minute")] : []),
+    ...(maxCostUsd !== undefined ? [costText(maxCostUsd)] : []),
   ];
+  // Not cost: tokens usually stand in for it.
   const none = [...(maxRounds === undefined ? ["rounds"] : []), ...(maxTokens === undefined ? ["tokens"] : []), ...(maxMinutes === undefined ? ["minutes"] : [])];
   return [...(most.length > 0 ? [`at most ${and.format(most)}`] : []), ...(none.length > 0 ? [`no limit on ${and.format(none)}`] : [])].join(", ");
 }

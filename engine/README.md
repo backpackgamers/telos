@@ -240,7 +240,7 @@ in the same round.
 
 ### Limits
 
-All three are optional, in the goal's `guardrails`. One that's left out is no limit, so without
+All four are optional, in the goal's `guardrails`. One that's left out is no limit, so without
 any, a goal whose gates never pass goes on until it's stopped.
 
 - **Rounds:** `maxRounds` is for each step, and the same for all. Work a person sends back
@@ -249,6 +249,11 @@ any, a goal whose gates never pass goes on until it's stopped.
 - **Tokens:** `maxTokens` is input, output and cache writes of every run, checked during runs too.
   Not cache reads: every turn rereads the conversation, so they'd swamp the rest.
 - **Minutes:** `maxMinutes` is everything except waiting for a person.
+- **Cost:** `maxCostUsd` is in dollars, as the vendors estimate it, which may not be what you're
+  billed. Each run may cost what's left, and is stopped after the model call that reaches it,
+  so a goal can go over by one call. If an agent's vendor can't limit cost, the goal
+  doesn't start. Claude Code gives a run's cost only at its end, so one that's cut off,
+  such as with Stop, isn't counted when the goal is resumed. Its tokens are.
 
 ### Events: logs and stats
 
@@ -359,7 +364,7 @@ systems aren't tried.
 - **Its shell is PowerShell on Windows.** If scripts are disabled there, `pnpm` doesn't run, but
   `pnpm.cmd` does: the agent is told, and it counts as `pnpm` in a list.
 - **Tokens and cost** are read from the session's log while it runs, and from Copilot's usage
-  file at the end. If they can't be read, the run is stopped, since `maxTokens` couldn't be
-  kept. That includes models from a provider of your own, which have no cost.
+  file at the end. If they can't be read, the run is stopped, since `maxTokens` and
+  `maxCostUsd` couldn't be kept. That includes models from a provider of your own, which have no cost.
 
 What's known about Copilot, Codex and others is in [`docs/other-vendors.md`](docs/other-vendors.md).

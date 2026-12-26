@@ -70,6 +70,8 @@ export interface Guardrails {
   maxRounds?: number | undefined;
   maxTokens?: number | undefined;
   maxMinutes?: number | undefined;
+  /** In dollars, as the vendors estimate it. Refused if an agent's vendor can't limit it. */
+  maxCostUsd?: number | undefined;
   /** Not to start on or from the repo's main branch. */
   requireFeatureBranch?: boolean | undefined;
 }

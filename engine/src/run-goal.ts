@@ -81,7 +81,7 @@ export interface GoalResult {
    * ask one. failed: something went wrong, such as a crash or no verdict.
    */
   status: "passed" | "limit" | "stopped" | "needs_input" | "failed";
-  limit?: "rounds" | "tokens" | "minutes";
+  limit?: "rounds" | "tokens" | "minutes" | "cost";
   /** Why it didn't pass, for a person. The question, if it has one. */
   message?: string;
   /** Where it ended, unless it passed or never got to a step. */
@@ -609,9 +609,12 @@ class GoalRun {
     request: Pick<RunRequest, "prompt" | "answerSchema">,
     earlier?: Session,
   ): Promise<AgentEnd> {
-    const { maxTokens = Infinity } = this.#goal.guardrails;
+    const { maxTokens = Infinity, maxCostUsd } = this.#goal.guardrails;
     const tooMany = () => new End("limit", `reached the limit of ${maxTokens} uncached tokens`, "tokens");
+    const tooDear = () => new End("limit", `reached the limit of $${maxCostUsd}`, "cost");
     if (countedTokens(this.#state.tokens) >= maxTokens) this.#stop.abort(tooMany());
+    const costLeft = maxCostUsd === undefined ? undefined : maxCostUsd - (this.#state.costUsd ?? 0);
+    if (costLeft !== undefined && costLeft <= 0) this.#stop.abort(tooDear());
     this.#stop.signal.throwIfAborted();
 
     const runner = this.#runners[agent.runner];
@@ -638,6 +641,7 @@ class GoalRun {
       ...(skillsDir && { skillsDir }),
       filesDir,
       keepSession: true, // it may ask something: there's no telling before it does
+      ...(costLeft !== undefined && { maxCostUsd: costLeft }),
       signal: this.#stop.signal,
       onEvent: (event) => {
         const tokens = event.type === "tokens" ? { ...event, tokens: addTokens(event.tokens, earlier?.used.tokens) } : event;
@@ -652,6 +656,7 @@ class GoalRun {
       const value = result[key];
       if (value !== undefined) this.#state[key] = (this.#state[key] ?? 0) + value;
     }
+    if (result.costLimit) this.#stop.abort(tooDear());
     const used = addUsed(result, Math.round(performance.now() - startedAt), earlier?.used);
     if (result.status === "done" && questionIn(result) && result.session !== undefined) {
       this.#emit({ type: "agent_paused", ...run, ...used });

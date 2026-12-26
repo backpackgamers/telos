@@ -118,6 +118,12 @@ describe("a goal that can't run here", () => {
     expect(await checkStart(goal(), { good: good(), bad: runner({ state: "unknown", problem: "?" }) })).toEqual({ problems: [], warnings: [] });
   });
 
+  it("can't limit cost with a vendor that doesn't", async () => {
+    const dear = { ...goal(), guardrails: { maxCostUsd: 5 } };
+    const { problems } = await checkStart(dear, { good: { ...good(), limitsCost: true }, bad: good() });
+    expect(problems).toEqual(["bad can't limit cost, so leave out maxCostUsd: maxTokens works with every vendor"]);
+  });
+
   it("only warns about a model when the vendor doesn't list them all", async () => {
     const some = runner({ state: "ready", models: ["x"], moreModels: true });
     some.run.mockResolvedValue({ status: "failed", text: "", error: "no such model", tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, complete: true }, denied: [] });

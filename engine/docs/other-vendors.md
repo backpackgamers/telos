@@ -106,6 +106,11 @@ Different where people see it:
 2. **Cost.** Nothing: it's in the session log too. Like Claude Code's,
    it's an estimate, not the bill: plans include some credits, and some annual plans
    still bill premium requests, of which reopening a session costs one more.
+   `maxCostUsd` works with both. A vendor that can't keep to it leaves out the runner's
+   `limitsCost`, and goals that set it don't start. Claude Code does it itself, with
+   `--max-budget-usd`: on a reopened session it counts only the new run, though the
+   `total_cost_usd` it reports is from the session's start (tried 2026-12-25 with Haiku: a
+   session at $0.0007, reopened with a limit of $0.0001, ran).
 3. **The repo's instructions.** A Copilot agent gets `AGENTS.md` and
    `.github/copilot-instructions.md`, not `CLAUDE.md`. Instructions for both belong
    in `AGENTS.md`. (Copilot on its own reads `CLAUDE.md` too, and follows its imports:
@@ -256,7 +261,8 @@ From another account's log, `events.jsonl` of a `-p` run of three calls with
   cache lasted 5 minutes with this model, 30 with `gpt-6-luna`, so a session reopened
   later, as after a slow answer to a question, probably pays for that again.
 - **A limit of its own:** `--max-ai-credits`, at least 30 ($0.30), checked between calls
-  and counted over the whole session. Not `maxTokens`, but it could back it up.
+  and counted over the whole session. Not used for `maxCostUsd`:
+  the runner stops the run itself, from each call's cost.
 
 Telos's prompts, tried on Copilot (2026-12-23, a Pro plan, Windows): 18 runs with the
 engine's own words for work and reviews, and the answer asked for as a last line of JSON

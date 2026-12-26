@@ -8,6 +8,8 @@ export interface Runner {
   run(request: RunRequest): Promise<RunResult>;
   /** Deletes a session that was kept. For vendors that can reopen one. */
   forget?(session: unknown): Promise<void>;
+  /** It keeps to a request's `maxCostUsd`. Without this, a goal that limits cost is refused. */
+  limitsCost?: true;
   /** Whether it can run agents on this computer, without calling a model. For vendors that can say. */
   status?(): Promise<RunnerStatus>;
 }
@@ -53,6 +55,8 @@ export interface RunRequest {
   keepSession?: boolean;
   /** Reopen this one, from an earlier result: the agent remembers it, and `prompt` is its next message. */
   session?: unknown;
+  /** Stop the run once this run alone has cost this much, which is known after each model call. Only given if the runner has `limitsCost`. */
+  maxCostUsd?: number;
   /** Stops the run, and everything it started. */
   signal?: AbortSignal;
   onEvent?: (event: RunEvent) => void;
@@ -86,6 +90,8 @@ export interface RunResult {
   tokens: Tokens;
   /** An estimate, if the vendor gives one. */
   costUsd?: number;
+  /** It was stopped because it reached `maxCostUsd`. */
+  costLimit?: true;
   /** How many times the model was called, if the vendor says. */
   turns?: number;
   /** Tools the agent tried to use and wasn't allowed to. */

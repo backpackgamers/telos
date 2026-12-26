@@ -41,6 +41,7 @@ type Act = (request: RunRequest, n: number) => Partial<RunResult> | void | Promi
 function fakeRunner(acts: Record<string, Act>) {
   const requests: { name: string; request: RunRequest }[] = [];
   const runner: Runner = {
+    limitsCost: true,
     async run(request) {
       const name = request.agent.instructions;
       requests.push({ name, request });
@@ -645,6 +646,24 @@ describe("ending early", () => {
       },
     });
     expect(result).toMatchObject({ status: "limit", limit: "tokens", step: "s1", tokens: { input: 900 } });
+    expect(log()).toEqual(["g: s1, round 1 (unfinished)"]);
+  });
+
+  it("at the cost limit, giving each run what's left", async () => {
+    const guardrails = { maxCostUsd: 1 };
+    const between = await run(goal([{}, {}, {}], { guardrails }), { coder: () => ({ costUsd: 0.5 }) });
+    expect(between.requests.map((r) => r.request.maxCostUsd)).toEqual([1, 0.5]);
+    expect(between.result).toMatchObject({ status: "limit", limit: "cost", step: "s3", costUsd: 1, message: "reached the limit of $1" });
+  });
+
+  it("at the cost limit during a run, keeping its unfinished work", async () => {
+    const { result } = await run(goal([{}], { guardrails: { maxCostUsd: 1 } }), {
+      coder: (r) => {
+        write(r, "half.txt", "x");
+        return { status: "stopped", costLimit: true, costUsd: 1.1 };
+      },
+    });
+    expect(result).toMatchObject({ status: "limit", limit: "cost", step: "s1", costUsd: 1.1 });
     expect(log()).toEqual(["g: s1, round 1 (unfinished)"]);
   });
 

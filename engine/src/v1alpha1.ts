@@ -5,6 +5,7 @@ import type { Agent, Goal, Guardrails, Tools } from "./goal.ts";
 
 const text = z.string().trim().min(1, "is empty");
 const limit = z.int("must be a whole number").min(1, "must be at least 1");
+const usd = z.number("must be a number").positive("must be more than 0");
 
 /** For goals and steps. */
 const slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be lowercase letters, digits and "-"');
@@ -130,7 +131,7 @@ const step = z.strictObject({
 
 // A limit that's left out is no limit. With every line commented out, YAML reads it as null.
 const guardrails = z
-  .strictObject({ maxRounds: limit.optional(), maxTokens: limit.optional(), maxMinutes: limit.optional(), requireFeatureBranch: z.boolean().optional() })
+  .strictObject({ maxRounds: limit.optional(), maxTokens: limit.optional(), maxMinutes: limit.optional(), maxCostUsd: usd.optional(), requireFeatureBranch: z.boolean().optional() })
   .nullish()
   .transform((given): Guardrails => given ?? {});
 

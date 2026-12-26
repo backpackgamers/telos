@@ -28,6 +28,15 @@ describe("claudeRunner", () => {
     expect(cwd).toBe(import.meta.dirname);
   });
 
+  it("passes on what it may cost, and says when that's reached", async () => {
+    expect(JSON.parse((await run("echo", { maxCostUsd: 0.4 })).text).args).toContain("--max-budget-usd=0.4");
+    expect((await run("echo")).text).not.toContain("max-budget");
+    const session = { id: "11111111-2222-4333-8444-555555555555", costUsd: 0.1 };
+    const result = await run("dear", { maxCostUsd: 0.4, session });
+    expect(result).toMatchObject({ status: "stopped", costLimit: true, costUsd: 0.4 });
+    expect(result).not.toHaveProperty("sessionLost"); // it can go on in it
+  });
+
   it("turns every tool off for an agent with none", async () => {
     const none: ResolvedAgent = { ...agent, tools: { read: false, edit: false, shell: false, search: false, fetch: false, skills: false } };
     const { args } = JSON.parse((await run("echo", { agent: none })).text);

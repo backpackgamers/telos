@@ -22,8 +22,8 @@ build others until asked. Do keep every change from making them harder to add:
 - **The goal format, events and saved state are neutral.** Tools are `read`, `edit`,
   `shell`, `search` and `fetch`, and the runner translates them.
 - **What a vendor may not have is optional**, such as cost, turns and reopening a
-  session. Code that uses it must work without it. Limits count tokens, not cost, for
-  this reason.
+  session. Code that uses it must work without it. So the usual limit is
+  `maxTokens`, and a goal with `maxCostUsd` doesn't start on a vendor that can't limit cost.
 - **A runner refuses what it can't enforce.** Never loosen an agent's tools to fit a
   vendor.
 

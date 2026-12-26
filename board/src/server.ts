@@ -212,7 +212,7 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     case "PATCH /goals/:/limits": {
       const given = await body(req);
       const limits: Record<string, number | null> = {};
-      for (const name of ["maxRounds", "maxTokens", "maxMinutes"]) {
+      for (const name of ["maxRounds", "maxTokens", "maxMinutes", "maxCostUsd"]) {
         const value = given[name];
         if (value === undefined) continue;
         if (typeof value !== "number" && value !== null) throw new HttpError(400, `${name} must be a number, or null for no limit`);

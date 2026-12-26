@@ -40,6 +40,9 @@ export async function checkStart(goal: ResolvedGoal, runners: Record<string, Run
   ]);
   const problems = git && git.state !== "ready" ? [git.problem] : [];
   const warnings: string[] = [];
+  if (goal.guardrails.maxCostUsd !== undefined) {
+    for (const name of used) if (!runners[name]!.limitsCost) problems.push(`${name} can't limit cost, so leave out maxCostUsd: maxTokens works with every vendor`);
+  }
   used.forEach((name, i) => {
     const { state, problem, models, moreModels, account } = statuses[i]!;
     if (state !== "ready") return void (state !== "unknown" && problems.push(problem ?? `${name} isn't ready`));

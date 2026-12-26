@@ -5,7 +5,7 @@ import type { Tone } from "./rounds.ts";
 
 /** What a goal that reached a limit ran out of. "Stopped" is only for a goal you stopped. */
 function outOf(limit: string | undefined): string {
-  return limit === "rounds" ? "Out of rounds" : limit === "tokens" ? "Out of tokens" : limit === "minutes" ? "Out of time" : "Reached a limit";
+  return limit === "rounds" ? "Out of rounds" : limit === "tokens" ? "Out of tokens" : limit === "minutes" ? "Out of time" : limit === "cost" ? "Out of budget" : "Reached a limit";
 }
 
 /** How a goal that didn't pass came to rest: with no outcome, the board stopped while it ran. */

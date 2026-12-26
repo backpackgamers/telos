@@ -35,6 +35,8 @@ if (prompt === "echo") {
   result({ subtype: "error_during_execution", is_error: true, errors: ["No conversation found"], usage: {} });
 } else if (prompt === "api error") {
   result({ subtype: "error_during_execution", is_error: true, errors: ["overloaded"] });
+} else if (prompt === "dear") {
+  result({ subtype: "error_max_budget_usd", is_error: true, errors: ["Reached maximum budget"], total_cost_usd: 0.5 });
 } else if (prompt === "crash") {
   console.error("bad flag");
   process.exit(3);

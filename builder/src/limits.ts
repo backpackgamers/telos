@@ -3,7 +3,7 @@
 import { parseGoal } from "@telos/engine";
 import { editProject, projectSections } from "./project-edit.ts";
 
-const NAMES = ["maxRounds", "maxTokens", "maxMinutes"] as const;
+const NAMES = ["maxRounds", "maxTokens", "maxMinutes", "maxCostUsd"] as const;
 
 /** Null takes a limit away. Those left out stay as they are. */
 export type LimitChanges = { [name in (typeof NAMES)[number]]?: number | null };
@@ -14,7 +14,9 @@ export function setLimits(goalText: string, limits: LimitChanges): { ok: true; t
   for (const name of NAMES) {
     const value = limits[name];
     if (value === undefined || value === null) continue;
-    if (!Number.isInteger(value)) errors.push(`${name} must be a whole number`);
+    if (name === "maxCostUsd") {
+      if (!(value > 0)) errors.push(`${name} must be more than 0`);
+    } else if (!Number.isInteger(value)) errors.push(`${name} must be a whole number`);
     else if (value < 1) errors.push(`${name} must be at least 1`);
   }
   if (errors.length > 0) return { ok: false, errors };

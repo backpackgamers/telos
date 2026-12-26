@@ -931,15 +931,15 @@ function Outcome({ goal }: { goal: GoalDetail }) {
   }
 }
 
-/** Tokens, minutes and rounds against the goal's limits, as the engine counts them. */
+/** Tokens, minutes, rounds and cost against the goal's limits, as the engine counts them. */
 function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   const limits = goal.plan?.guardrails;
-  const [editing, setEditing] = useState<Record<"maxTokens" | "maxMinutes" | "maxRounds", string>>();
+  const [editing, setEditing] = useState<Record<"maxTokens" | "maxMinutes" | "maxRounds" | "maxCostUsd", string>>();
   const [errors, setErrors] = useState<string[]>();
   if (!limits || !goal.stats) return null;
   // Not while it runs, which started with these, nor once it's complete, which won't run again.
   const changeable = goal.status !== "running" && goal.status !== "waiting" && goal.column !== "complete";
-  const { maxTokens, maxMinutes, maxRounds } = limits;
+  const { maxTokens, maxMinutes, maxRounds, maxCostUsd } = limits;
   const save = async () => {
     if (!editing) return;
     const done = await send("PATCH", `/api/goals/${goal.id}/limits`, Object.fromEntries(Object.entries(editing).map(([name, value]) => [name, value === "" ? null : Number(value)])));
@@ -961,7 +961,7 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
       <header className="spread">
         <h3>Limits</h3>
         {changeable && !editing ? (
-          <button className="btn small" onClick={() => setEditing({ maxTokens: String(maxTokens ?? ""), maxMinutes: String(maxMinutes ?? ""), maxRounds: String(maxRounds ?? "") })}>
+          <button className="btn small" onClick={() => setEditing({ maxTokens: String(maxTokens ?? ""), maxMinutes: String(maxMinutes ?? ""), maxRounds: String(maxRounds ?? ""), maxCostUsd: String(maxCostUsd ?? "") })}>
             Change
           </button>
         ) : (
@@ -983,11 +983,12 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
                   ["maxTokens", "Tokens"],
                   ["maxMinutes", "Minutes"],
                   ["maxRounds", "Rounds a step"],
+                  ["maxCostUsd", "Cost in dollars"],
                 ] as const
               ).map(([name, label]) => (
                 <label className="field" key={name}>
                   <span>{label}</span>
-                  <input className="input" type="number" min={1} step={1} placeholder="No limit" value={editing[name]} onChange={(e) => setEditing({ ...editing, [name]: e.target.value })} />
+                  <input className="input" type="number" {...(name === "maxCostUsd" ? { min: 0.01, step: "any" } : { min: 1, step: 1 })} placeholder="No limit" value={editing[name]} onChange={(e) => setEditing({ ...editing, [name]: e.target.value })} />
                 </label>
               ))}
             </div>
@@ -1044,13 +1045,23 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
               </div>
             </div>
           )}
+          {maxCostUsd !== undefined && (
+            <div className="stat limit">
+              <span className="label">Cost</span>
+              <b>
+                {costText(goal.stats.costUsd ?? 0)}
+                <small>/ {costText(maxCostUsd)}</small>
+              </b>
+              {meter(goal.stats.costUsd ?? 0, maxCostUsd)}
+            </div>
+          )}
           {goal.stats?.turns !== undefined && (
             <div className="stat quiet">
               <span className="label">Turns</span>
               <b>{goal.stats.turns}</b>
             </div>
           )}
-          {goal.stats?.costUsd !== undefined && (
+          {maxCostUsd === undefined && goal.stats?.costUsd !== undefined && (
             <div className="stat quiet">
               <span className="label">Cost</span>
               <b>{costText(goal.stats.costUsd)}</b>

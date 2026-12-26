@@ -1,7 +1,7 @@
 // What a Copilot session used. Its log has each model call's tokens and cost as soon as
 // the call ends, but it's Copilot's own file and may change. So the runner says when to
 // expect a record, and a missing or unreadable one is an error: without them maxTokens
-// would stop nothing. The usage file is a documented output, written when a run ends.
+// and maxCostUsd would stop nothing. The usage file is a documented output, written when a run ends.
 // See docs/other-vendors.md, "How the runner reads usage".
 import { open, readFile } from "node:fs/promises";
 

@@ -55,6 +55,8 @@ export function copilotRunner({
   recordWaitMs = 10_000,
 }: CopilotOptions = {}): Runner {
   return {
+    limitsCost: true,
+
     async status() {
       const home = path.join(await mkdtemp(path.join(tmpdir(), TEMP)), HOME);
       try {
@@ -236,7 +238,7 @@ async function runCli(
     ...(status === "done" && reader.answer !== undefined && { answer: reader.answer }),
     ...(error && { error }),
     tokens: tokensOf(used, complete),
-    ...((complete || used.nanoAiu > 0) && { costUsd: used.nanoAiu / 1e11 }),
+    ...((complete || used.nanoAiu > 0) && { costUsd: costOf(used) }),
     turns: reader.calls.length,
     denied: reader.denied(),
     used: plus(session.used, used),
@@ -255,6 +257,8 @@ async function runCli(
     problem = why;
     killTree(child);
   };
+  // Not by --max-ai-credits: it takes no less than 30 credits, and counts a reopened session from its start.
+  let costLimit = false;
   const readLog = async () => {
     if (await log.read()) onEvent?.({ type: "tokens", tokens: tokensOf(log.used, false) });
     if (log.problem) stop(log.problem);
@@ -264,11 +268,17 @@ async function runCli(
   const timer = setInterval(() => {
     if (!idle) return;
     idle = false;
-    reading = readLog().finally(() => (idle = true));
+    reading = readLog()
+      .then(() => {
+        if (costLimit || request.maxCostUsd === undefined || costOf(log.used) < request.maxCostUsd) return;
+        costLimit = true;
+        killTree(child);
+      })
+      .finally(() => (idle = true));
     // The oldest call without a record.
     const since = reader.calls[log.calls];
     if (since !== undefined && performance.now() - since > recordWaitMs) {
-      stop(`can't read what Copilot used, so its token limit can't be kept: ${reader.saveError ?? `a model call isn't in ${logFile}`}`);
+      stop(`can't read what Copilot used, so its limits can't be kept: ${reader.saveError ?? `a model call isn't in ${logFile}`}`);
     }
   }, 100);
 
@@ -298,6 +308,8 @@ async function runCli(
     const used = whole ? minus(whole, session.used) : log.used;
     if (signal?.aborted) return result("stopped", used, whole !== undefined);
     if (problem) return result("failed", used, whole !== undefined, problem);
+    // Unless it had just finished.
+    if (costLimit && reader.exitCode !== 0) return { ...result("stopped", used, whole !== undefined), costLimit: true };
     if (reader.exitCode !== 0) return result("failed", used, whole !== undefined, reader.error ?? reader.saveError ?? ending);
     if (!whole && reader.calls.length > log.calls) return result("failed", used, false, `Copilot didn't say what the run used: there's no complete ${usageFile}`);
     return result("done", used, whole !== undefined);
@@ -306,6 +318,8 @@ async function runCli(
     signal?.removeEventListener("abort", onAbort);
   }
 }
+
+const costOf = ({ nanoAiu }: Used): number => nanoAiu / 1e11;
 
 const tokensOf = ({ input, output, cacheRead, cacheWrite }: Used, complete: boolean): Tokens => ({ input, output, cacheRead, cacheWrite, complete });
 
