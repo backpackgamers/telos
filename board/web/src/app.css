@@ -420,13 +420,14 @@ textarea.input.instructions { min-height: 220px; }
   .spread.branch-row > .branch-actions { flex: 1; grid-template-columns: 1fr repeat(3, 32px); }
 }
 .branch-work { padding: 0 10px 10px; }
-.files { display: grid; gap: 2px; }
+.files { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .file-row { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
 .file-row:hover, .file-row.open { background: var(--surface-hover); }
 .file-row .add { color: var(--status-success-text); }
 .file-row .del { color: var(--status-error-text); }
 .diff { font-family: ui-monospace, Consolas, monospace; font-size: 12px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.diff div { padding: 1px 10px; white-space: pre; }
+/* Long lines wrap, such as a paragraph in a README, rather than scroll sideways. */
+.diff div { padding: 1px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff .h { color: var(--text-secondary); background: var(--background); }
 .diff .a { background: color-mix(in srgb, var(--status-success) 14%, transparent); }
 .diff .d { background: color-mix(in srgb, var(--status-error) 14%, transparent); }
@@ -468,7 +469,6 @@ table.table td.small.muted { white-space: nowrap; }
 
 /* ---------- Narrower screens ---------- */
 .spread { flex-wrap: wrap; }
-.diff { overflow-x: auto; }
 .log span { overflow-wrap: anywhere; }
 input.input, select.input { max-width: 100%; }
 
