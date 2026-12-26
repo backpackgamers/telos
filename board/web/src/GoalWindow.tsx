@@ -1,6 +1,6 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { costText } from "@telos/engine/tokens";
 import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useOnReturn, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LimitChanges, type LoopSteps, type Result, type Choice } from "./api.ts";
 import { projectSections } from "@telos/builder/project-edit";
@@ -1169,67 +1169,83 @@ function Rounds({ goal, view, live }: { goal: GoalDetail; view: ReturnType<typeo
   const shown = picked ?? latestPart(view);
   const part = shown && view.steps.find((s) => s.id === shown.step)?.rounds.find((r) => r.round === shown.round)?.parts[shown.index];
   const step = shown && view.steps.find((s) => s.id === shown.step);
+  const again = view.steps.some((s) => s.rounds.length > 1);
 
   return (
-    <>
-      {view.steps.map((s, i) => (
-        <Fragment key={s.id}>
-          <section className={`panel${s.rounds.length === 0 ? " not-started" : ""}`}>
-            <header className="spread">
-              <h3>{view.steps.length > 1 ? `Step ${i + 1} of ${view.steps.length}: ${s.id}` : `Rounds of ${s.id}`}</h3>
-              {s.passed ? <Status tone="success">Passed</Status> : s.rounds.length === 0 && <Status tone="idle">Not started</Status>}
-            </header>
-            <div className="body">
-              <div className="rounds" style={{ "--parts": s.kinds.length } as React.CSSProperties}>
-                {s.rounds.length === 0 && <p className="muted small">It starts once the step before it passes.</p>}
-                {s.rounds.map((round) => (
-                  <div className="round" key={round.round}>
-                    <span className="round-n">{round.round}</span>
-                    {round.parts.map((p, index) =>
-                      p ? (
-                        <button
-                          key={index}
-                          className={`part${shown?.step === s.id && shown.round === round.round && shown.index === index ? " shown" : ""}`}
-                          onClick={() => setPicked({ step: s.id, round: round.round, index })}
-                        >
-                          <span className="part-head">
-                            <Who kind={p.kind} who={p.who} />
-                            {p.busy ? (
-                              <span className="row">
-                                <Loader tone={p.tone} />
-                                <Status tone={p.tone} plain>
-                                  {p.status}
-                                </Status>
-                              </span>
-                            ) : (
-                              <Status tone={p.tone}>{p.status || "—"}</Status>
-                            )}
-                          </span>
-                          {p.nums.length > 0 && <span className="nums">{p.nums.join(" · ")}</span>}
-                        </button>
-                      ) : (
-                        <div key={index} className="part future">
-                          <span className="part-head">
-                            <Who kind={s.kinds[index]!} who={s.whos[index] ?? ""} />
-                          </span>
-                          <span className="nums">{live && round === s.rounds.at(-1) ? "Not yet" : "Not reached"}</span>
-                        </div>
-                      ),
-                    )}
+    <section className="panel">
+      <header>
+        <h3>Steps</h3>
+      </header>
+      <div className="body">
+        {/* Numbered, as on the Goal tab. Rounds are rows, in order: only phones, where a round's parts are stacked, say which is which. */}
+        <div className="flow">
+          {view.steps.map((s, i) => {
+            const at = s.passed ? "passed" : s.rounds.length === 0 ? "not-started" : live ? "now" : "";
+            return (
+              <section key={s.id} className={`flow-step ${at}`} aria-label={`Step ${i + 1}: ${s.id}${s.passed ? ", passed" : ""}`}>
+                <span className="round-n" title={s.passed ? "Passed" : undefined}>{i + 1}</span>
+                <div className="stack">
+                  <div className="row">
+                    <b>{s.id}</b>
+                    {s.rounds.length === 0 && <Status tone="idle">Not started</Status>}
                   </div>
-                ))}
-              </div>
-            </div>
-          </section>
-          {/* Under its own step, so it's clear which step's round it is. */}
-          {part && step?.id === s.id && shown && (
-            <PartDetail part={part} title={`${view.steps.length > 1 ? `${s.id} · round` : "Round"} ${shown.round} · ${part.kind}`}>
-              {goal.plan?.branch && part.kind === "work" && <RoundChanges key={`${s.id} ${shown.round}`} goal={goal} step={s.id} round={shown.round} busy={part.busy} />}
-            </PartDetail>
-          )}
-        </Fragment>
-      ))}
-    </>
+                  {s.rounds.length === 0 ? (
+                    <p className="muted small">It starts once the step before it passes.</p>
+                  ) : (
+                    <div className="rounds" style={{ "--parts": s.kinds.length } as React.CSSProperties}>
+                      {s.rounds.map((round) => (
+                        <div className="round" key={round.round} role="group" aria-label={`Round ${round.round}`}>
+                          {again && <span className="round-label">Round {round.round}</span>}
+                          {round.parts.map((p, index) =>
+                            p ? (
+                              <button
+                                key={index}
+                                className={`part ${p.tone}${shown?.step === s.id && shown.round === round.round && shown.index === index ? " shown" : ""}`}
+                                title={p.status}
+                                onClick={() => setPicked({ step: s.id, round: round.round, index })}
+                              >
+                                <span className="part-head">
+                                  <Who kind={p.kind} who={p.who} />
+                                  {p.busy ? (
+                                    <span className="row">
+                                      <Loader tone={p.tone} />
+                                      <Status tone={p.tone} plain>
+                                        {p.status}
+                                      </Status>
+                                    </span>
+                                  ) : (
+                                    // One that went well is only green at its edge, so the others stand out.
+                                    p.tone !== "success" && <Status tone={p.tone}>{p.status || "—"}</Status>
+                                  )}
+                                </span>
+                                {p.nums.length > 0 && <span className="nums">{p.nums.join(" · ")}</span>}
+                              </button>
+                            ) : (
+                              <div key={index} className="part future">
+                                <span className="part-head">
+                                  <Who kind={s.kinds[index]!} who={s.whos[index] ?? ""} />
+                                </span>
+                                <span className="nums">{live && round === s.rounds.at(-1) ? "Not yet" : "Not reached"}</span>
+                              </div>
+                            ),
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {/* Under its own step, so it's clear which step's round it is. */}
+                  {part && step?.id === s.id && shown && (
+                    <PartDetail part={part} title={`Round ${shown.round} · ${part.kind}`}>
+                      {goal.plan?.branch && part.kind === "work" && <RoundChanges key={`${s.id} ${shown.round}`} goal={goal} step={s.id} round={shown.round} busy={part.busy} />}
+                    </PartDetail>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    </section>
   );
 }
 

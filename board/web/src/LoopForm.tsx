@@ -24,12 +24,15 @@ export function LoopForm({ text, onChange, onText }: { text: string; onChange: (
   return (
     <div className="stack">
       <span className="hint">
-        Steps run in order. In each, an agent works, then the gates judge it in order. The first that doesn't pass sends the work back for another round. Agents are named by role: each goal picks who plays it.
+        Steps run in order. In each, an agent works, then the gates judge it in order. The first that doesn't pass sends the work back for another round. Agents are named by role: each goal picks who plays it. A step's name is small letters, digits and -.
       </span>
-      {steps.map((step, i) => (
-        // By its place: its name changes as it's typed.
-        <Step key={i} text={text} onChange={onChange} step={step} index={i} count={steps.length} />
-      ))}
+      {/* As the goal form shows a loop, but with a step's parts one under another, for the room to type. */}
+      <div className="flow">
+        {steps.map((step, i) => (
+          // By its place: its name changes as it's typed.
+          <Step key={i} text={text} onChange={onChange} step={step} index={i} count={steps.length} />
+        ))}
+      </div>
       <button type="button" className="btn" style={{ justifySelf: "start" }} onClick={() => onChange(addStep(text))}>
         + Step
       </button>
@@ -41,37 +44,34 @@ function Step({ text, onChange, step, index, count }: { text: string; onChange: 
   const edit = (change: Parameters<typeof editStep>[2]) => onChange(editStep(text, index, change));
   const gates: LoopList = { gatesOf: index };
   return (
-    <section className="card stack" aria-label={`Step ${index + 1}`}>
-      <div className="spread">
-        <span className="round-n">{index + 1}</span>
-        <Arrange text={text} onChange={onChange} list="steps" index={index} count={count} what={`step ${step.id || index + 1}`} />
-      </div>
-      <div className="row wrap" style={{ alignItems: "start" }}>
-        <label className="field" style={{ flex: "1 1 160px" }}>
-          <span>Step</span>
-          <input className="input mono" value={step.id} onChange={(e) => edit({ id: e.target.value })} placeholder="build" spellCheck={false} />
-          <span className="hint">Small letters, digits and -</span>
-        </label>
-        <label className="field" style={{ flex: "1 1 160px" }}>
-          <span>Who works</span>
-          <input className="input mono" value={step.agent} onChange={(e) => edit({ agent: e.target.value })} placeholder="coder" spellCheck={false} />
-          <span className="hint">A role</span>
-        </label>
-      </div>
-      <Prompt value={step.prompt} onChange={(prompt) => edit({ prompt })} hint="What this step does about the objective, which every agent gets too." />
+    <section className="flow-step" aria-label={`Step ${index + 1}`}>
+      <span className="round-n">{index + 1}</span>
       <div className="stack tight">
-        <h4>Gates, in order</h4>
-        {step.gates.length === 0 && <span className="hint">None: the step is done when the agent is.</span>}
-        {step.gates.map((gate, g) => (
-          <div className="tool-line" key={g}>
-            <div className="spread">
-              <Status tone={GATES[gate.type][0]}>{GATES[gate.type][1]}</Status>
-              <Arrange text={text} onChange={onChange} list={gates} index={g} count={step.gates.length} what={`gate ${g + 1}, ${GATES[gate.type][1]}`} />
-            </div>
-            <Gate gate={gate} onChange={(change) => onChange(editGate(text, index, g, change))} />
+        <div className="row step-name">
+          <input className="input mono" aria-label="Step's name" title="Its name: small letters, digits and -" value={step.id} onChange={(e) => edit({ id: e.target.value })} placeholder="build" spellCheck={false} />
+          <Arrange text={text} onChange={onChange} list="steps" index={index} count={count} what={`step ${step.id || index + 1}`} />
+        </div>
+        <div className="flow-parts stacked">
+          <div className="flow-part does working">
+            <Status tone="working">{step.agent || "an agent"} works</Status>
+            <label className="field">
+              <span>Who works</span>
+              <input className="input mono" value={step.agent} onChange={(e) => edit({ agent: e.target.value })} placeholder="coder" spellCheck={false} />
+            </label>
+            <Prompt value={step.prompt} onChange={(prompt) => edit({ prompt })} hint="What this step does about the objective, which every agent gets too." />
           </div>
-        ))}
+          {step.gates.map((gate, g) => (
+            <div className={`flow-part does ${GATES[gate.type][0]}`} key={g}>
+              <div className="spread">
+                <Status tone={GATES[gate.type][0]}>{gate.type === "review" && gate.agent ? `review by ${gate.agent}` : GATES[gate.type][1]}</Status>
+                <Arrange text={text} onChange={onChange} list={gates} index={g} count={step.gates.length} what={`gate ${g + 1}, ${GATES[gate.type][1]}`} />
+              </div>
+              <Gate gate={gate} onChange={(change) => onChange(editGate(text, index, g, change))} />
+            </div>
+          ))}
+        </div>
         <div className="row wrap">
+          <span className="hint">{step.gates.length === 0 ? "No gates: the step is done when the agent is. Add" : "Add a gate"}</span>
           {(Object.keys(GATES) as LoopGate["type"][]).map((type) => (
             <button type="button" className="btn small" key={type} onClick={() => onChange(addGate(text, index, type))}>
               + {GATES[type][1][0]!.toUpperCase() + GATES[type][1].slice(1)}
