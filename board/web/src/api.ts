@@ -117,26 +117,36 @@ export function choiceText(choice: Choice): string {
  * Server-sent events from `url`, to `onMessage`. Each connection starts with a snapshot.
  * EventSource reconnects by itself when a connection drops, but gives up for good on an
  * error response, as Vite's proxy sends while the board is down: then it's opened again.
+ * A tab that's hidden closes it until it's shown: a browser has six connections to a
+ * site, for all its tabs together, and with those taken the next tab doesn't load.
  */
 function useStream(url: string | undefined, onMessage: (data: Record<string, unknown>) => void): boolean {
   const [connected, setConnected] = useState(false);
   useEffect(() => {
     if (!url) return;
-    let source: EventSource;
+    let source: EventSource | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const close = () => {
+      clearTimeout(timer);
+      source?.close();
+      source = undefined;
+    };
     const open = () => {
-      source = new EventSource(url);
+      close();
+      if (document.hidden) return;
+      const opened = (source = new EventSource(url));
       source.onopen = () => setConnected(true);
       source.onerror = () => {
         setConnected(false);
-        if (source.readyState === EventSource.CLOSED) timer = setTimeout(open, 3000);
+        if (opened.readyState === EventSource.CLOSED) timer = setTimeout(open, 3000);
       };
       source.onmessage = (message: MessageEvent<string>) => onMessage(JSON.parse(message.data) as Record<string, unknown>);
     };
     open();
+    document.addEventListener("visibilitychange", open);
     return () => {
-      clearTimeout(timer);
-      source.close();
+      document.removeEventListener("visibilitychange", open);
+      close();
     };
     // onMessage only sets state, so a new one needn't reconnect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
