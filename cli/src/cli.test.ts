@@ -310,6 +310,102 @@ it("has --archive only for run and resume", async () => {
   expect((await run(["check", "goals/demo.yaml", "--archive"])).output).toContain("--archive is for telos run and telos resume");
 });
 
+describe("telos changes", () => {
+  const git = (...args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: at("app"), encoding: "utf8" });
+
+  it("shows what a goal's branch changed, before and after it's merged", async () => {
+    expect(await run(["changes", "goals/demo.yaml"])).toEqual({ code: 2, output: `There's no branch goals/demo in ${at("app")}: the goal hasn't started, or the branch was deleted.` });
+
+    const act = (request: RunRequest) => (writeFileSync(path.join(request.cwd, "a.txt"), "b\u001b[2J\n"), writeFileSync(path.join(request.cwd, "logo.png"), Buffer.from([0, 1, 2])), coder(request));
+    const ran = await run(["run", "goals/demo.yaml"], { answers: ["y"], act });
+    expect(ran.output).toContain("  See it:    telos changes goals/demo.yaml\n");
+    // Later work on main isn't the goal's.
+    write("app/later.txt", "later");
+    git("add", ".");
+    git("commit", "-q", "-m", "later");
+
+    const { code, output } = await run(["changes", "goals/demo.yaml"]);
+    expect(code, output).toBe(0);
+    expect(output).toMatch(/^goals\/demo: 1 commit that main doesn't have\n\n  M  a\.txt     \+1 -1\n  A  logo\.png  binary\n  A  made\.txt  \+\d+ -0\n3 files, \+\d+ -1\n\nSee the diffs:  telos changes goals\/demo\.yaml --diff$/);
+
+    const diffs = await run(["changes", "demo.yaml", "--diff", "--workspace", "../app"], { cwd: at("goals") });
+    expect(diffs.output).toContain("diff --git a/a.txt b/a.txt");
+    expect(diffs.output).toContain("\n-a\n");
+    expect(diffs.output).toContain("\n+b\n");
+    expect(diffs.output).not.toMatch(/\u001b/);
+
+    git("merge", "-q", "--no-edit", "goals/demo");
+    expect((await run(["changes", "goals/demo.yaml"])).output).toBe("goals/demo: main has all of it, so there's nothing to show");
+  });
+
+  it("shows a goal that's partway, with what isn't committed", async () => {
+    await run(["run", "goals/demo.yaml"]); // waits for an approval
+    writeFileSync(at("worktrees/app-goals-demo/mine.txt"), "mine");
+    git("merge", "-q", "goals/demo");
+    const { output } = await run(["changes", "goals/demo.yaml"]);
+    // Its progress says where it started, so what's merged still shows.
+    expect(output).toContain("goals/demo: all of it is in main\n\n  A  made.txt");
+    expect(output).toContain(`Not committed, in ${at("worktrees", "app-goals-demo")}:\n  mine.txt`);
+  });
+
+  it("says why there's nothing to compare", async () => {
+    write("goals/demo.yaml", GOAL.replace("  base: main\n", ""));
+    expect(await run(["changes", "goals/demo.yaml"])).toMatchObject({ code: 2, output: expect.stringContaining("doesn't say what that was made from") });
+    write("goals/demo.yaml", GOAL.replace("isolation: worktree\n  branch: goals/demo\n  base: main", "isolation: none"));
+    expect(await run(["changes", "goals/demo.yaml"])).toMatchObject({ code: 2, output: expect.stringContaining("works in the folder itself") });
+    expect((await run(["check", "goals/demo.yaml", "--diff"])).output).toContain("--diff isn't for telos check");
+  });
+});
+
+describe("telos merge and push", () => {
+  const git = (...args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: at("app"), encoding: "utf8" });
+
+  it("merges a goal that passed, once the folder is ready for it", async () => {
+    const waiting = await run(["run", "goals/demo.yaml"]);
+    expect(waiting.code).toBe(3);
+    expect(await run(["merge", "goals/demo.yaml"])).toMatchObject({ code: 2, output: expect.stringContaining("hasn't passed") });
+    expect(git("branch", "--no-merged", "main")).toContain("goals/demo");
+    const passed = await run(["resume", "goals/demo.yaml"], { answers: ["y"] });
+    expect(passed.output).toContain("  Merge it:  telos merge goals/demo.yaml\n  Push it:   telos push goals/demo.yaml");
+
+    write("app/a.txt", "mine");
+    expect(await run(["merge", "goals/demo.yaml"])).toMatchObject({ code: 1, output: expect.stringMatching(/^Nothing was merged in .*uncommitted changes on main.*\n  a\.txt$/) });
+    git("checkout", "-q", "a.txt");
+
+    writeFileSync(at("worktrees/app-goals-demo/mine.txt"), "mine");
+    const merged = await run(["merge", "goals/demo.yaml"]);
+    expect(merged.code, merged.output).toBe(0);
+    expect(merged.output).toContain("Merged goals/demo into main: 1 commit. Nothing was pushed.");
+    expect(merged.output).toContain("  mine.txt\nThat isn't in main.");
+    expect(existsSync(at("app/made.txt"))).toBe(true);
+
+    rmSync(at("worktrees/app-goals-demo/mine.txt"));
+    const again = await run(["merge", "goals/demo.yaml"]);
+    expect(again.output).toBe(`main has all of goals/demo already.\n\nClean up:\n  git -C "${at("app")}" worktree remove "${at("worktrees", "app-goals-demo")}"\n  git -C "${at("app")}" branch -d goals/demo`);
+  });
+
+  it("says which files conflict, and leaves the folder as it was", async () => {
+    await run(["run", "goals/demo.yaml"], { answers: ["y"] });
+    write("app/made.txt", "mine");
+    git("add", ".");
+    git("commit", "-q", "-m", "mine");
+    expect(await run(["merge", "goals/demo.yaml"])).toMatchObject({ code: 1, output: expect.stringMatching(/conflicts.*\n  made\.txt$/) });
+    expect(git("status", "--porcelain")).toBe("");
+  });
+
+  it("pushes a goal that passed", async () => {
+    await run(["run", "goals/demo.yaml"]);
+    expect(await run(["push", "goals/demo.yaml"])).toMatchObject({ code: 2, output: expect.stringContaining("hasn't passed") });
+    await run(["resume", "goals/demo.yaml"], { answers: ["y"] });
+    expect(await run(["push", "goals/demo.yaml"])).toMatchObject({ code: 1, output: expect.stringContaining("no remote to push to") });
+    git("init", "-q", "--bare", at("remote.git"));
+    git("remote", "add", "origin", at("remote.git"));
+    expect(await run(["push", "goals/demo.yaml"])).toEqual({ code: 0, output: "Pushed goals/demo to origin." });
+    expect(git("ls-remote", "--heads", "origin")).toMatch(/refs\/heads\/goals\/demo\n$/);
+    expect((await run(["push", "goals/demo.yaml", "--diff"])).output).toContain("--diff isn't for telos push");
+  });
+});
+
 it("doesn't run a goal twice at once", async () => {
   let second: Awaited<ReturnType<typeof run>> | undefined;
   const { code } = await run(["run", "goals/demo.yaml"], {

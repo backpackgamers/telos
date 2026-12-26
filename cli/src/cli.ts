@@ -7,6 +7,7 @@ import { checkSetup, checkStart, expandHome, parseGoal, resolveGoal, runGoal, ty
 import { build } from "./build.ts";
 import { buildErrorText, configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
 import { startBoard } from "./board.ts";
+import { branchOf, changesText, merge, push } from "./branch.ts";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
 import { update } from "./update.ts";
 import { clean, indent, painter, progress, tokensText, usageText } from "./show.ts";
@@ -38,6 +39,9 @@ const HELP = `telos: build and run goals, described in YAML files.
   telos resume <file>   Go on with a goal that stopped. Reads the file again, so you
                         can change it first; steps that passed stay passed
   telos check <file>    Check the goal, its agents and its skills, without running it
+  telos changes <file>  Show what the goal's branch changed
+  telos merge <file>    Merge the branch of a goal that passed into its base, here only
+  telos push <file>     Push the branch of a goal that passed, for a pull request
   telos doctor          Check that git, Claude Code and Copilot are installed, signed
                         in and have a plan that can run agents. Uses no tokens
   telos board           Run goals on a board, in your browser. Ctrl+C stops it
@@ -55,6 +59,10 @@ Options for run, resume and check
   --archive             With run or resume: once the goal passes, keep what each agent
                         was told, its skills and the events, in ~/.telos/history
 
+Options for changes, merge and push
+  --diff                With changes: show the diffs, not just the files
+  --workspace <folder>  As it was run with
+
 Options for board
   --port <number>       Where it is (default: 4380, or TELOS_BOARD_PORT)
   --no-open             Don't open the browser
@@ -71,14 +79,16 @@ Options for build
 
 Ctrl+C stops a run and keeps its work, to resume later. Twice quits at once.
 
-Exit codes: 0 passed, 1 didn't pass, 2 a mistake in the command or the goal,
-3 waiting for your answer or approval, 130 stopped.`;
+Exit codes: 0 passed, 1 didn't pass, merge or push, 2 a mistake in the command or
+the goal, 3 waiting for your answer or approval, 130 stopped.`;
 
 /** The folder telos is installed from. */
 const ROOT = path.join(import.meta.dirname, "../..");
 
 const BUILD_OPTIONS = ["project", "team", "loop", "objective", "force"];
 const RUN_OPTIONS = ["workspace", "worktrees", "new", "verbose", "archive"];
+
+const BRANCH_OPTIONS: Record<string, string[]> = { changes: ["workspace", "diff"], merge: ["workspace"], push: ["workspace"] };
 
 const BOARD_OPTIONS = ["port", "no-open"];
 
@@ -109,6 +119,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
         new: { type: "boolean", default: false },
         verbose: { type: "boolean", default: false },
         archive: { type: "boolean", default: false },
+        diff: { type: "boolean", default: false },
         project: { type: "string" },
         team: { type: "string" },
         loop: { type: "string" },
@@ -128,8 +139,8 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     print(HELP);
     return values.help ? PASSED : MISTAKE;
   }
-  if (!["run", "resume", "check", "build", "config", "doctor", "update", "board"].includes(command)) return mistake(`unknown command "${command}"\nSee telos --help`);
-  const allowed = command === "build" ? BUILD_OPTIONS : command === "board" ? BOARD_OPTIONS : ["run", "resume", "check"].includes(command) ? RUN_OPTIONS : [];
+  if (!["run", "resume", "check", "changes", "merge", "push", "build", "config", "doctor", "update", "board"].includes(command)) return mistake(`unknown command "${command}"\nSee telos --help`);
+  const allowed = command === "build" ? BUILD_OPTIONS : command === "board" ? BOARD_OPTIONS : ["run", "resume", "check"].includes(command) ? RUN_OPTIONS : (BRANCH_OPTIONS[command] ?? []);
   const misplaced = parsed.tokens.find((t) => t.kind === "option" && !allowed.includes(t.name));
   if (misplaced?.kind === "option") return mistake(`--${misplaced.name} isn't for telos ${command}\nSee telos --help`);
 
@@ -190,13 +201,35 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   const goalDir = path.dirname(goalFile);
   const workspacePath = values.workspace !== undefined ? path.resolve(terminal.cwd, values.workspace) : undefined;
 
-  const savedIn = runFolder(terminal.runsDir, goalFile, workspacePath ?? path.resolve(goalDir, parsedGoal.goal.workspace.path ?? ""));
+  const folder = workspacePath ?? path.resolve(goalDir, parsedGoal.goal.workspace.path ?? "");
+  const savedIn = runFolder(terminal.runsDir, goalFile, folder);
   const again = `${file}${values.workspace !== undefined ? ` --workspace "${values.workspace}"` : ""}`;
+  if (command === "changes") {
+    // Progress that can't be read only means not knowing where the goal started.
+    const its = branchOf(parsedGoal.goal, folder, await loadRun(savedIn).catch(() => undefined));
+    if (!its.ok) return mistake(its.error);
+    const shown = await changesText(its.branch, { diff: values.diff, again, paint });
+    if (!shown.ok) return mistake(shown.error);
+    print(shown.text);
+    return PASSED;
+  }
   let before: Run | undefined;
   try {
     before = await loadRun(savedIn);
   } catch (err) {
+    if (command === "merge" || command === "push") return mistake(`couldn't read how far this goal was, so whether it passed: ${messageOf(err)}`);
     if (!values.new) return mistake(`couldn't read how far this goal was: ${messageOf(err)}\nStart over with: telos run ${again} --new`);
+  }
+  if (command === "merge" || command === "push") {
+    const its = branchOf(parsedGoal.goal, folder, before);
+    if (!its.ok) return mistake(its.error);
+    if (before) {
+      if (isRunning(before)) return mistake(`This goal is running, in process ${before.pid}: ${command} it once it has passed.`);
+      return mistake(`This goal hasn't passed, so ${command} it yourself with git if you want it as it is: it's on ${its.branch.branch}, in ${folder}.\n  Go on:  telos resume ${again}`);
+    }
+    const done = await (command === "merge" ? merge : push)(its.branch);
+    print(done.ok ? done.text : paint("red", done.error));
+    return done.ok ? PASSED : NOT_PASSED;
   }
   if (before && command !== "check" && isRunning(before)) {
     return mistake(`This goal is running already, in process ${before.pid}. Wait for it, or stop it first.`);
@@ -260,7 +293,10 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   if (result.status !== "passed" && result.summary) print(`\nThe agent's last words:\n\n${indent(clean(result.summary))}\n`);
   print(`${usageText(result)}\n${tokensText(result.tokens)}\n${result.minutes.toFixed(1)} minutes`);
   if (result.eventError) print(`\nSome of what happened couldn't be shown: ${clean(result.eventError)}`);
-  const next = whatNext(goal, result);
+  // From the file: a resumed goal's branch is there already, so what's resolved has no base.
+  const { workspace } = parsedGoal.goal;
+  const hasBase = workspace.isolation === "worktree" && workspace.base !== undefined;
+  const next = whatNext(goal, result, hasBase ? again : undefined);
   if (next) print(`\n${next}`);
   if (archived) print(`${next ? "" : "\n"}  Its runs:  ${archived}`);
   if (result.status !== "passed" && last) {
@@ -346,16 +382,18 @@ async function answer({ agent, name, question, signal }: QuestionRequest, print:
   return given;
 }
 
-function whatNext(goal: ResolvedGoal, result: GoalResult): string | undefined {
+/** `again` is the goal as it was given, for the telos commands that need its branch's base. Without a base, it gives git's. */
+function whatNext(goal: ResolvedGoal, result: GoalResult, again: string | undefined): string | undefined {
   const { workspace } = goal;
   if (!result.path || workspace.isolation !== "worktree") return undefined;
   const git = `git -C "${workspace.path}"`;
   const lines = [
     `The work is on branch ${workspace.branch}, in ${result.path}`,
-    `  See it:    ${git} diff ${workspace.startCommit.slice(0, 10)}...${workspace.branch}`,
+    `  See it:    ${again === undefined ? `${git} diff ${workspace.startCommit.slice(0, 10)}...${workspace.branch}` : `telos changes ${again}`}`,
   ];
   if (result.status === "passed") {
-    lines.push(`  Merge it:  ${git} merge ${workspace.branch}`, `  Clean up:  ${git} worktree remove "${result.path}"`);
+    if (again === undefined) lines.push(`  Merge it:  ${git} merge ${workspace.branch}`, `  Clean up:  ${git} worktree remove "${result.path}"`);
+    else lines.push(`  Merge it:  telos merge ${again}`, `  Push it:   telos push ${again}`);
   }
   return lines.join("\n");
 }

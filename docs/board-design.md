@@ -555,9 +555,9 @@ use the board. `pnpm dev` restarts it when the code changes, which interrupts a 
 running, so check that none is before editing.
 
 **Next:** nothing is chosen. Suggested: use it for real work first, which covers what hasn't been
-tried, below. Then Waiting (item 1), once there are several projects; the CLI's commands (item 3);
-or keeping detail for a while (item 2), once the database is big: it was about 6 MB on
-2026-12-25. Which files an agent may change (item 4) was put off that day.
+tried, below. Then Waiting (item 1), once there are several projects; or keeping
+detail for a while (item 2), once the database is big: it was about 6 MB on
+2026-12-25. Which files an agent may change (item 3) was put off that day.
 
 **Not tried yet:**
 
@@ -619,13 +619,8 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 2. Keep detail for a while, as a setting: drop old goals' events and prompts, but keep their
    summaries. Forever unless you change it, since what's dropped can't be brought back.
 
-**The CLI:**
-3. `telos changes`, `telos merge` and `telos push`, for a goal run from the command
-    line, with `@telos/git`'s `branchChanges`, `mergeBranch` and `pushBranch`, as the
-    board does. And a project's branch, with the builder's `switchProject`.
-
 **Agents:**
-4. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
+3. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
     `edit: ["docs/**", "!docs/legal/**"]`: files, folders and wildcards. A plain `edit` stays the
     whole project. Suggested, in two parts:
     - **The vendor's own rule** stops the edit as it's tried: Claude Code's `Edit(docs/**)`, and

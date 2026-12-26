@@ -56,13 +56,16 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 telos check my-goal.yaml   # is it right? Uses no tokens
 telos run my-goal.yaml     # run it
 telos resume my-goal.yaml  # go on after it stopped, failed or reached a limit
+telos changes my-goal.yaml # what its branch changed. Add --diff for the diffs
+telos merge my-goal.yaml   # once it passed: merge its branch into its base
+telos push my-goal.yaml    # or push it, for a pull request
 telos --help
 ```
 
 A run shows what the agents do, asks for your approval where the goal says so, and asks
 you when an agent needs something only you know. It ends with what it used, and the
-commands to see, merge and clean up the work. The estimated cost is what the tokens would
-cost through the API, not a bill. Nothing is merged or pushed for you. **Ctrl+C** stops a run and keeps its work so far. You can change the goal file
+commands to see, merge and push the work. The estimated cost is what the tokens would
+cost through the API, not a bill. Nothing is merged or pushed until you say so. **Ctrl+C** stops a run and keeps its work so far. You can change the goal file
 before you resume it. Progress and worktrees are kept in `~/.telos`. Each goal's progress
 is in a folder in `~/.telos/runs`, with every event in `events.jsonl` and a folder for
 each agent run: what the agent was told (`prompt.md` and `instructions.md`), and the
