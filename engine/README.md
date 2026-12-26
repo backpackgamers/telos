@@ -152,7 +152,7 @@ name like `backend:api-style` comes from a plugin instead.
 - **The engine never deletes them.** That's for the caller, once it won't resume the
   goal, after `forgetGoal`, which deletes the session of an agent still waiting for an
   answer. The `telos` command keeps them next to the goal's progress, in
-  `~/.telos/runs/<goal>-<id>/`, and deletes them when the goal passes, unless it's run
+  `~/.telos/runs/cli/<goal>-<id>/`, and deletes them when the goal passes, unless it's run
   with `--archive`.
 - **An agent that goes on after an answer keeps its folder**, when its session is
   reopened. What it's told then is added as `prompt-2.md`, and so on. Its copies aren't

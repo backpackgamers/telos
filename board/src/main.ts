@@ -18,7 +18,7 @@ mkdirSync(home, { recursive: true });
 /** While it runs, so `telos update` doesn't change its files under it. */
 const runningFile = path.join(home, "board.json");
 const store = new Store(path.join(home, "board.db"));
-const board = new Board({ store, workDir: path.join(home, "work"), worktreesDir: path.join(home, "worktrees"), configDir: home });
+const board = new Board({ store, runsDir: path.join(home, "runs", "board"), worktreesDir: path.join(home, "worktrees"), configDir: home });
 const server = createBoardServer(board, {
   pageDir: path.join(import.meta.dirname, "../dist"),
   ...(args["dev-page"] && { devPage: args["dev-page"] }),

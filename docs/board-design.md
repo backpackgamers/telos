@@ -55,7 +55,7 @@ A repo can have its own agents and loops, in `.telos/agents` and `.telos/loops`.
 | Agents, loops | `agents/` and `loops/` files | You write them, edit them in an editor, keep them in git, and share them |
 | Projects | `board.db`, as Project YAML text | They hold this machine's repo paths, so they aren't for sharing (see Open questions) |
 | Goals, from Backlog on | `board.db` | Searchable, and backed up with the rest |
-| A goal's agent runs | `work/<goal-id>/` | The engine writes the agent's files there, and the agent reads its skills from it |
+| A goal's agent runs | `runs/board/<goal-id>/` | The engine writes the agent's files there, and the agent reads its skills from it |
 | What each agent was told | `board.db` | The events have it, so the folder is deleted once the goal is complete |
 | The work itself | The project's repo and worktrees, or its folder when it doesn't use git | Code belongs in git, but not every project is code |
 
@@ -418,7 +418,7 @@ file no longer lists everything an agent gets.
    - `save` writes the progress.
    - `answer` and `approve` wait for a person on the board, with the agent's session
      still open.
-   - `agentRunsDir` is `work/<goal-id>/`, and `worktreesDir` the board's worktrees.
+   - `agentRunsDir` is `runs/board/<goal-id>/`, and `worktreesDir` the board's worktrees.
    - `signal` is what **Stop** aborts.
 4. **The end.** The board stores the result. Once the goal is complete it deletes the
    working folder: the events have what the agents were told.

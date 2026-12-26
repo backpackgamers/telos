@@ -67,7 +67,7 @@ you when an agent needs something only you know. It ends with what it used, and 
 commands to see, merge and push the work. The estimated cost is what the tokens would
 cost through the API, not a bill. Nothing is merged or pushed until you say so. **Ctrl+C** stops a run and keeps its work so far. You can change the goal file
 before you resume it. Progress and worktrees are kept in `~/.telos`. Each goal's progress
-is in a folder in `~/.telos/runs`, with every event in `events.jsonl` and a folder for
+is in a folder in `~/.telos/runs/cli`, with every event in `events.jsonl` and a folder for
 each agent run: what the agent was told (`prompt.md` and `instructions.md`), and the
 skills it could read. It's deleted when the goal passes, unless you run it with
 `--archive`: then it's moved to `~/.telos/history`, with how it ended in `result.json`.

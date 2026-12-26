@@ -71,7 +71,7 @@ export class TestBoard {
 
   /** Another board on the same database, as after a restart. */
   newBoard(): Board {
-    return new Board({ store: this.store, workDir: this.at("work"), worktreesDir: this.at("worktrees"), configDir: this.at("config"), runners: this.#runners, openFolder: async (folder, where) => void this.opened.push(`${where} ${folder}`) });
+    return new Board({ store: this.store, runsDir: this.at("runs"), worktreesDir: this.at("worktrees"), configDir: this.at("config"), runners: this.#runners, openFolder: async (folder, where) => void this.opened.push(`${where} ${folder}`) });
   }
 
   /** A project for app/, and a goal in it that's ready to start. Returns their ids. */

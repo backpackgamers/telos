@@ -60,7 +60,7 @@ describe("projects", () => {
     t.board.stop(id);
     await t.until(id, "stopped");
     expect(await t.board.deleteProject(projectId)).toEqual({ ok: true });
-    expect(existsSync(t.at("work", id))).toBe(false);
+    expect(existsSync(t.at("runs", id))).toBe(false);
     expect(await t.board.goals()).toEqual([]);
   });
 });
@@ -216,7 +216,7 @@ describe("goals", () => {
     const nows = updates.flatMap((u) => (u.type === "goal" && u.goal.now ? [u.goal.now] : []));
     expect(nows).toContainEqual({ step: "build", round: 1, maxRounds: 3, doing: "coder working", tone: "working" });
     expect(readFileSync(t.at("worktrees/app-goals-make-it-work/made.txt"), "utf8")).toContain("Make it work.");
-    expect(existsSync(t.at("work", id))).toBe(false); // it can't be resumed, and its events have what its agents were told
+    expect(existsSync(t.at("runs", id))).toBe(false); // it can't be resumed, and its events have what its agents were told
   });
 
   it("get a name and branch nothing else uses", async () => {
@@ -617,9 +617,9 @@ describe("a passed goal", () => {
     await t.board.moveGoal(other.id, "ready");
     await t.until(other.id, "waiting");
     await t.board.moveGoal(other.id, "stopped");
-    expect(existsSync(t.at("work", other.id))).toBe(true); // it could be resumed
+    expect(existsSync(t.at("runs", other.id))).toBe(true); // it could be resumed
     expect(await t.board.deleteGoal(other.id)).toEqual({ ok: true });
-    expect(existsSync(t.at("work", other.id))).toBe(false);
+    expect(existsSync(t.at("runs", other.id))).toBe(false);
     expect(app("branch", "--list", "goals/*")).toContain("goals/other");
     expect(existsSync(t.at("worktrees/app-goals-other"))).toBe(true);
   });
@@ -729,9 +729,9 @@ describe("moving a goal that has started", () => {
 
   it("to Complete ends it as it is, for good, to merge", async () => {
     const { projectId, id } = await waiting();
-    expect(existsSync(t.at("work", id))).toBe(true);
+    expect(existsSync(t.at("runs", id))).toBe(true);
     expect(await t.board.moveGoal(id, "complete")).toEqual({ ok: true }); // stopping it first
-    expect(existsSync(t.at("work", id))).toBe(false);
+    expect(existsSync(t.at("runs", id))).toBe(false);
     t.board = t.newBoard();
     expect(await t.board.goal(id)).toMatchObject({ column: "complete", status: "stopped", moves: [] });
     const complete = { ok: false, errors: ["it's complete: make a new goal to go on from its work"] };

@@ -75,7 +75,7 @@ export type { Backup, FoundText, Place, Choice } from "./store.ts";
 export interface BoardOptions {
   store: Store;
   /** Each goal's agent runs get a folder in it, named for the goal. Absolute. */
-  workDir: string;
+  runsDir: string;
   /** Where worktrees go. Absolute. */
   worktreesDir: string;
   /** Where the user's settings are, with the library's place: config.yaml. Absolute. */
@@ -294,7 +294,7 @@ export class Board {
   #folderWork: Promise<unknown> = Promise.resolve();
 
   constructor(options: BoardOptions) {
-    for (const key of ["workDir", "worktreesDir", "configDir"] as const) {
+    for (const key of ["runsDir", "worktreesDir", "configDir"] as const) {
       if (!path.isAbsolute(options[key])) throw new Error(`${key} must be an absolute path: ${options[key]}`);
     }
     this.#options = options;
@@ -766,7 +766,7 @@ export class Board {
    */
   async #cleanUp(id: string, progress: ReturnType<Store["progress"]>): Promise<void> {
     if (progress) await forgetGoal(progress, this.#options.runners);
-    await rm(path.join(this.#options.workDir, id), { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+    await rm(path.join(this.#options.runsDir, id), { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   }
 
   /**
@@ -774,7 +774,7 @@ export class Board {
    * saved progress. Settles once it's running.
    */
   async run(id: string): Promise<Done> {
-    const { store, workDir, worktreesDir, runners } = this.#options;
+    const { store, runsDir, worktreesDir, runners } = this.#options;
     if (!store.goal(id)) return { ok: false, errors: ["there's no such goal"] };
     if (this.#active.has(id)) return { ok: false, errors: ["it's running already"] };
     if (this.#ending.has(id) || isComplete(store.goal(id)!)) return { ok: false, errors: [COMPLETE] };
@@ -798,7 +798,7 @@ export class Board {
 
     void runGoal(resolved.goal, {
       worktreesDir,
-      agentRunsDir: path.join(workDir, id),
+      agentRunsDir: path.join(runsDir, id),
       signal: stop.signal,
       ...(runners && { runners }),
       // node:sqlite writes before returning, so events are kept in order.

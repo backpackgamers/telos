@@ -34,7 +34,7 @@ process.exitCode = await telos(process.argv.slice(2), {
   color: stdout.isTTY === true && !process.env["NO_COLOR"],
   signal: stop.signal,
   worktreesDir: path.join(homedir(), ".telos", "worktrees"),
-  runsDir: path.join(homedir(), ".telos", "runs"),
+  runsDir: path.join(homedir(), ".telos", "runs", "cli"),
   historyDir: path.join(homedir(), ".telos", "history"),
   configDir: path.join(homedir(), ".telos"),
 });
