@@ -299,14 +299,15 @@ pre.block {
 
 /* ---------- Goal window (over the board) ---------- */
 .over-board { position: relative; flex: 1; min-height: 0; display: flex; }
-/* The board behind an open goal: blurred and dimmed, so the goal panel is what you read. */
-.over-board > .board-wrap { opacity: .55; filter: blur(3px); pointer-events: none; }
+/* Over everything behind an open goal, the top bar too, so the goal is what you read. A click on it closes the goal. */
+.behind-goal { position: fixed; inset: 0; z-index: 14; background: color-mix(in srgb, var(--background) 88%, transparent); backdrop-filter: blur(3px); }
 .goal-window {
-  /* The window's full height, over the top bar, as groundctrl's. One width, room for four
-     parts of a round side by side, until the window is narrower. */
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 15; width: min(1120px, 100%);
-  background: var(--surface); border-left: 1px solid var(--border);
-  box-shadow: -16px 0 40px rgb(0 0 0 / .25);
+  /* Centered, over the top bar, and nearly the window's full height whatever's in it, so it
+     doesn't jump between tabs. One width, room for four parts of a round side by side,
+     until the window is narrower. */
+  position: fixed; inset: 24px 0; margin: 0 auto; z-index: 15; width: min(1120px, 100% - 48px);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 16px 48px rgb(0 0 0 / .45);
   display: flex; flex-direction: column; min-height: 0;
 }
 .goal-window > header { padding: 14px 20px 0; display: grid; gap: 10px; }
@@ -450,7 +451,7 @@ input.input, select.input { max-width: 100%; }
 /* Tablets and small laptops: no project path. */
 @media (max-width: 1000px) {
   .project-picker .path { display: none; }
-  .goal-window { width: 100%; box-shadow: none; border-left: 0; }
+  .goal-window { inset: 0; width: 100%; box-shadow: none; border: 0; border-radius: 0; }
   .over-board > .board-wrap { display: none; }
   .split { grid-template-columns: 1fr; }
   .split > .stack:first-child .list { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
@@ -571,7 +572,6 @@ input.input, select.input { max-width: 100%; }
 button:disabled { opacity: .55; cursor: default; }
 textarea.input.code { min-height: 320px; }
 .errors { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 12.5px; color: var(--status-error-text); }
-.over-board { cursor: default; }
 /* Dragging a card: it follows the pointer, fades where it was, and dims the columns it can't go to. */
 .column .drop-area { display: grid; gap: 8px; align-content: start; }
 .goal-card.movable { cursor: grab; }

@@ -183,7 +183,7 @@ export function BoardPage({
 
   if (!open) return board;
   return (
-    <div className="over-board" onClick={(e) => e.target === e.currentTarget && go("p", project.id)}>
+    <div className="over-board">
       {board}
       <GoalWindow key={open.id} id={open.id} library={library.data} onMerged={complete.reload} onClose={() => go("p", project.id)} />
     </div>

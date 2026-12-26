@@ -19,19 +19,22 @@ export function GoalWindow({ id, library, onMerged, onClose }: { onMerged: () =>
   }, [onClose]);
 
   return (
-    <aside className="goal-window" aria-label="Goal">
-      {goal === undefined ? (
-        <div className="scroll muted">Loading…</div>
-      ) : goal === null ? (
-        <div className="scroll">
-          <p className="muted">This goal is gone.</p>
-        </div>
-      ) : goal.name === undefined ? (
-        <GoalForm goal={goal} library={library} onClose={onClose} />
-      ) : (
-        <StartedGoal goal={goal} onMerged={onMerged} onClose={onClose} />
-      )}
-    </aside>
+    <>
+      <div className="behind-goal" onClick={onClose} />
+      <aside className="goal-window" aria-label="Goal">
+        {goal === undefined ? (
+          <div className="scroll muted">Loading…</div>
+        ) : goal === null ? (
+          <div className="scroll">
+            <p className="muted">This goal is gone.</p>
+          </div>
+        ) : goal.name === undefined ? (
+          <GoalForm goal={goal} library={library} onClose={onClose} />
+        ) : (
+          <StartedGoal goal={goal} onMerged={onMerged} onClose={onClose} />
+        )}
+      </aside>
+    </>
   );
 }
 
@@ -387,7 +390,8 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
   const canResume = !live && goal.column !== "complete";
   const started = goal.events[0]?.at;
   // Each start checks again, so only the last one's.
-  const warnings = goal.events.slice(goal.events.findLastIndex((e) => e.type === "goal_started")).flatMap((e) => (e.type === "warning" ? [e.message] : []));
+  const sinceStart = goal.events.slice(goal.events.findLastIndex((e) => e.type === "goal_started"));
+  const warnings = sinceStart.flatMap((e) => (e.type === "warning" ? [e.message] : []));
 
   return (
     <>
@@ -463,12 +467,19 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
                 </>
               )}
             </div>
-            <GoalPanel goal={goal} events={view.goal} />
+            <Outcome goal={goal} />
+            {/* Until there's a round to watch. After that it's in Workspace. */}
+            {live && !sinceStart.some((e) => e.type === "round_started") && <GoalLog goal={goal} events={view.goal} title="Setting up" />}
             <Limits goal={goal} view={view.steps} />
             <Rounds goal={goal} view={view} live={live} />
           </>
         )}
-        {tab === "workspace" && <Workspace goal={goal} live={live} onMerged={onMerged} />}
+        {tab === "workspace" && (
+          <>
+            <Workspace goal={goal} live={live} onMerged={onMerged} />
+            <GoalLog goal={goal} events={view.goal} title="Log" />
+          </>
+        )}
       </div>
     </>
   );
@@ -1197,25 +1208,16 @@ function ShowMore({ children, height = 168 }: { children: React.ReactNode; heigh
   );
 }
 
-/**
- * How the goal went: its result, once it has one, and its own log, of what happens
- * outside the rounds, such as starting, setup and how it ended.
- */
-function GoalPanel({ goal, events }: { goal: GoalDetail; events: GoalDetail["events"] }) {
-  const live = goal.status === "running" || goal.status === "waiting";
-  const ended = goal.status === "interrupted" || (goal.outcome !== undefined && !live);
-  // The result when there is one, until you pick the log.
-  const [tab, setTab] = useState<"result" | "log">("result");
-  if (!ended && events.length === 0) return null;
-  const shown = ended ? tab : "log";
-  const tabs: ["result" | "log", string][] = ended ? [["result", "Result"], ["log", "Log"]] : [["log", "Log"]];
+/** The goal's own log: what happens outside the rounds, such as starting, setup and how it ended. */
+function GoalLog({ goal, events, title }: { goal: GoalDetail; events: GoalDetail["events"]; title: string }) {
+  if (events.length === 0) return null;
   return (
     <section className="panel">
       <header>
-        <Tabs tabs={tabs} value={shown} onChange={setTab} />
+        <h3>{title}</h3>
       </header>
       <div className="body">
-        {shown === "result" ? <Outcome goal={goal} /> : <Log events={events} busy={goal.status === "running" && events.at(-1)?.type === "command_started"} />}
+        <Log events={events} busy={goal.status === "running" && events.at(-1)?.type === "command_started"} />
       </div>
     </section>
   );
