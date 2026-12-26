@@ -6,6 +6,7 @@ import { BoardPage } from "./BoardPage.tsx";
 import { Doctor, setupProblem } from "./Doctor.tsx";
 import { GeneralSettings } from "./GeneralSettings.tsx";
 import { LibraryPage } from "./LibraryPage.tsx";
+import { OverviewPage } from "./OverviewPage.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
 import { go, href, lastProject, useRoute } from "./router.ts";
 import { SearchPage } from "./SearchPage.tsx";
@@ -52,6 +53,7 @@ export function App() {
   else if (section === "new" || (list.length === 0 && section !== "doctor" && section !== "general"))
     screen = <AddProject first={list.length === 0} library={library.data} reloadLibrary={library.reload} onAdded={async (id) => (await projects.reload(), go("p", id))} />;
   else if (section === "search") screen = <SearchPage projects={list} scope={id} words={sub} />;
+  else if (section === "overview") screen = <OverviewPage projects={list} goals={goals} />;
   else if (section === "library")
     screen = (
       <SettingsPage tab={id === "loops" ? id : "agents"}>
@@ -93,7 +95,6 @@ export function App() {
             <a href={href("p", shown.id)} aria-current={section === "p" && sub !== "settings" ? "page" : undefined} title="Board">
               <Icon name="board" />
               <span className="nav-label">Board</span>
-              {waiting > 0 && <span className="count" title={`${waiting} need you`}>{waiting}</span>}
             </a>
           )}
           {shown && (
@@ -106,6 +107,15 @@ export function App() {
             <a href={href("search", shown.id)} aria-current={section === "search" ? "page" : undefined} title="Search">
               <Icon name="search" />
               <span className="nav-label">Search</span>
+            </a>
+          )}
+          {/* Those are the project's. These are for all of them. */}
+          {shown && <span className="nav-divider" />}
+          {shown && (
+            <a href={href("overview")} aria-current={section === "overview" ? "page" : undefined} title="Overview of every project">
+              <Icon name="overview" />
+              <span className="nav-label">Overview</span>
+              {waiting > 0 && <span className="count" title={`${waiting} need you`}>{waiting}</span>}
             </a>
           )}
           <a href={href("library", "agents")} aria-current={section === "library" || section === "general" || section === "doctor" ? "page" : undefined} title="Settings">

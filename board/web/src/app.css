@@ -63,6 +63,7 @@ p { margin: 0; }
   color: var(--text-secondary); text-decoration: none; font-weight: 500;
 }
 .app-nav .icon { width: 20px; height: 20px; }
+.nav-divider { width: 1px; height: 20px; margin: 0 6px; background: var(--border); }
 /* Only on phones, where there's no pointer to show the title. */
 .app-nav .nav-label { display: none; white-space: nowrap; }
 .app-nav .count { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
@@ -501,6 +502,7 @@ input.input, select.input { max-width: 100%; }
     font-size: 11px; justify-content: center;
   }
   .app-nav .nav-label { display: block; }
+  .nav-divider { display: none; }
   .app-nav .count { top: 2px; right: calc(50% - 20px); }
   .app-nav a[aria-current="page"] { background: none; color: var(--primary); }
   .app-nav a[aria-current="page"] { color: var(--link); }
@@ -634,3 +636,13 @@ mark { background: color-mix(in srgb, var(--status-waiting) 35%, transparent); c
 .welcome .hero { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .welcome .hero .telos-continuum-loader { width: 120px; margin: 8px 0 12px; }
 .card .mono, .card code { overflow-wrap: anywhere; }
+
+/* Overview: every project's goals in three lists, with the same columns. */
+.page-inner.overview { max-width: 960px; }
+.overview td:first-child { width: 38%; }
+.overview .to-merge .icon { margin-left: 6px; vertical-align: -3px; }
+.overview td.act { width: 1%; text-align: right; }
+.overview tr:last-child, .overview tr:last-child td { border-bottom: 0; }
+/* Its first lines: the rest is in the goal. */
+.overview .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .overview table.table td { width: auto; text-align: left; } }

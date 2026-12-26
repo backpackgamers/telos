@@ -10,7 +10,7 @@ import { GoalWindow } from "./GoalWindow.tsx";
 import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
 import { formatTokens } from "./rounds.ts";
 import { go, href } from "./router.ts";
-import { COLUMNS, Errors, Icon, Loader, restedAs, Status } from "./ui.tsx";
+import { COLUMNS, Doing, Ended, Errors, Icon, restedAs, Status } from "./ui.tsx";
 
 const COLUMN_IDS = COLUMNS.map(([id]) => id);
 
@@ -290,7 +290,7 @@ function StepOf({ goal }: { goal: GoalSummary }) {
 
 /** What the card says about where the goal is. */
 function CardState({ goal }: { goal: GoalSummary }) {
-  const { status, now, waiting, outcome } = goal;
+  const { status, waiting, outcome } = goal;
   if (status === "new") {
     const problem = goal.column === "ready" ? (goal.startErrors[0] ?? goal.problems[0]) : goal.problems[0];
     return problem ? <div className="err">⚠ {problem}</div> : null;
@@ -298,10 +298,7 @@ function CardState({ goal }: { goal: GoalSummary }) {
   if (status === "running")
     return (
       <div className="now">
-        <Loader tone={now?.tone ?? "working"} />
-        <Status tone={now?.tone ?? "working"} plain>
-          {now ? `Round ${now.round}${now.maxRounds === undefined ? "" : ` of ${now.maxRounds}`}${goal.steps ? "" : ` · ${now.step}`} · ${now.doing}` : "Starting"}
-        </Status>
+        <Doing goal={goal} />
       </div>
     );
   if (status === "waiting")
@@ -310,17 +307,10 @@ function CardState({ goal }: { goal: GoalSummary }) {
         <Status tone="waiting">{waiting?.kind === "question" ? `${waiting.name ?? waiting.agent} asks a question` : "Waiting for your approval"}</Status>
       </div>
     );
-  if (status === "passed")
-    return (
-      <div>
-        <Status tone="success">Passed</Status>
-      </div>
-    );
-  // By you, since nothing else ends one, with what it had come to unless you'd stopped it too.
   if (goal.column === "complete")
     return (
       <div>
-        <Status>Ended{status === "stopped" ? "" : ` · ${restedAs(outcome)}`}</Status>
+        <Ended goal={goal} />
       </div>
     );
   if (goal.column === "stopped") return <div className="meta">{status === "stopped" ? `You stopped it${outcome?.step ? ` in ${outcome.step}` : ""}` : `Set aside · ${restedAs(outcome)}`}</div>;

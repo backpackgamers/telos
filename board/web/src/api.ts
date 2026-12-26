@@ -66,6 +66,21 @@ export function useComplete(projectId: string, goals: GoalSummary[]) {
   return found;
 }
 
+/** Of these complete goals, those whose work isn't merged, by id, with the branch it isn't in. */
+export function useToMerge(goals: GoalSummary[]): Map<string, string> | undefined {
+  const [found, setFound] = useState<Map<string, string>>();
+  const projects = [...new Set(goals.map((g) => g.projectId))].join();
+  const ids = goals.map((g) => g.id).join();
+  const reload = useCallback(async () => {
+    // Only a mark: without a project's, such as one whose folder is gone, the rest still show.
+    const read = await Promise.all(projects.split(",").filter(Boolean).map((id) => get<CompleteGoal[]>(`/api/projects/${id}/complete`).catch(() => [])));
+    setFound(new Map(read.flat().flatMap((g) => (g.branch?.unmerged ? [[g.id, g.branch.base]] : []))));
+  }, [projects]);
+  useEffect(() => void reload(), [ids, reload]);
+  useOnReturn(reload);
+  return found;
+}
+
 /** Reads again when you come back to the page, since you may have used git meanwhile. */
 export function useOnReturn(reload: () => Promise<void>): void {
   useEffect(() => {

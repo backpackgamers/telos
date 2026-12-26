@@ -556,9 +556,8 @@ use the board. `pnpm dev` restarts it when the code changes, which interrupts a 
 running, so check that none is before editing.
 
 **Next:** nothing is chosen. Suggested: use it for real work first, which covers what hasn't been
-tried, below. Then Waiting (item 1), once there are several projects; or keeping
-detail for a while (item 2), once the database is big: it was about 6 MB on
-2026-12-25. Which files an agent may change (item 3) was put off that day.
+tried, below. Then keeping detail for a while (item 1), once the database is big: it was about
+6 MB on 2026-12-25. Which files an agent may change (item 2) was put off that day.
 
 **Not tried yet:**
 
@@ -584,6 +583,11 @@ detail for a while (item 2), once the database is big: it was about 6 MB on
   goals. They show the loop, the agents by name, tokens, and what the goal is doing or how it
   ended. Finished ones show if their branch is still to merge or delete, and leave the
   board after 7 days, or as long as you set: the page only gets them when it asks, with "Show older".
+- **Overview,** every project at once: what needs you, with the question or what's to approve, and a
+  button to it; what's running, with its round and tokens; and what finished in the last 3 days,
+  with what the agent said and what it used. The badge in the top bar counts what needs you. Work to
+  merge is only marked: merging is for the goal and the project's Branches tab, where you see the
+  changes. It has no totals or charts: cost per project would be the first, if it's missed.
 - **Search,** over titles, objectives and results, in one project or all, old goals too.
 - **A goal before it starts:** its title and objective, and a loop and an agent for each role,
   from the library or the repo. Its Goal file tab shows what would run, from what's in the
@@ -611,19 +615,12 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 - **Which commits a round made comes from its `commit` events,** with `roundCommits`. The
   engine saves nothing more for it.
 
-**Pages that aren't built:**
-1. Waiting: every project at once, in three lists. What needs you, with the question or
-   what's to approve, and a button to it; what's running, with its round and tokens; and what's
-   ready to merge. The nav's badge counts what needs you, but there's no page. The mockups
-   were deleted on 2026-12-25, once the rest was built: git has this one as
-   `docs/board-mockups/waiting.html`, at `8d219a8`.
-
 **Keeping things tidy:**
-2. Keep detail for a while, as a setting: drop old goals' events and prompts, but keep their
+1. Keep detail for a while, as a setting: drop old goals' events and prompts, but keep their
    summaries. Forever unless you change it, since what's dropped can't be brought back.
 
 **Agents:**
-3. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
+2. Which files an agent may change: `edit` takes a list, as `shell` and `fetch` do, such as
     `edit: ["docs/**", "!docs/legal/**"]`: files, folders and wildcards. A plain `edit` stays the
     whole project. Suggested, in two parts:
     - **The vendor's own rule** stops the edit as it's tried: Claude Code's `Edit(docs/**)`, and

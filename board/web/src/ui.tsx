@@ -28,6 +28,7 @@ export const COLUMNS: [Column, string, Tone][] = [
 const ICONS = {
   code: <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M10 12.5 7.5 15l2.5 2.5M14 12.5l2.5 2.5-2.5 2.5" />,
   board: <path d="M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z" />,
+  overview: <path d="M4 4h7v9H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 17h7v3H4z" />,
   folder: <path d="M3 6h6l2 2h10v11H3z" />,
   search: <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5" />,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /></>,
@@ -61,6 +62,23 @@ export function Where({ goal }: { goal: GoalSummary }) {
 export function Loader({ tone = "working", big }: { tone?: Tone; big?: boolean }) {
   const name = big ? "flow" : tone === "working" ? "mini" : "pulse";
   return <img className="telos-continuum-loader" src={`/loaders/${name}.svg`} alt="" />;
+}
+
+/** What a running goal is doing. Its step only when its loop has one: with more, a card says it elsewhere, unless `step`. */
+export function Doing({ goal: { now, steps }, step = !steps }: { goal: GoalSummary; step?: boolean }) {
+  return (
+    <>
+      <Loader tone={now?.tone ?? "working"} />
+      <Status tone={now?.tone ?? "working"} plain>
+        {now ? `Round ${now.round}${now.maxRounds === undefined ? "" : ` of ${now.maxRounds}`}${step ? ` · ${now.step}` : ""} · ${now.doing}` : "Starting"}
+      </Status>
+    </>
+  );
+}
+
+/** How a goal in Complete ended: passed, or by you, with what it had come to unless you'd stopped it too. */
+export function Ended({ goal: { status, outcome } }: { goal: GoalSummary }) {
+  return status === "passed" ? <Status tone="success">Passed</Status> : <Status>Ended{status === "stopped" ? "" : ` · ${restedAs(outcome)}`}</Status>;
 }
 
 export function Errors({ errors }: { errors: string[] | undefined }) {

@@ -32,6 +32,11 @@ puts a goal with the same choices in Backlog and opens it, to try again with som
 question, an approval, a limit it ran out of, or a failure), Complete, or Stopped (you
 stopped it).
 
+**Overview**, at the top, is every project at once: the goals that need you, longest wait first
+with questions and approvals before the rest; those that are running; and those that finished in
+the last 3 days, with what the agent said and what they used. Its badge counts the ones that
+need you.
+
 **Search** finds goals in one project or all of them by their titles, objectives and results,
 with words that start with what you type. That includes finished goals that have left the board.
 
