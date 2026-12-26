@@ -1172,7 +1172,7 @@ function Rounds({ goal, view, live }: { goal: GoalDetail; view: ReturnType<typeo
   const part = shown && view.steps.find((s) => s.id === shown.step)?.rounds.find((r) => r.round === shown.round)?.parts[shown.index];
   const step = shown && view.steps.find((s) => s.id === shown.step);
   const again = view.steps.some((s) => s.rounds.length > 1);
-  // One step is only its rounds, as on the Goal tab.
+  // One step is only its rounds, numbered.
   const single = view.steps.length === 1;
 
   return (
@@ -1181,7 +1181,7 @@ function Rounds({ goal, view, live }: { goal: GoalDetail; view: ReturnType<typeo
         <h3>{single ? "Rounds" : "Steps"}</h3>
       </header>
       <div className="body">
-        {/* Numbered, as on the Goal tab. Rounds are rows, in order: only phones, where a round's parts are stacked, say which is which. */}
+        {/* Steps are numbered, as on the Goal tab. With only one, its rounds are instead. Phones, where a round's parts are stacked, have a label above them. */}
         <div className={`flow${single ? " single" : ""}`}>
           {view.steps.map((s, i) => {
             const at = s.passed ? "passed" : s.rounds.length === 0 ? "not-started" : live ? "now" : "";
@@ -1205,6 +1205,7 @@ function Rounds({ goal, view, live }: { goal: GoalDetail; view: ReturnType<typeo
                     <div className="rounds" style={{ "--parts": s.kinds.length } as React.CSSProperties}>
                       {s.rounds.map((round) => (
                         <div className="round" key={round.round} role="group" aria-label={`Round ${round.round}`}>
+                          {single && <span className="round-n">{round.round}</span>}
                           {again && <span className="round-label">Round {round.round}</span>}
                           {round.parts.map((p, index) =>
                             p ? (

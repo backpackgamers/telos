@@ -328,6 +328,8 @@ pre.block {
   width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border);
   display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--text-secondary); align-self: center;
 }
+/* With one step, its rounds have the numbers. */
+.flow.single .round { grid-template-columns: 28px repeat(var(--parts, 3), minmax(160px, 280px)); }
 /* Only on phones: elsewhere a round is a row. */
 .round-label { display: none; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 /* Darker than the panel, as the limits are: a goal's card is what's raised. */
@@ -534,7 +536,8 @@ input.input, select.input { max-width: 100%; }
   .goal-window .tabs { overflow: hidden; }
 
   /* Rounds: a round's parts stack, each saying who it is. */
-  .round { grid-template-columns: minmax(0, 1fr); }
+  .round, .flow.single .round { grid-template-columns: minmax(0, 1fr); }
+  .round > .round-n { display: none; }
   .round-label { display: block; }
   .part { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 
