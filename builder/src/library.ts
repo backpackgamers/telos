@@ -82,7 +82,7 @@ export function checkLibraryFile(kind: LibraryKind, text: string): Problem[] {
 }
 
 /** A new project's guardrails, for each of its goals: changed in its YAML. The optional one is there so it's seen. */
-const PROJECT_GUARDRAILS = { maxRounds: 3, maxTokens: 400_000, maxMinutes: 60, requireFeatureBranch: false };
+const PROJECT_GUARDRAILS = { maxRounds: 3, maxTokens: 400_000, maxMinutes: 60 };
 
 /**
  * A new project's YAML, for a folder. With `base`, the folder is a git repo and each goal

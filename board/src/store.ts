@@ -55,6 +55,8 @@ export interface GoalRow {
   goalDir?: string;
   /** The goal file it runs. Never changed: it's the record of what ran, and what resuming uses. */
   goalText?: string;
+  /** The branch it merges into, once what it started from moved there. Missing if it's still that one. */
+  base?: string;
   /** Missing until it ends, and while it runs again. */
   outcome?: Outcome;
   /** It has run before: with no outcome, the board stopped while it ran. */
@@ -133,6 +135,8 @@ export const MIGRATIONS = [
   `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
   // The limits a goal has instead of its project's, as JSON.
   `ALTER TABLE goals ADD COLUMN limits TEXT;`,
+  // The branch a goal merges into, if that isn't the one it started from.
+  `ALTER TABLE goals ADD COLUMN base TEXT;`,
 ];
 
 /** The board's own settings: the library's place is in config.yaml, since the telos command uses it too. */
@@ -374,6 +378,10 @@ export class Store {
     this.#db.prepare("UPDATE goals SET goal_text = ? WHERE id = ?").run(goalText, id);
   }
 
+  setBase(id: string, base: string): void {
+    this.#db.prepare("UPDATE goals SET base = ? WHERE id = ?").run(base, id);
+  }
+
   /** It has started: its goal file is kept, and its column follows from what it does. */
   setBuilt(id: string, built: Pick<Required<GoalRow>, "name" | "goalDir" | "goalText">): void {
     this.#db
@@ -458,6 +466,7 @@ function toGoal(row: Row): GoalRow {
     name: text(row["name"]),
     goalDir: text(row["goal_dir"]),
     goalText: text(row["goal_text"]),
+    base: text(row["base"]),
     outcome: row["outcome"] == null ? undefined : (JSON.parse(String(row["outcome"])) as Outcome),
   };
   return {

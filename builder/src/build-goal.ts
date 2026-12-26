@@ -198,7 +198,9 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
       ? { ...fields, instructions: await moveInstructions(source, fields.instructions, [...at, "instructions"]) }
       : fields;
 
-  const { workspace, instructions, plugins, guardrails } = project.data;
+  const { workspace, instructions, plugins } = project.data;
+  // Older projects still have one that does nothing now.
+  const { requireFeatureBranch: _, ...guardrails } = project.data.guardrails ?? {};
   // When the repo can't be told, moving the workspace's path reports it.
   const { root: repoRoot } = repoOf(project);
 
@@ -271,7 +273,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     ...(allPlugins.length > 0 && { plugins: allPlugins }),
     ...(goalAgentEntries.length > 0 && { agents: Object.fromEntries(goalAgentEntries) }),
     steps,
-    ...(guardrails && Object.keys(guardrails).length > 0 && { guardrails }),
+    ...(Object.keys(guardrails).length > 0 && { guardrails }),
   };
   if (errors.length > 0) return { ok: false, errors };
 

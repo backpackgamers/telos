@@ -98,7 +98,7 @@ describe("a valid goal", () => {
           ],
         },
       ],
-      guardrails: { maxRounds: 3, maxTokens: 250000, maxMinutes: 30, requireFeatureBranch: false },
+      guardrails: { maxRounds: 3, maxTokens: 250000, maxMinutes: 30 },
     });
   });
 

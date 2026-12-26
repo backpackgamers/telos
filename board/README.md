@@ -133,8 +133,7 @@ instead, and links to the page to open one on GitHub. It never forces.
 To put several goals in one pull request, make a branch for them in the project's
 **Branches** tab. It starts from the repo's default branch unless you choose another. **Create and
 switch** checks it out in the project folder and sets `base` in the
-project file, so new goals start from it and merge into it. The top of the **Workspace** tab shows it, and what
-would stop goals from using it. It also counts the
+project file, so new goals start from it and merge into it. The top of the **Workspace** tab shows it. It also counts the
 passed goals still to be merged into it. **Push branch** there, highlighted
 when there are changes to push, pushes it with the goals
 merged so far, as one commit if you choose. It isn't offered for the remote's default branch, such as `main`.
@@ -151,8 +150,11 @@ complete. **Changes** shows what a goal's branch has that its base doesn't, or w
 has that the main branch doesn't, and **Delete** deletes it on this computer, not on the remote.
 It asks again if work would be lost, and says how to bring the branch back.
 
-To stop goals from starting from `main` at all, set `requireFeatureBranch` to `true` in the
-project file's `guardrails`. New projects have it as `false`.
+Goals can start from `main` even where changes to it need a pull request. Once some are merged
+into it here, **Move to a branch**, at the top of the **Workspace** tab, moves every commit on it
+that wasn't pushed to a new branch, and puts `main` back to where the remote's was when git last
+fetched. New goals then start from the new branch, those not merged yet merge into it, and
+**Push branch** pushes it. It's only offered when there's something to move.
 
 ## Only for this machine
 

@@ -1,7 +1,7 @@
 // The branch a project's goals start from: its file's `base`, and the branch its folder is
 // on. Switching changes both, since goals branch from one and are merged in the other.
 import { parseFile } from "@telos/engine";
-import { branchChanges, branchesOf, commitsOnlyOn, defaultBranch, deleteBranch, hasUnpushed, isMainBranch, mainBranchFor, pushBranch, pushSquashed, switchBranch, Worktree, type BranchChanges } from "@telos/git";
+import { branchChanges, branchesOf, commitsOnlyOn, defaultBranch, deleteBranch, hasUnpushed, isMainBranch, mainBranchFor, moveCommits, pushBranch, pushSquashed, switchBranch, unpushedCommits, Worktree, type BranchChanges } from "@telos/git";
 import { editProject } from "./project-edit.ts";
 import { repoOf } from "./repo-of.ts";
 import { PROJECT, type ProjectFile } from "./sources.ts";
@@ -29,20 +29,20 @@ export interface ProjectBranches {
   canPush: boolean;
   /** Whether it has changes that weren't pushed, as far as the repo knows. */
   unpushed: boolean;
-  /** Whether goals can't start from `base`, since the project's guardrails require a feature branch: the engine refuses them. */
-  blocked: boolean;
+  /** When `base` is the repo's main branch and the folder is on it: its commits the remote's doesn't have, which can move to a new branch. Newest first. Missing if there are none. */
+  toMove?: string[];
 }
 
 export async function projectBranches(project: ProjectText): Promise<({ ok: true } & ProjectBranches) | { ok: false; errors: string[] }> {
   const repo = baseOf(project);
   if (!repo.ok) return repo;
   const found = await branchesOf(repo.root);
-  const blocked = repo.data.guardrails?.requireFeatureBranch === true && (await isMainBranch(repo.root, repo.base));
   const usual = await defaultBranch(repo.root, repo.base);
   const mainBranches = found.branches.filter((b) => ["main", "master", usual].includes(b));
   const canPush = found.branches.includes(repo.base) && usual !== repo.base;
+  const toMove = (found.current === repo.base && (await isMainBranch(repo.root, `refs/heads/${repo.base}`)) && (await unpushedCommits(repo.root, repo.base))) || [];
   const unpushed = canPush && (await hasUnpushed(repo.root, repo.base));
-  return { ok: true, base: repo.base, ...found, mainBranches, ...(usual !== undefined && { defaultBranch: usual }), canPush, unpushed, blocked };
+  return { ok: true, base: repo.base, ...found, mainBranches, ...(usual !== undefined && { defaultBranch: usual }), canPush, unpushed, ...(toMove.length > 0 && { toMove }) };
 }
 
 /**
@@ -73,6 +73,20 @@ export async function switchProject(project: ProjectText, branch: string, option
     if (!switched.ok) return { ok: false, errors: [switched.error] };
   }
   return changed;
+}
+
+/**
+ * Moves what's on the project's base and wasn't pushed to a new branch, for a pull request,
+ * and puts the base back to where its remote's is. Gives the project's file with the new
+ * one as `base`: saving that is the caller's.
+ */
+export async function moveToBranch(project: ProjectText, branch: string): Promise<{ ok: true; text: string; from: string } | { ok: false; errors: string[] }> {
+  const repo = baseOf(project);
+  if (!repo.ok) return repo;
+  const changed = setBase(project.text, branch);
+  if (!changed.ok) return changed;
+  const moved = await moveCommits(repo.root, repo.base, branch);
+  return moved.ok ? { ...changed, from: repo.base } : { ok: false, errors: [moved.error] };
 }
 
 /** What a branch has that the repo's main branch doesn't: what a pull request would show. */

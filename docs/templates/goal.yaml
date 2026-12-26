@@ -100,5 +100,3 @@ guardrails:
   maxTokens: 250000 # whole goal; only uncached tokens count, as cached ones cost far less
   maxMinutes: 30 # whole goal; waiting for a person doesn't count
   # maxCostUsd: 5 # whole goal, in dollars, as the vendors estimate it
-  # Optional: true refuses to start on or from main, master or the repo's default branch.
-  requireFeatureBranch: false

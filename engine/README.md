@@ -45,10 +45,8 @@ GPT-6 Luna tokens, so run it when `claude-*.ts`, `copilot-*.ts` or a CLI's versi
 - **Strict:** an unknown field is an error, since it could be a misspelled rule.
 - **Two passes:** it reports every problem with the fields, and only once those are
   right, step ids used twice and agents nothing uses.
-- **Limits are required:** all three `guardrails` must be set. There are no defaults.
-- **`guardrails.requireFeatureBranch: true`** is optional. A goal with it won't start if its
-  `branch` or `base` is `main`, `master` or the remote's default branch, or the folder is on
-  one with `isolation: none`. A goal that has started can still be resumed.
+- **Limits are optional:** one that's missing from `guardrails` is no limit. There are no defaults.
+- **`guardrails.requireFeatureBranch`** is ignored. Files from before it went still have it.
 - **Versions:** `apiVersion` picks a schema (`src/v1alpha1.ts`), and every schema
   gives the same `Goal` (`src/goal.ts`). A new version is a new schema file and a
   row in `VERSIONS` (`src/parse-goal.ts`).

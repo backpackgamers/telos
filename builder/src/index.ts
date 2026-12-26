@@ -1,4 +1,4 @@
-export { deleteProjectBranch, projectBranches, projectChanges, pushProject, switchProject, type ProjectBranches } from "./branch.ts";
+export { deleteProjectBranch, moveToBranch, projectBranches, projectChanges, pushProject, switchProject, type ProjectBranches } from "./branch.ts";
 export { AGENT_TOOLS, agentFields, editAgent, editAgentTool, type AgentFields, type AgentTool } from "./agent-edit.ts";
 export * from "./build-goal.ts";
 export * from "./config.ts";

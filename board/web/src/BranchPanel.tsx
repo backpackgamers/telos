@@ -19,23 +19,27 @@ interface Props {
 function useSwitch({ project, switched, reload }: Props) {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>();
-  const change = async (branch: string, create: boolean, from?: string) => {
+  const change = (branch: string, create: boolean, from?: string) => post("branch", { branch, create, ...(from !== undefined && { from }) });
+  const move = (branch: string) => post("move", { branch });
+  const post = async (what: "branch" | "move", body: object) => {
     setBusy(true);
-    const done = await send<{ yaml: string }>("POST", `/api/projects/${project.id}/branch`, { branch, create, ...(from !== undefined && { from }) });
+    const done = await send<{ yaml: string }>("POST", `/api/projects/${project.id}/${what}`, body);
     setErrors(done.ok ? undefined : done.errors);
     if (done.ok) await switched(done.yaml);
     await reload();
     setBusy(false);
     return done.ok;
   };
-  return { busy, setBusy, errors, setErrors, change };
+  return { busy, setBusy, errors, setErrors, change, move };
 }
 
 /** At the top of the project's Workspace tab: the branch new goals start from, what's wrong with it or left to do, and pushing it. */
 export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed goals to merge into it. */ unmerged: CompleteGoal[]; /** Opens the Branches tab. */ onChange: () => void }) {
   const { project, found, unsaved, reload } = props;
-  const { base, current, canPush, unpushed, blocked } = found;
-  const { busy, setBusy, errors, setErrors, change } = useSwitch(props);
+  const { base, current, canPush, unpushed, toMove } = found;
+  const { busy, setBusy, errors, setErrors, change, move } = useSwitch(props);
+  /** The new branch's name, while it's being typed. */
+  const [moving, setMoving] = useState<string>();
   const [pushing, setPushing] = useState<{ squash: boolean; message: string }>();
   const [pushed, setPushed] = useState<{ text: string; link?: string }>();
   const push = async () => {
@@ -65,6 +69,11 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
               <Icon name="merge" /> {unmerged.length} to merge
             </button>
           )}
+          {toMove && (
+            <button className="btn small" onClick={() => (setMoving(""), setErrors(undefined))} disabled={busy || unsaved || moving !== undefined} title={`${base} has ${count(toMove.length)} that ${toMove.length === 1 ? "wasn't" : "weren't"} pushed. Move ${toMove.length === 1 ? "it" : "them"} to a new branch, for a pull request.`}>
+              Move to a branch
+            </button>
+          )}
           {canPush && (
             <button className={`btn small${unpushed ? " primary" : ""}`} onClick={() => (setPushing({ squash: false, message: "" }), setPushed(undefined), setErrors(undefined))} disabled={busy || unsaved || !!pushing} title={`Push ${base}, with the goals merged into it, for one pull request.${unpushed ? " It has changes that weren't pushed." : ""}`}>
               Push branch
@@ -75,7 +84,6 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
           </button>
         </div>
       </div>
-      {blocked && <div className="notice small">Goals can't start: this project's guardrails require a feature branch, and {base} isn't one.</div>}
       {current !== base && (
         <div className="notice small spread">
           <span>
@@ -89,7 +97,36 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
         </div>
       )}
       {pushed && <Pushed text={pushed.text} link={pushed.link} />}
-      {!pushing && <Errors errors={errors} />}
+      {!pushing && moving === undefined && <Errors errors={errors} />}
+      {moving !== undefined && toMove && (
+        <form className="stack" onSubmit={(e) => (e.preventDefault(), void move(moving.trim()).then((done) => done && setMoving(undefined)))}>
+          <label className="field">
+            <span>New branch</span>
+            <input className="input mono" autoFocus placeholder="feature/invoices" spellCheck={false} value={moving} onChange={(e) => (setMoving(e.target.value), setErrors(undefined))} />
+            <span className="hint">
+              It gets {base} as it is here, and new goals start from it. {base} goes back to where the remote's was when git last fetched. Goals that aren't merged yet merge into the new branch. Nothing is pushed.
+            </span>
+          </label>
+          <div className="stack tight small">
+            <b>{count(toMove.length)} to move</b>
+            {toMove.slice(0, 10).map((subject, i) => (
+              <span className="muted" key={i}>
+                {subject}
+              </span>
+            ))}
+            {toMove.length > 10 && <span className="muted">and {toMove.length - 10} more</span>}
+          </div>
+          <Errors errors={errors} />
+          <div className="row">
+            <button className="btn primary confirm" disabled={busy || !moving.trim()}>
+              Move
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => (setMoving(undefined), setErrors(undefined))}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
       {pushing && (
         <form className="stack" onSubmit={(e) => (e.preventDefault(), void push())}>
           <label className="row small">
@@ -119,6 +156,8 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
     </section>
   );
 }
+
+const count = (commits: number) => `${commits} commit${commits === 1 ? "" : "s"}`;
 
 /** The project's branches, and making a new one. */
 export function BranchPanel(props: Props) {

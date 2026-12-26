@@ -1,6 +1,6 @@
-// Pushing a branch, so a pull request can be opened for it. The only git here that sends anything.
+// Pushing a branch, so a pull request can be opened for it, and what its remote has. The only git here that sends anything.
 import { addsNothing } from "./branch.ts";
-import { commitOf, hasBranch } from "./repo.ts";
+import { branchesOf, commitOf, hasBranch, switchBranch } from "./repo.ts";
 import { git, gitOrThrow, runGit } from "./run.ts";
 
 /** `link` opens a pull request for the branch, when the host is known or says how. */
@@ -58,6 +58,40 @@ export async function hasUnpushed(folder: string, branch: string): Promise<boole
   if (!remote) return false;
   const there = (await commitOf(folder, `refs/remotes/${remote}/${branch}`)) ?? (await mainAt(folder, remote, branch));
   return !there || !(await addsNothing(folder, `refs/heads/${branch}`, there));
+}
+
+/** The subjects of the commits `branch` has that its remote's, as the repo last knew it, doesn't: newest first. Undefined if the remote has no such branch. */
+export async function unpushedCommits(folder: string, branch: string): Promise<string[] | undefined> {
+  const there = await remoteCommit(folder, branch);
+  if (!there) return undefined;
+  return (await gitOrThrow(folder, ["log", "--format=%s", `${there}..refs/heads/${branch}`])).split("\n").map((line) => line.trim()).filter(Boolean);
+}
+
+/**
+ * Moves the commits `from` has that its remote's doesn't to a new branch, `to`: `folder`,
+ * which must be on `from`, is on `to` afterwards with the same files, uncommitted changes
+ * included, and `from` is where its remote's was last seen.
+ */
+export async function moveCommits(folder: string, from: string, to: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { current } = await branchesOf(folder);
+  if (current !== from) return { ok: false, error: `the project folder is ${current ? `on ${current}` : "not on a branch"}: check out ${from} there first` };
+  const there = await remoteCommit(folder, from);
+  if (!there) return { ok: false, error: `git doesn't know a ${from} on a remote, to put this one back to` };
+  if ((await unpushedCommits(folder, from))?.length === 0) return { ok: false, error: `${from} has no commits that weren't pushed` };
+  // The new branch first, so there's never a time when none has the commits.
+  const switched = await switchBranch(folder, to, { create: true });
+  if (!switched.ok) return switched;
+  const reset = await runGit(folder, ["branch", "--quiet", "--no-track", "--force", from, there]);
+  if (reset.ok) return { ok: true };
+  // As it was.
+  if ((await switchBranch(folder, from, { create: false })).ok) await runGit(folder, ["branch", "--quiet", "-D", "--", to]);
+  return { ok: false, error: `git couldn't put ${from} back to the remote's: ${reset.stderr.trim()}` };
+}
+
+/** Where `branch` was on its remote, as the repo last knew. */
+async function remoteCommit(folder: string, branch: string): Promise<string | undefined> {
+  const remote = await remoteFor(folder, branch);
+  return remote && (await commitOf(folder, `refs/remotes/${remote}/${branch}`));
 }
 
 const NO_REMOTE = "the repo has no remote to push to: add one with git remote add origin <url>";

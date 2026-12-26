@@ -34,6 +34,7 @@ import {
   limitProblems,
   setLimits,
   starterRunners,
+  moveToBranch,
   switchProject,
   type Library,
   type LibraryKind,
@@ -508,6 +509,25 @@ export class Board {
     });
   }
 
+  /**
+   * Moves what's on the project's base and wasn't pushed to a new branch, which its goals then
+   * start from. Those that aren't merged yet, or whose work moved, merge into the new one too.
+   */
+  moveToBranch(id: string, branch: string): Promise<{ ok: true; yaml: string } | { ok: false; errors: string[] }> {
+    const { store } = this.#options;
+    return this.#inFolder(async () => {
+      const project = store.project(id);
+      if (!project) return { ok: false, errors: ["there's no such project"] };
+      const moved = await moveToBranch({ text: project.yaml, dir: project.folder }, branch);
+      if (!moved.ok) return moved;
+      store.updateProject(id, { yaml: moved.text });
+      const goals = this.#goalBranches(project).filter((g) => g.base === moved.from);
+      const left = goals.length > 0 ? await unmergedInto(project.folder, moved.from, goals.map((g) => g.branch)) : [];
+      for (const { row, branch: its } of goals) if (!isComplete(row) || left.includes(its)) store.setBase(row.id, branch);
+      return { ok: true, yaml: moved.text };
+    });
+  }
+
   /** What a project's goals would get from plugins at these paths, whether or not it has them yet. */
   async plugins(id: string, paths: string[]): Promise<PluginInfo[]> {
     const project = this.#options.store.project(id);
@@ -968,7 +988,7 @@ export class Board {
     if (!row) return { ok: false, errors: ["there's no such goal"] };
     const workspace = store.progress(id)?.workspace;
     if (row.goalText === undefined || !workspace) return { ok: false, errors: ["it hasn't started, so it has no branch yet"] };
-    const base = workspace.base ?? planOf(row.goalText)?.base;
+    const base = row.base ?? workspace.base ?? planOf(row.goalText)?.base;
     if (workspace.isolation !== "worktree" || !workspace.branch || !base) return { ok: false, errors: ["it works in the folder as it is, so it has no branch"] };
     return { ok: true, folder: workspace.path, branch: workspace.branch, base, ...(workspace.startCommit && { startCommit: workspace.startCommit }) };
   }

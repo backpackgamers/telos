@@ -131,9 +131,13 @@ const step = z.strictObject({
 
 // A limit that's left out is no limit. With every line commented out, YAML reads it as null.
 const guardrails = z
-  .strictObject({ maxRounds: limit.optional(), maxTokens: limit.optional(), maxMinutes: limit.optional(), maxCostUsd: usd.optional(), requireFeatureBranch: z.boolean().optional() })
+  .strictObject({ maxRounds: limit.optional(), maxTokens: limit.optional(), maxMinutes: limit.optional(), maxCostUsd: usd.optional(), requireFeatureBranch: z.unknown().optional() })
   .nullish()
-  .transform((given): Guardrails => given ?? {});
+  // It did something once, and old files still have it.
+  .transform((given): Guardrails => {
+    const { requireFeatureBranch: _, ...limits } = given ?? {};
+    return limits;
+  });
 
 const file = z.strictObject({
   apiVersion: z.literal("goals/v1alpha1"),

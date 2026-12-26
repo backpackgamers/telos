@@ -23,7 +23,7 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
   const [tab, setTab] = useState<Tab>("workspace");
   const branches = useBranches(project.id);
   const { reload: reloadBranches } = branches;
-  // Saving the project file may have changed its base or guardrails.
+  // Saving the project file may have changed its base.
   useEffect(() => void reloadBranches(), [project.yaml, reloadBranches]);
   useOnReturn(reloadBranches);
   const complete = useComplete(project.id, goals);
@@ -190,13 +190,6 @@ function Guardrails({ values, edit }: { values: Values; edit: Edit }) {
         <NumberField label="Minutes" value={values["maxMinutes"]} onChange={(n) => edit("maxMinutes", n)} hint="For the whole goal. Waiting for you doesn't count. Empty for no limit" />
         <NumberField label="Cost in dollars" decimals value={values["maxCostUsd"]} onChange={(n) => edit("maxCostUsd", n)} hint="For the whole goal, as the runners estimate it. Empty for no limit" />
       </div>
-      <label className="check-row">
-        <input type="checkbox" checked={values["requireFeatureBranch"] === true} onChange={(e) => edit("requireFeatureBranch", e.target.checked)} />
-        <span className="stack tight">
-          <span>Require a feature branch</span>
-          <span className="hint">Goals won't start from main, master or the repo's default branch.</span>
-        </span>
-      </label>
     </>
   );
 }

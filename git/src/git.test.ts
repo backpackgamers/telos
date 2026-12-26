@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { compareLink } from "./remote.ts";
-import { branchChanges, changesBetween, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, pushBranch, pushSquashed, readAt, switchBranch, Worktree } from "./index.ts";
+import { branchChanges, changesBetween, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, moveCommits, pushBranch, pushSquashed, readAt, switchBranch, Worktree } from "./index.ts";
 
 let dir: string;
 let repo: string;
@@ -270,4 +270,20 @@ test("deletes a branch, and says what only it has", async () => {
   // In a worktree, or checked out here.
   for (const branch of ["goals/g", "main"]) expect(await deleteBranch(repo, branch)).toMatchObject({ ok: false, error: expect.stringContaining("couldn't delete") });
   expect(await deleteBranch(repo, "nope")).toEqual({ ok: false, error: "the repo has no branch nope" });
+});
+
+test("moves unpushed commits to a new branch, with what isn't committed", async () => {
+  const pushed = git("rev-parse", "main");
+  git("remote", "add", "origin", "nowhere");
+  git("update-ref", "refs/remotes/origin/main", pushed);
+  expect(await moveCommits(repo, "main", "feature")).toEqual({ ok: false, error: "main has no commits that weren't pushed" });
+  git("commit", "--quiet", "--allow-empty", "-m", "second");
+  const second = git("rev-parse", "main");
+  write(repo, "a.txt", "changed\n");
+  expect(await moveCommits(repo, "other", "feature")).toMatchObject({ ok: false, error: expect.stringContaining("is on main") });
+  expect(await moveCommits(repo, "main", "bad name")).toMatchObject({ ok: false });
+  expect(git("rev-parse", "main")).toBe(second); // as it was
+  expect(await moveCommits(repo, "main", "feature")).toEqual({ ok: true });
+  expect([git("branch", "--show-current"), git("rev-parse", "feature"), git("rev-parse", "main")]).toEqual(["feature", second, pushed]);
+  expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("changed\n");
 });

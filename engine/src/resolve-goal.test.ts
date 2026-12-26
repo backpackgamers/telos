@@ -91,31 +91,6 @@ describe("the workspace", () => {
     await expect(resolveGoal(goal(), { goalDir: "goals" })).rejects.toThrow("goalDir must be an absolute path");
   });
 
-  it("refuses to start on or from the main branch when a feature branch is required", async () => {
-    const guardrails = { maxRounds: 3, maxTokens: 1000, maxMinutes: 5, requireFeatureBranch: true };
-    const from = (base: string, branch = "goals/g") => errors({ guardrails, workspace: { path: "../app", isolation: "worktree", branch, base } });
-    const refused = (which: string) => [`guardrails.requireFeatureBranch: ${which} is the repo's main branch, not a feature branch: use another`];
-    const inFolder = { guardrails, workspace: { path: "../app", isolation: "none" } } as const;
-    git("branch", "-M", "main");
-    for (const base of ["main", "refs/heads/main"]) expect(await from(base)).toEqual(refused(`"${base}"`));
-    expect(await from("HEAD")).toEqual(refused("the branch the folder is on"));
-    expect(await errors(inFolder)).toEqual(refused("the branch the folder is on"));
-    // Going on with a branch there is, rather than making one from it.
-    expect(await errors({ guardrails, workspace: { path: "../app", isolation: "worktree", branch: "main" } })).toEqual(refused('"main"'));
-
-    // One by another name, as the remote has it.
-    git("switch", "-q", "-c", "develop");
-    await resolved(inFolder);
-    git("remote", "add", "origin", "nowhere");
-    git("update-ref", "refs/remotes/origin/develop", "HEAD");
-    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop");
-    for (const base of ["develop", "origin/develop"]) expect(await from(base)).toEqual(refused(`"${base}"`));
-
-    git("switch", "-q", "-c", "feature/x");
-    await resolved(inFolder);
-    expect((await resolved({ guardrails, workspace: { path: "../app", isolation: "worktree", branch: "goals/g", base: "feature/x" } })).workspace).toMatchObject({ create: true });
-  });
-
   it("continues an existing branch without base, and creates one with it", async () => {
     const workspace = { path: "../app", isolation: "worktree", branch: "goals/g" } as const;
     expect(await errors({ workspace })).toEqual(['workspace.branch: branch "goals/g" doesn\'t exist; set base to create it']);

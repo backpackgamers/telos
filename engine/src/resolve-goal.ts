@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { commitOf, isMainBranch, isRepoRoot } from "@telos/git";
+import { commitOf, isRepoRoot } from "@telos/git";
 import { commitFiles, expandHome, folderFiles, isFile, isFolder, type Files } from "./files.ts";
 import type { Goal, Guardrails, Step, Tools } from "./goal.ts";
 import { loadPlugin, pluginSkills, type Plugin } from "./plugin.ts";
@@ -422,17 +422,6 @@ async function resolveWorkspace(
   const branchNow = workspace.isolation === "worktree" ? workspace.branch : undefined;
   if (was && (!samePath(was.path, root) || was.isolation !== workspace.isolation || was.branch !== branchNow)) {
     return fail("workspace", `the goal was started in ${was.path}${was.branch ? ` on branch "${was.branch}"` : ""}, so it can't go on somewhere else`);
-  }
-
-  // Only before it starts: one that has is on its branch already.
-  if (guardrails.requireFeatureBranch && !was) {
-    // Without a worktree, it works on whatever the folder is on.
-    const refs = workspace.isolation === "none" ? ["HEAD"] : [workspace.branch, ...(workspace.base ? [workspace.base] : [])];
-    for (const ref of refs) {
-      if (!(await isMainBranch(root, ref))) continue;
-      const which = ref === "HEAD" ? "the branch the folder is on" : `"${ref}"`;
-      return fail("guardrails.requireFeatureBranch", `${which} is the repo's main branch, not a feature branch: use another`);
-    }
   }
 
   const common = { path: root, ...(workspace.setup && { setup: workspace.setup }) };

@@ -31,7 +31,7 @@ it("changes one value where it's written, and nothing else", () => {
 });
 
 it("adds one after the section's last, and takes one away with its line", () => {
-  expect(editProject(TEXT, "guardrails", "requireFeatureBranch", true)).toBe(TEXT.replace("maxMinutes: 60\n", "maxMinutes: 60\n  requireFeatureBranch: true\n"));
+  expect(editProject(TEXT, "guardrails", "maxCostUsd", 5)).toBe(TEXT.replace("maxMinutes: 60\n", "maxMinutes: 60\n  maxCostUsd: 5\n"));
   expect(editProject(TEXT, "vars", "new", "x")).toBe(TEXT.replace("    two\n", "    two\n  new: x\n"));
   expect(editProject(TEXT, "vars", "test", undefined)).toBe(TEXT.replace("  test: 'pnpm test' # all of them\n", ""));
   expect(editProject(TEXT, "vars", "long", undefined)).toBe(TEXT.replace("  long: |\n    one\n    two\n", ""));

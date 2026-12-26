@@ -116,6 +116,7 @@ it("runs a goal from the page, and streams it", async () => {
   expect(await json(post(`/api/projects/${projectId}/branch`, { branch: "feature", create: true, from: "main" }))).toMatchObject({ ok: true, yaml: expect.stringContaining("base: feature") });
   expect(await json(fetch(`${base}/api/projects/${projectId}/branches`))).toMatchObject({ ok: true, base: "feature", current: "feature" });
   expect((await post(`/api/projects/${projectId}/branch`, { branch: "feature" })).status).toBe(400);
+  expect((await post(`/api/projects/${projectId}/move`, { branch: "other" })).status).toBe(409); // there's no remote
   expect((await post(`/api/projects/${projectId}/push`)).status).toBe(409); // no remote
   expect(await json(fetch(`${base}/api/projects/${projectId}/changes?branch=feature`))).toMatchObject({ ok: true, changes: { branch: "feature", base: "main" } });
   expect((await send("DELETE", `/api/projects/${projectId}/branch`, { branch: "feature" })).status).toBe(409); // goals start from it
