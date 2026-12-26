@@ -414,6 +414,8 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
   const act = async (action: string) => {
     const done = await send("POST", `/api/goals/${goal.id}/${action}`);
     setErrors(done.ok ? undefined : done.errors);
+    // To watch it, as when it first starts.
+    if (done.ok && action === "run") (setTab("run"), setToLimits(false));
   };
   const [ending, setEnding] = useState(false);
   const [deleting, setDeleting] = useState(false);
