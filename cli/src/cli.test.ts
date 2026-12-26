@@ -543,6 +543,8 @@ it("explains mistakes in building", async () => {
 });
 
 it("explains itself, and mistakes in the command", async () => {
+  expect(await run(["--version"])).toMatchObject({ code: 0, output: expect.stringMatching(/^telos (v\d|[0-9a-f]{7}|an unknown)/) });
+  expect(await run(["check", "goal.yaml", "--latest"])).toMatchObject({ code: 2, output: expect.stringContaining("--latest isn't for telos check") });
   expect(await run(["--help"])).toMatchObject({ code: 0, output: expect.stringContaining("telos run <file>") });
   expect((await run([])).code).toBe(2);
   expect(await run(["fly"])).toMatchObject({ code: 2, output: expect.stringContaining('unknown command "fly"') });

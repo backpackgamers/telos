@@ -47,5 +47,9 @@ files people wrote.
 - **JSON that's saved** (progress, events, outcomes): old ones must still be read, so new fields
   are optional or have a default. Only if progress can't be, raise `goalState`'s `version`:
   people then have to start those goals again.
+- **`telos update` gets the newest release,** a tag such as `v0.2.0` on `main`. Push first,
+  then make one, only when asked: `gh release create v0.2.0 --target main --notes "..."`, with
+  what changed for the people using it. The last number goes up for fixes, the middle one for
+  anything new. Never move or delete a tag that's published.
 - **A new step to get telos ready** after a pull goes in `cli/src/update.ts`, and in
   `scripts/setup.mjs` for new installs.

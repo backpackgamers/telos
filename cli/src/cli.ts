@@ -9,7 +9,7 @@ import { buildErrorText, configFile, libraryDir, readConfig, saveConfig, type Co
 import { startBoard } from "./board.ts";
 import { branchOf, changesText, merge, push } from "./branch.ts";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
-import { update } from "./update.ts";
+import { update, versionOf } from "./update.ts";
 import { clean, indent, painter, progress, tokensText, usageText } from "./show.ts";
 
 export interface Terminal {
@@ -45,7 +45,8 @@ const HELP = `telos: build and run goals, described in YAML files.
   telos doctor          Check that git, Claude Code and Copilot are installed, signed
                         in and have a plan that can run agents. Uses no tokens
   telos board           Run goals on a board, in your browser. Ctrl+C stops it
-  telos update          Get the newest telos. Your agents, loops, goals and settings stay
+  telos update          Get the newest release. Your agents, loops, goals and settings stay
+  telos --version       Show which release this is
   telos build <name>    Make a goal, <name>.yaml, in this folder
   telos config          Show your settings, from ~/.telos/config.yaml
   telos config library <folder>
@@ -66,6 +67,9 @@ Options for changes, merge and push
 Options for board
   --port <number>       Where it is (default: 4380, or TELOS_BOARD_PORT)
   --no-open             Don't open the browser
+
+Options for update
+  --latest              Get the newest code instead, released or not
 
 Options for build
   --project <file>      The project it's for: the repo, limits and vars (required)
@@ -91,6 +95,8 @@ const RUN_OPTIONS = ["workspace", "worktrees", "new", "verbose", "archive"];
 const BRANCH_OPTIONS: Record<string, string[]> = { changes: ["workspace", "diff"], merge: ["workspace"], push: ["workspace"] };
 
 const BOARD_OPTIONS = ["port", "no-open"];
+
+const UPDATE_OPTIONS = ["latest"];
 
 const PASSED = 0;
 const NOT_PASSED = 1;
@@ -127,6 +133,8 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
         force: { type: "boolean", default: false },
         port: { type: "string" },
         "no-open": { type: "boolean", default: false },
+        latest: { type: "boolean", default: false },
+        version: { type: "boolean", short: "v", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -135,12 +143,16 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   }
   const { values, positionals } = parsed;
   const [command, file, ...rest] = positionals;
+  if (values.version && !values.help && !command) {
+    print(`telos ${await versionOf(ROOT)}`);
+    return PASSED;
+  }
   if (values.help || !command) {
     print(HELP);
     return values.help ? PASSED : MISTAKE;
   }
   if (!["run", "resume", "check", "changes", "merge", "push", "build", "config", "doctor", "update", "board"].includes(command)) return mistake(`unknown command "${command}"\nSee telos --help`);
-  const allowed = command === "build" ? BUILD_OPTIONS : command === "board" ? BOARD_OPTIONS : ["run", "resume", "check"].includes(command) ? RUN_OPTIONS : (BRANCH_OPTIONS[command] ?? []);
+  const allowed = command === "build" ? BUILD_OPTIONS : command === "board" ? BOARD_OPTIONS : command === "update" ? UPDATE_OPTIONS : ["run", "resume", "check"].includes(command) ? RUN_OPTIONS : (BRANCH_OPTIONS[command] ?? []);
   const misplaced = parsed.tokens.find((t) => t.kind === "option" && !allowed.includes(t.name));
   if (misplaced?.kind === "option") return mistake(`--${misplaced.name} isn't for telos ${command}\nSee telos --help`);
 
@@ -172,8 +184,8 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
     return NOT_PASSED;
   }
   if (command === "update") {
-    if (file) return mistake("telos update takes nothing after it");
-    const updated = await update({ root: ROOT, runsDir: terminal.runsDir, boardFile: path.join(terminal.configDir, "board.json"), print });
+    if (file) return mistake("telos update takes only --latest after it");
+    const updated = await update({ root: ROOT, runsDir: terminal.runsDir, boardFile: path.join(terminal.configDir, "board.json"), latest: values.latest, print });
     if (!updated.ok) {
       print(paint("red", updated.message));
       return NOT_PASSED;
