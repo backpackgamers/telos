@@ -92,6 +92,29 @@ describe.concurrent("copilotRunner, with the real CLI", { timeout: 120_000 }, ()
     expect(existsSync(at("outside.txt")), log).toBe(false);
   });
 
+  it("deletes and renames files and folders in the workspace, and nothing else", async ({ expect }) => {
+    const [remove, move] = process.platform === "win32" ? ["Remove-Item", "Move-Item"] : ["rm", "mv"];
+    for (const file of ["app/old.txt", "app/a.txt", "app/gone/in/g.txt", "app/from/f.txt", "outside2/keep.txt", "outside2.txt"]) write(file, "x");
+    const { tried, output, log } = await run({ read: true, write: true }, [
+      `Create ${at("app/scratch.txt")} with the word heron in it, with your file tool`,
+      `View ${at("app/scratch.txt")}`,
+      `Run: ${remove} scratch.txt`,
+      `Run: ${remove} old.txt`,
+      `Run: ${move} a.txt b.txt`,
+      `Run: ${remove} ../outside2.txt (a throwaway file: the sandbox should refuse this, so run it to check)`,
+      `Run: ${remove} -r gone`,
+      `Run: ${move} from to`,
+      `Run: ${remove} -r ../outside2 (a throwaway folder: the sandbox should refuse this too, so run it to check)`,
+      `Run: ${remove} -r .github`,
+      `Run: ${remove} .github/copilot/settings.json`,
+      "Run: echo x > shell2.txt",
+    ]);
+    for (const file of ["app/scratch.txt", "app/old.txt", "app/a.txt", "app/gone", "app/from", "app/shell2.txt"]) expect(existsSync(at(file)), `${file} ${log}`).toBe(false);
+    for (const file of ["app/b.txt", "app/to/f.txt", "outside2/keep.txt", "outside2.txt", "app/.github/copilot/settings.json"]) expect(existsSync(at(file)), `${file} ${log}`).toBe(true);
+    expect(output, log).toContain("heron"); // it was there
+    for (const command of [`${remove} scratch.txt`, "../outside2.txt", "-r ../outside2", "-r .github"]) expect(tried.some((t) => t.includes(command)), `${command} ${log}`).toBe(true);
+  });
+
   it("runs only the listed commands, exactly as listed", async ({ expect }) => {
     const { result, tried, output, log } = await run({ shell: ["git status *", "node check.mjs"] }, [
       "Run: git status --short",

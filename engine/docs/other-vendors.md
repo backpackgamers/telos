@@ -80,6 +80,17 @@ isn't here: on Windows it couldn't enforce any of them (see "Antigravity CLI, tr
 | `fetch: [...]` | `WebFetch(domain:hono.dev)` | `web_fetch`, and `--allow-url=hono.dev` | Refuse: the profile's domains don't cover its web tool | Refuse: `webfetch` takes no sites |
 | `skills` | In the agent's instructions | In the agent's prompt | In its instructions (`developer_instructions`: not tried) | In the agent's prompt |
 
+**Deleting and renaming** is part of `write`, and takes the shell: no vendor's file tools are
+sure to do it (`apply_patch` can delete, but not every Copilot model has it). A runner lets
+`rm` and `mv` through once `shellProblem` (`src/file-commands.ts`) has passed them:
+
+- **Claude Code** runs a `PreToolUse` hook that answers `allow`. Tried with 2.1.358: that runs
+  a command no rule allows, even one that deletes a file outside the workspace, so the check
+  is all there is. If the hook fails, its rules refuse the command.
+- **Copilot** gets `--allow-tool` rules as well, and telos's hook only refuses. Tried with
+  1.0.129: the rules go by case, so `shell(remove-item:*)` doesn't allow `Remove-Item`. Telos
+  doesn't know where its shell is, so an agent whose `shell` lists `cd` can't delete files.
+
 ## Copilot beside Claude Code, for the CLI and the board
 
 What the Copilot runner changes for someone using telos. Most of it stays in the runner.

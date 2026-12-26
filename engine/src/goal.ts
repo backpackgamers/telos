@@ -41,7 +41,7 @@ export interface Agent {
 /** What an agent may use. For shell and fetch: true is anything, a list is only those commands or sites. */
 export interface Tools {
   read: boolean;
-  /** Create and change files. */
+  /** Create, change, rename and delete files. */
   write: boolean;
   shell: boolean | string[];
   /** Search the web. */

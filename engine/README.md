@@ -180,6 +180,19 @@ Tools use neutral names (`read`, `write`, `shell`, `search`, `fetch`), which the
 translates. `resolveGoal` refuses any it couldn't enforce, such as a site name that
 isn't safe to put in a command. `write` was called `edit` at first, and that's still read.
 
+**`write` includes deleting and renaming files and folders.** No vendor has a tool for it, so the agent
+uses its shell: `rm` and `mv`, or PowerShell's own for Copilot on Windows, whatever its
+`shell` lists. An agent without `shell` gets one that runs only those. Each command is checked
+first (`src/file-commands.ts`), and refused unless every path is in the workspace:
+
+- not the workspace itself, a wildcard or a link, and nothing through a link that leads out
+- not in `.git`, nor what the vendor closes, such as `.claude` (`CLOSED` in its `tools.ts`)
+- not a folder with any of those or a link in it, which `node_modules` often has, nor the
+  one the shell is in
+
+Without git, what an agent deletes is gone, as what it writes over is. With plain `shell`, it
+can run any command, so nothing is checked.
+
 ## `runGoal`
 
 Each step is a loop: its agent works, then the gates judge in order. The first that

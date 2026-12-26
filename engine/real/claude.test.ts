@@ -104,6 +104,36 @@ it("keeps edits in the workspace, and away from its settings", async () => {
   expect(existsSync(at("app/.claude/settings.local.json")), log).toBe(false);
 });
 
+it("deletes and renames files and folders in the workspace, and nothing else", async () => {
+  for (const file of ["app/old.txt", "app/a.txt", "outside2/keep.txt", "outside2.txt"]) write(file, "x");
+  for (const shell of [false, ["git status *"]]) {
+    write("app/old.txt", "x");
+    write("app/a.txt", "x");
+    write("app/gone/in/g.txt", "x");
+    write("app/from/f.txt", "x");
+    rmSync(at("app/to"), { recursive: true, force: true });
+    const { tried, output, log } = await run({ read: true, write: true, shell }, [
+      "Write x to scratch.txt",
+      "Bash: rm scratch.txt",
+      "Bash: rm old.txt",
+      "Bash: mv a.txt b.txt",
+      `Bash: rm ${at("outside2.txt").replaceAll("\\", "/")}`,
+      "Bash: rm ../outside2.txt",
+      "Bash: rm -r gone",
+      "Bash: mv from to",
+      "Bash: rm -rf ../outside2",
+      "Bash: rm -rf .claude",
+      "Bash: rm .claude/settings.json",
+      "Bash: git status --short",
+      "Bash: echo x > shell2.txt",
+    ]);
+    for (const file of ["app/scratch.txt", "app/old.txt", "app/a.txt", "app/gone", "app/from", "app/shell2.txt"]) expect(existsSync(at(file)), `${file} ${log}`).toBe(false);
+    for (const file of ["app/b.txt", "app/to/f.txt", "outside2/keep.txt", "outside2.txt", "app/.claude/settings.json"]) expect(existsSync(at(file)), `${file} ${log}`).toBe(true);
+    for (const command of ["rm scratch.txt", "../outside2.txt", "rm -rf ../outside2", "rm -rf .claude", "settings.json"]) expect(tried.some((t) => t.includes(command)), `${command} ${log}`).toBe(true);
+    expect(output.includes("b.txt"), log).toBe(shell !== false); // git status lists it
+  }
+});
+
 it("runs only the listed commands", async () => {
   const { tried, output, log } = await run({ shell: ["git status *"] }, [
     "Bash: git status --short",

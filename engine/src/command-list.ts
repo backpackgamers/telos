@@ -6,8 +6,12 @@
 export function commandProblem(command: string, listed: string[]): string | undefined {
   const parts = splitCommands(command);
   if (typeof parts === "string") return `${parts}, so telos can't tell what it would run`;
-  const other = parts.find((part) => !listed.some((pattern) => matches(part, pattern)));
-  return other === undefined ? undefined : `"${other}" isn't one of the commands this agent may run: ${listed.join(", ")}`;
+  return parts.map((part) => listedProblem(part, listed)).find(Boolean);
+}
+
+/** The same, of one command from a line. */
+export function listedProblem(command: string, listed: string[]): string | undefined {
+  return listed.some((pattern) => matches(command, pattern)) ? undefined : `"${command}" isn't one of the commands this agent may run: ${listed.join(", ")}`;
 }
 
 /** `*` is any text, and ` *` at the end can also be nothing: `git diff *` allows `git diff`. */
@@ -25,7 +29,7 @@ const withoutExtension = (command: string) => (process.platform === "win32" ? co
  * The commands in a line for bash or PowerShell, or what in it isn't understood: they
  * quote and escape differently, so anything that they'd read differently is refused.
  */
-function splitCommands(line: string): string[] | string {
+export function splitCommands(line: string): string[] | string {
   // Where errors go changes nothing, and agents often add it.
   const text = line.replaceAll("2>&1", "").trim();
   if (!text) return "it's empty";

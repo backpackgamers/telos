@@ -207,7 +207,30 @@ describe("web-hook", () => {
   });
 });
 
+describe("shell-hook", () => {
+  const decide = (command: string, ...listed: string[]) => {
+    const cwd = import.meta.dirname;
+    const { stdout } = spawnSync(process.execPath, [path.join(cwd, "shell-hook.ts"), Buffer.from(JSON.stringify({ root: cwd, listed })).toString("base64url")], { input: JSON.stringify({ cwd, tool_input: { command } }), encoding: "utf8" });
+    return stdout ? JSON.parse(stdout).hookSpecificOutput.permissionDecision : undefined;
+  };
+
+  it("allows files in the workspace to be deleted and renamed, and leaves the rest to Claude Code", () => {
+    expect(decide("rm not-there.ts", "git diff*")).toBe("allow");
+    expect(decide("rm ../not-there.ts", "git diff*")).toBe("deny");
+    expect(decide("rm not-there.ts && git push", "git diff*")).toBe("deny");
+    expect(decide("git push", "git diff*")).toBeUndefined();
+    expect(decide("cat runner.ts")).toBe("deny"); // it has no other use for a shell
+  });
+});
+
 describe("claudeTools", () => {
+  it("gives an agent that may write a shell for deleting and renaming files", () => {
+    const none = { read: false, write: false, shell: false, search: false, fetch: false, skills: false };
+    expect(claudeTools({ ...none, write: true })).toEqual({ available: ["Edit", "Write", "NotebookEdit", "Bash"], allowed: ["Edit", "Write", "NotebookEdit"], files: [] });
+    expect(claudeTools({ ...none, write: true, shell: ["git diff*"] })).toMatchObject({ files: ["git diff*"] });
+    for (const tools of [{ shell: ["git diff*"] }, { write: true, shell: true }]) expect(claudeTools({ ...none, ...tools })).not.toHaveProperty("files");
+  });
+
   it("translates neutral tools", () => {
     expect(claudeTools({ read: false, write: true, shell: true, search: false, fetch: ["hono.dev"], skills: false })).toEqual({
       available: ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch"],

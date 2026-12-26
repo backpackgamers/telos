@@ -5,7 +5,8 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { claudeStatus } from "./status.ts";
-import { claudeTools } from "./tools.ts";
+import { claudeTools, type ClaudeTools } from "./tools.ts";
+import { fileCommandsSection } from "../file-commands.ts";
 import { killTree, OWN_GROUP } from "../process.ts";
 import { toolDetail } from "../tool-detail.ts";
 import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "../runner.ts";
@@ -59,7 +60,7 @@ export function claudeRunner({
       const folder = request.filesDir ?? (await mkdtemp(path.join(tmpdir(), "telos-run-")));
       try {
         const instructionsFile = path.join(folder, "instructions.md");
-        const instructions = instructionsFor(request);
+        const instructions = instructionsFor(request, tools);
         await writeFile(instructionsFile, instructions);
         if (!session) request.onEvent?.({ type: "instructions", text: instructions });
         const args = [
@@ -78,7 +79,7 @@ export function claudeRunner({
           "--permission-mode=manual",
           "--permission-prompts=none",
           `--tools=${tools.available.join(",")}`,
-          ...(tools.sites ? [`--settings=${JSON.stringify(webHook(tools.sites))}`] : []),
+          ...(tools.sites || tools.files ? [`--settings=${JSON.stringify(hooksFor(tools, request.cwd))}`] : []),
           // A reopened session's earlier cost doesn't count towards it, though it's in the cost reported.
           ...(request.maxCostUsd !== undefined ? [`--max-budget-usd=${request.maxCostUsd}`] : []),
           ...(request.answerSchema ? [`--json-schema=${JSON.stringify(request.answerSchema)}`] : []),
@@ -102,14 +103,19 @@ export function claudeRunner({
   };
 }
 
-/** See web-hook.ts. Claude Code runs the command in a shell, where "\\" isn't safe. */
-function webHook(sites: string[]): object {
-  const quoted = [process.execPath, path.join(import.meta.dirname, "web-hook.ts"), ...sites].map((s) => `"${s.replaceAll("\\", "/")}"`);
-  return { hooks: { PreToolUse: [{ matcher: "WebFetch", hooks: [{ type: "command", command: quoted.join(" ") }] }] } };
+/** See web-hook.ts and shell-hook.ts. Claude Code runs them in a shell, where "\\" isn't safe. */
+function hooksFor({ sites, files }: ClaudeTools, cwd: string): object {
+  const hook = (matcher: string, file: string, args: string[]) => ({
+    matcher,
+    hooks: [{ type: "command", command: [process.execPath, path.join(import.meta.dirname, file), ...args].map((s) => `"${s.replaceAll("\\", "/")}"`).join(" ") }],
+  });
+  // Commands can have anything in them, so they go as letters and digits.
+  const shell = files && Buffer.from(JSON.stringify({ root: cwd, listed: files })).toString("base64url");
+  return { hooks: { PreToolUse: [...(sites ? [hook("WebFetch", "web-hook.ts", sites)] : []), ...(shell ? [hook("Bash", "shell-hook.ts", [shell])] : [])] } };
 }
 
-function instructionsFor({ agent, instructions, skillsDir }: RunRequest): string {
-  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir)].filter(Boolean).join("\n\n");
+function instructionsFor({ agent, instructions, skillsDir }: RunRequest, { files }: ClaudeTools): string {
+  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), files && fileCommandsSection("bash", files.length === 0)].filter(Boolean).join("\n\n");
 }
 
 /** `total`: the session's cost. `heard`: whether the agent said or did anything. */

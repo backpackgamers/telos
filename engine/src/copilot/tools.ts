@@ -1,6 +1,7 @@
 // An agent's tools, as Copilot CLI's flags. real/copilot.test.ts checks that the real
 // CLI enforces what's here: run it after changing this file.
 import { commandProblem } from "../command-list.ts";
+import { canMoveShell, fileProgramsOf, type Shell } from "../file-commands.ts";
 import type { Tools } from "../goal.ts";
 
 export interface CopilotTools {
@@ -12,7 +13,12 @@ export interface CopilotTools {
   sites: true | string[];
   /** The only commands the shell may run, which hook.ts checks. Missing: any, or it has no shell. */
   commands?: string[];
+  /** Its shell may delete and rename files in the workspace too, which hook.ts checks. */
+  files?: true;
 }
+
+/** What says what Copilot may do, or runs with it. */
+export const CLOSED = [".github/hooks", ".github/copilot", ".mcp.json"];
 
 /** From Copilot's built-in GitHub server, which an organization can turn off. The agent gets none of its other tools. */
 export const SEARCH = "web_search";
@@ -21,28 +27,37 @@ export const SEARCH = "web_search";
 const SITE = /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/;
 
 /** Its shell is PowerShell on Windows. The others only read and stop what that started. */
-const SHELL = process.platform === "win32" ? "powershell" : "bash";
+export const SHELL: Shell = process.platform === "win32" ? "powershell" : "bash";
 const SHELL_TOOLS = [SHELL, `read_${SHELL}`, `stop_${SHELL}`, `list_${SHELL}`];
 
 /** Throws an Error with a readable message if the CLI couldn't enforce them. */
 export function copilotTools({ read, write, shell, search, fetch }: Tools): CopilotTools {
+  // With any command, it already can. One that can move its shell could mean other files than telos thinks.
+  const files = write && shell !== true && !canMoveShell(shell || []);
+  const commands = shell === true ? undefined : shell || (files ? [] : undefined);
   return {
     // Which of these a model gets depends on the model.
     available: [
       ...(read ? ["view", "grep", "rg", "glob"] : []),
       ...(write ? ["create", "edit", "apply_patch"] : []),
-      ...(shell ? SHELL_TOOLS : []),
+      ...(shell || files ? SHELL_TOOLS : []),
       ...(search ? [SEARCH] : []),
       ...(fetch ? ["web_fetch"] : []),
     ],
     allowed: [
       // The shell needs it too, to send output to a file.
       ...(write || shell === true ? ["write"] : []),
-      ...(shell === true ? ["shell"] : shell ? [...new Set(shell.flatMap(rulesFor))] : []),
+      ...(shell === true ? ["shell"] : [...new Set([...(shell || []).flatMap(rulesFor), ...(files ? fileRules() : [])])]),
     ],
     sites: typeof fetch === "boolean" ? fetch || [] : fetch.map(siteOf),
-    ...(Array.isArray(shell) && { commands: shell }),
+    ...(commands && { commands }),
+    ...(files && { files }),
   };
+}
+
+/** Copilot goes by a name's case, though PowerShell doesn't, so these have the usual one. */
+function fileRules(): string[] {
+  return fileProgramsOf(SHELL).map((program) => `shell(${program.includes("-") ? program.replace(/\b[a-z]/g, (letter) => letter.toUpperCase()) : program}:*)`);
 }
 
 function siteOf(written: string): string {

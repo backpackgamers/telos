@@ -54,7 +54,7 @@ describe("copilotRunner", () => {
     const { files } = await echo();
     expect(JSON.parse(files.config)).toEqual({ loggedInUsers: [{ login: "me" }] });
     expect(JSON.parse(files.settings)).toEqual({ includeCoAuthoredBy: false, memory: false, proxyUrl: "http://proxy" });
-    expect(JSON.parse(files.commands)).toEqual(["git diff *"]);
+    expect(JSON.parse(files.commands)).toEqual({ listed: ["git diff *"] });
     expect(JSON.parse(files.hook).hooks.preToolUse).toHaveLength(1);
     expect(existsSync(path.join(root, "copilot-home"))).toBe(false); // nothing is left
 
@@ -189,9 +189,9 @@ describe("copilotRunner", () => {
 });
 
 describe("hook", () => {
-  const hook = (input: unknown) => {
+  const hook = (input: unknown, files?: { root: string }) => {
     const listed = path.join(root, "commands.json");
-    writeFileSync(listed, JSON.stringify(["git diff *"]));
+    writeFileSync(listed, JSON.stringify({ listed: ["git diff *"], ...files }));
     return spawnSync(process.execPath, [path.join(import.meta.dirname, "hook.ts"), listed], { input: JSON.stringify(input), encoding: "utf8" });
   };
 
@@ -201,13 +201,27 @@ describe("hook", () => {
     expect(JSON.parse(hook({ toolArgs: { command: "git push" } }).stdout)).toMatchObject({ permissionDecision: "deny", permissionDecisionReason: expect.stringContaining("git push") });
     expect(hook({}).status).not.toBe(0); // Copilot takes that as a denial
   });
+
+  it("lets files in the workspace be deleted, for an agent that may write", () => {
+    const remove = (file: string) => ({ toolArgs: { command: `rm ${file}` } });
+    expect(hook(remove("x.txt"), { root })).toMatchObject({ status: 0, stdout: "" });
+    expect(hook(remove("../x.txt"), { root }).stdout).toContain("isn't in the project");
+    expect(hook(remove("x.txt")).stdout).toContain("deny");
+  });
 });
 
 describe("copilotTools", () => {
   it("translates neutral tools", () => {
-    expect(copilotTools({ ...NONE, write: true, fetch: ["Hono.dev", "*.hono.dev"] })).toEqual({ available: ["create", "edit", "apply_patch", "web_fetch"], allowed: ["write"], sites: ["hono.dev", "*.hono.dev"] });
+    expect(copilotTools({ ...NONE, fetch: ["Hono.dev", "*.hono.dev"] })).toEqual({ available: ["web_fetch"], allowed: [], sites: ["hono.dev", "*.hono.dev"] });
     expect(copilotTools({ ...NONE, shell: true, fetch: true })).toMatchObject({ allowed: ["write", "shell"], sites: true });
     expect(copilotTools(NONE)).toEqual({ available: [], allowed: [], sites: [] });
+  });
+
+  it("lets one that may write delete and rename files, unless its shell could be anywhere", () => {
+    const remove = process.platform === "win32" ? "shell(Remove-Item:*)" : "shell(rm:*)";
+    expect(copilotTools({ ...NONE, write: true })).toMatchObject({ allowed: expect.arrayContaining(["write", remove]), commands: [], files: true });
+    expect(copilotTools({ ...NONE, write: true, shell: ["git diff"] })).toMatchObject({ allowed: expect.arrayContaining(["shell(git diff)", remove]), commands: ["git diff"], files: true });
+    for (const tools of [{ shell: ["git diff"] }, { write: true, shell: ["cd *"] }, { write: true, shell: true as const }]) expect(copilotTools({ ...NONE, ...tools })).not.toHaveProperty("files");
   });
 
   it("gives rules as near to the listed commands as Copilot has", () => {

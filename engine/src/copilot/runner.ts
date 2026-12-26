@@ -7,9 +7,9 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { commandProblem } from "../command-list.ts";
+import { fileCommandsSection, shellProblem } from "../file-commands.ts";
 import { copilotStatus } from "./status.ts";
-import { copilotTools, SEARCH, type CopilotTools } from "./tools.ts";
+import { CLOSED, copilotTools, SEARCH, SHELL, type CopilotTools } from "./tools.ts";
 import { minus, NOTHING, plus, readUsageFile, UsageLog, type Used } from "./usage.ts";
 import { killTree, OWN_GROUP } from "../process.ts";
 import { toolDetail } from "../tool-detail.ts";
@@ -81,7 +81,7 @@ export function copilotRunner({
       const session: CopilotSession = { id: earlier?.id ?? randomUUID(), home, used: earlier?.used ?? NOTHING };
       let kept = false;
       try {
-        await prepareHome(home, configDir, tools.commands);
+        await prepareHome(home, configDir, tools.commands && { listed: tools.commands, ...(tools.files && { root: request.cwd }) });
         const input = promptFor(request, tools, earlier !== undefined);
         if (!earlier) {
           const instructions = instructionsFor(request, tools);
@@ -114,7 +114,7 @@ async function removeHome(home: string): Promise<void> {
 }
 
 /** What Copilot finds in its folder: settings of telos's own, and what it needs to reach GitHub as the person. */
-async function prepareHome(home: string, configDir: string, commands?: string[]): Promise<void> {
+async function prepareHome(home: string, configDir: string, commands?: { listed: string[]; root?: string }): Promise<void> {
   await mkdir(home, { recursive: true });
   const { proxyUrl } = await readJson(path.join(configDir, "settings.json"));
   // Telos makes the commits, in the person's name.
@@ -180,14 +180,15 @@ function environment(home: string): NodeJS.ProcessEnv {
 }
 
 /** Copilot has no flag for these, so they start the session's first prompt, which it remembers. */
-function instructionsFor({ agent, instructions, skillsDir }: RunRequest, { commands }: CopilotTools): string {
+function instructionsFor({ agent, instructions, skillsDir }: RunRequest, { commands, files }: CopilotTools): string {
   const shell =
     commands &&
+    commands.length > 0 &&
     [
       `# Your shell\n\nIt runs only these commands, where \`*\` is anything:\n\n${commands.map((c) => `- \`${c}\``).join("\n")}`,
       ...(process.platform === "win32" ? ["If PowerShell won't run one because scripts are disabled, add `.cmd` to the program's name, such as `pnpm.cmd`."] : []),
     ].join("\n\n");
-  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), shell].filter(Boolean).join("\n\n");
+  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), shell, files && fileCommandsSection(SHELL, commands?.length === 0)].filter(Boolean).join("\n\n");
 }
 
 function promptFor(request: RunRequest, tools: CopilotTools, reopen: boolean): string {
@@ -386,8 +387,9 @@ class OutputReader {
       case "tool.execution_complete": {
         const call = this.#called.get(String(data.toolCallId));
         if (call && data.error?.code === "denied") this.#denied.add(call.name);
-        const { commands } = this.#tools;
-        if (call && commands && data.success && typeof call.input?.command === "string" && commandProblem(call.input.command, commands)) this.escaped ??= call.input.command;
+        const { commands, files } = this.#tools;
+        const rules = files ? { shell: SHELL, root: this.#cwd, cwd: this.#cwd, closed: CLOSED, ran: true } : undefined;
+        if (call && commands && data.success && typeof call.input?.command === "string" && shellProblem(call.input.command, commands, rules)) this.escaped ??= call.input.command;
         const text = String(data.result?.content ?? data.error?.message ?? "");
         // Copilot counts a command that failed as a tool that worked.
         return [{ type: "tool_result", id: String(data.toolCallId), ok: data.success === true && !data.shellExecution?.exitCode, text }];
