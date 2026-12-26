@@ -35,7 +35,7 @@ stopped it).
 **Overview**, at the top, is every project at once: the goals that need you, longest wait first
 with questions and approvals before the rest; those that are running; and those that finished in
 the last 3 days, with what the agent said and what they used. Its badge counts the ones that
-need you.
+need you, and so does the browser tab's title, within a minute or so when you're in another tab.
 
 **Search** finds goals in one project or all of them by their titles, objectives and results,
 with words that start with what you type. That includes finished goals that have left the board.

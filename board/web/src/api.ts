@@ -172,9 +172,17 @@ function useStream(url: string | undefined, onMessage: (data: Record<string, unk
 /** Every goal on the board, kept up to date. Undefined until the first snapshot. */
 export function useGoals(): { goals: GoalSummary[] | undefined; /** Old ones, which it doesn't start with. */ addGoals: (old: GoalSummary[]) => void; connected: boolean } {
   const [goals, setGoals] = useState<GoalSummary[]>();
+  // After a dropped connection too: the old ones that were added stay.
+  const replace = (goals: GoalSummary[]) => setGoals((had = []) => withGoals(goals, had.filter((g) => g.old)));
+  // A hidden tab has no stream, but its title still says how many need you.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.hidden) get<GoalSummary[]>("/api/goals").then((goals) => document.hidden && replace(goals), () => {});
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const connected = useStream("/api/updates", (data) => {
-    // After a dropped connection too: the old ones that were added stay.
-    if (data["type"] === "snapshot") return setGoals((had = []) => withGoals(data["goals"] as GoalSummary[], had.filter((g) => g.old)));
+    if (data["type"] === "snapshot") return replace(data["goals"] as GoalSummary[]);
     const update = data as Update;
     setGoals((goals = []) => {
       if (update.type === "removed") return goals.filter((g) => g.id !== update.goalId);

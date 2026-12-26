@@ -43,6 +43,9 @@ export function App() {
   }, [unreachable, projects.reload, library.reload, setup.reload]);
 
   const waiting = goals?.filter((g) => g.column === "input").length ?? 0;
+  useEffect(() => {
+    document.title = `${waiting > 0 ? `(${waiting}) ` : ""}Telos`;
+  }, [waiting]);
   const shown = current ?? list?.find((p) => p.id === lastProject.get()) ?? list?.[0];
 
   const problem = setupProblem(setup.data);
