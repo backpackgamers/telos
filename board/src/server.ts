@@ -211,11 +211,11 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       return send(res, 200, await board.previewGoal(param, choicesIn(await body(req))));
     case "PATCH /goals/:/limits": {
       const given = await body(req);
-      const limits: Record<string, number> = {};
+      const limits: Record<string, number | null> = {};
       for (const name of ["maxRounds", "maxTokens", "maxMinutes"]) {
         const value = given[name];
         if (value === undefined) continue;
-        if (typeof value !== "number") throw new HttpError(400, `${name} must be a number`);
+        if (typeof value !== "number" && value !== null) throw new HttpError(400, `${name} must be a number, or null for no limit`);
         limits[name] = value;
       }
       return done(res, board.setLimits(param, limits));

@@ -77,10 +77,10 @@ command's too: `~/.telos/config.yaml`.
 ## Going on past a limit
 
 What a goal has used keeps counting when it's resumed, so a goal that stopped at a
-limit stops again at once. Raise it first: **Change** on the Limits panel, which is
+limit stops again at once. Raise or clear it first: **Change** on the Limits panel, which is
 there while the goal isn't running, writes the new numbers into the goal's kept file.
-Then **Resume**. A new `maxRounds` is the step's total, including rounds a person added
-by sending work back.
+Then **Resume**. An empty one is no limit. Work you send back counts as a round like any
+other, so in a step's last one, the goal stops at its limit and keeps your feedback.
 
 ## Moving goals
 

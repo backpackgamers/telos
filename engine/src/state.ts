@@ -30,13 +30,6 @@ export const goalState = z.object({
       /** The commit the step started from: reviews are of everything since. */
       startCommit: z.string().optional(),
       round: z.int().min(1),
-      /** Rounds a person gave it on top of maxRounds, by sending work back on the last one. */
-      extraRounds: z.int().min(0),
-      /**
-       * The maxRounds they were added to. If the goal file's maxRounds is different when it's
-       * resumed, someone has chosen the total, and they're dropped.
-       */
-      extraFor: z.int().min(1).optional(),
       stage: z.enum(["work", "gates"]),
       /** The round's work was started, and isn't done: it's going, was cut off, or stopped to ask. */
       started: z.boolean(),
@@ -94,12 +87,3 @@ export type GoalState = z.output<typeof goalState>;
 export type StepState = NonNullable<GoalState["current"]>;
 export type Question = NonNullable<StepState["question"]>;
 export type Session = NonNullable<Question["session"]>;
-
-/**
- * The rounds a person gave a step on top of `maxRounds`, by sending work back on its last
- * one. Only while the goal file's maxRounds is the one they were added to: a changed
- * maxRounds is the total someone chose.
- */
-export function extraRounds(current: Pick<StepState, "extraRounds" | "extraFor">, maxRounds: number): number {
-  return current.extraFor === maxRounds ? current.extraRounds : 0;
-}

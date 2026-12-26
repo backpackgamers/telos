@@ -94,7 +94,7 @@ steps:
         agent: reviewer
         prompt: Review the changes for bugs and missing tests.
 
-# When a limit is reached, the engine stops and reports which one.
+# When a limit is reached, the engine stops and reports which one. Each is optional: without it, there's no limit.
 guardrails:
   maxRounds: 3 # for each step
   maxTokens: 250000 # whole goal; only uncached tokens count, as cached ones cost far less

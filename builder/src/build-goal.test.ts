@@ -189,11 +189,11 @@ it("says which file and line a mistake is in", async () => {
     "team.yaml:7 agents.coder.tools[0]: must be read, edit, shell, search, fetch or skills; shell and fetch can take a list, e.g. shell: [\"pnpm *\"]",
     "loop.yaml:8 steps[0].gates[0].type: must be check, review or approval",
   ]);
-  write("projects/app.yaml", PROJECT.replace("base: main", "branch: mine").replace("maxRounds: 3, ", ""));
+  write("projects/app.yaml", PROJECT.replace("base: main", "branch: mine").replace("maxRounds: 3", "maxRounds: 0"));
   expect(await errors()).toEqual([
     "app.yaml:3 workspace.base: is required",
     "app.yaml:6 workspace.branch: isn't set here: each goal gets its own, goals/<name>",
-    "app.yaml:9 guardrails.maxRounds: is required",
+    "app.yaml:9 guardrails.maxRounds: must be at least 1",
     // Every file's mistakes at once.
     expect.stringContaining("team.yaml:7"),
     expect.stringContaining("loop.yaml:8"),

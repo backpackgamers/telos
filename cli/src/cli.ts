@@ -300,7 +300,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   if (next) print(`\n${next}`);
   if (archived) print(`${next ? "" : "\n"}  Its runs:  ${archived}`);
   if (result.status !== "passed" && last) {
-    const raise = result.limit === "tokens" ? " (raise maxTokens in the goal file first)" : result.limit === "minutes" ? " (raise maxMinutes in the goal file first)" : "";
+    const raise = result.limit ? ` (raise ${{ rounds: "maxRounds", tokens: "maxTokens", minutes: "maxMinutes" }[result.limit]} in the goal file first, or leave it out)` : "";
     print(`${next ? "" : "\n"}  Go on:     telos resume ${again}${raise}`);
     print(`  Its runs:  ${savedIn}`);
   }
@@ -340,8 +340,20 @@ function describe(goal: ResolvedGoal): string {
     const { passedSteps, current } = resume;
     lines.push(`  going on ${current ? `in step "${current.step}", round ${current.round}` : "with the next step"}${current?.question ? ", which has a question for you" : ""}${passedSteps.length > 0 ? `; passed before: ${passedSteps.join(", ")}` : ""}`);
   }
-  lines.push(`  at most ${guardrails.maxRounds} round${guardrails.maxRounds === 1 ? "" : "s"} per step, ${guardrails.maxTokens.toLocaleString("en-US")} uncached tokens and ${guardrails.maxMinutes} minutes`);
+  lines.push(`  ${limitsText(guardrails)}`);
   return lines.join("\n");
+}
+
+function limitsText({ maxRounds, maxTokens, maxMinutes }: ResolvedGoal["guardrails"]): string {
+  const and = new Intl.ListFormat("en-GB");
+  const count = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
+  const most = [
+    ...(maxRounds !== undefined ? [`${count(maxRounds, "round")} per step`] : []),
+    ...(maxTokens !== undefined ? [count(maxTokens, "uncached token")] : []),
+    ...(maxMinutes !== undefined ? [count(maxMinutes, "minute")] : []),
+  ];
+  const none = [...(maxRounds === undefined ? ["rounds"] : []), ...(maxTokens === undefined ? ["tokens"] : []), ...(maxMinutes === undefined ? ["minutes"] : [])];
+  return [...(most.length > 0 ? [`at most ${and.format(most)}`] : []), ...(none.length > 0 ? [`no limit on ${and.format(none)}`] : [])].join(", ");
 }
 
 /** A line for git and each vendor, and what to do about one that isn't ready. */

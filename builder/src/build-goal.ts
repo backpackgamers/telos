@@ -271,7 +271,7 @@ export async function buildGoal(options: BuildOptions): Promise<BuildResult> {
     ...(allPlugins.length > 0 && { plugins: allPlugins }),
     ...(goalAgentEntries.length > 0 && { agents: Object.fromEntries(goalAgentEntries) }),
     steps,
-    guardrails,
+    ...(guardrails && Object.keys(guardrails).length > 0 && { guardrails }),
   };
   if (errors.length > 0) return { ok: false, errors };
 

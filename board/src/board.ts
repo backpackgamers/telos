@@ -36,14 +36,13 @@ import {
   switchProject,
   type Library,
   type LibraryKind,
-  type Limits,
+  type LimitChanges,
   type PluginInfo,
   type Problem,
   type ProjectBranches,
   type ProjectFolder,
 } from "@telos/builder";
 import {
-  extraRounds,
   forgetGoal,
   parseGoal,
   roundCommits,
@@ -152,11 +151,6 @@ export interface GoalSummary {
   outcome?: Outcome;
   /** It's complete, and it's a while since it did anything: the board leaves it out unless asked. */
   old?: true;
-  /**
-   * While it isn't running: rounds a person added to its step's maxRounds by sending work
-   * back on the last one, which it still has when it's resumed.
-   */
-  extraRounds?: { step: string; rounds: number };
   /** What its agents have used, as its limit counts it, up to the last one that ended. Missing if that's none. */
   tokens?: number;
   /** Its loop's steps, by id, once it has started, if there's more than one: so a card can say which it's in. */
@@ -236,7 +230,8 @@ type GoalBranch = { ok: true; folder: string; branch: string; base: string; star
 export interface Now {
   step: string;
   round: number;
-  maxRounds: number;
+  /** Missing if there's no limit. */
+  maxRounds?: number;
   /** Such as "coder working". */
   doing: string;
   tone: "working" | "validating" | "reviewing";
@@ -968,10 +963,10 @@ export class Board {
   }
 
   /**
-   * Changes a started goal's limits, in its kept goal file, so it can go on past one when
-   * it's resumed. Not while it runs: the engine read them when it started.
+   * Changes a started goal's limits, or takes them away, in its kept goal file, so it can go
+   * on past one when it's resumed. Not while it runs: the engine read them when it started.
    */
-  setLimits(id: string, limits: Partial<Limits>): Done {
+  setLimits(id: string, limits: LimitChanges): Done {
     const { store } = this.#options;
     const row = store.goal(id);
     if (!row) return { ok: false, errors: ["there's no such goal"] };
@@ -1160,7 +1155,6 @@ export class Board {
       ...(row.outcome && !active && { outcome: row.outcome }),
       ...(column === "complete" && row.lastAt < this.#oldBefore() && { old: true }),
       ...(tokens > 0 && { tokens }),
-      ...(!active && this.#extraRounds(row, progress)),
       ...this.#steps(row),
       ...this.#agents(row),
     };
@@ -1178,14 +1172,6 @@ export class Board {
   #steps(row: GoalRow): { steps: string[] } | undefined {
     const steps = row.goalText === undefined ? undefined : planOf(row.goalText)?.steps;
     return steps && steps.length > 1 ? { steps: steps.map((s) => s.id) } : undefined;
-  }
-
-  /** What the engine will add to maxRounds when the goal is resumed. */
-  #extraRounds(row: GoalRow, progress: GoalState | undefined): { extraRounds: { step: string; rounds: number } } | undefined {
-    const current = progress?.current;
-    const maxRounds = row.goalText === undefined ? undefined : planOf(row.goalText)?.guardrails.maxRounds;
-    const rounds = current && maxRounds !== undefined ? extraRounds(current, maxRounds) : 0;
-    return rounds > 0 ? { extraRounds: { step: current!.step, rounds } } : undefined;
   }
 
   #sendFile(id: string, goalText: string): void {
@@ -1258,7 +1244,7 @@ function isComplete(row: GoalRow): boolean {
 function nowAfter(now: Now | undefined, event: GoalEvent): Now | undefined {
   switch (event.type) {
     case "round_started":
-      return { step: event.step, round: event.round, maxRounds: event.maxRounds, doing: "starting", tone: "working" };
+      return { step: event.step, round: event.round, ...(event.maxRounds !== undefined && { maxRounds: event.maxRounds }), doing: "starting", tone: "working" };
     case "agent_started":
     case "agent_resumed":
       if (!now) return now;

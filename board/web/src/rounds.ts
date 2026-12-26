@@ -232,7 +232,7 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
         add(event, "waiting", event.message);
         break;
       case "round_started":
-        add(event, "muted", `Round ${event.round} of ${event.maxRounds} of ${event.step}`);
+        add(event, "muted", `Round ${event.round}${event.maxRounds === undefined ? "" : ` of ${event.maxRounds}`} of ${event.step}`);
         break;
       case "agent_started":
         add(event, "muted", `${event.name ?? event.agent} started, with ${event.model}`);

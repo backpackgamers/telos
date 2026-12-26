@@ -165,6 +165,16 @@ it("checks a goal without running it", async () => {
   expect(existsSync(at("worktrees"))).toBe(false);
 });
 
+it("runs a goal without some limits, and says so", async () => {
+  write("goals/demo.yaml", GOAL.replace("  maxRounds: 2\n", ""));
+  const { code, output } = await run(["run", "goals/demo.yaml"], { answers: ["n", "Shorter.", "n", "Again.", "y"] });
+  expect(code, output).toBe(0);
+  expect(output).toContain("  at most 1,000 uncached tokens and 5 minutes, no limit on rounds\n");
+  expect(output).toContain("build · round 3\n");
+  write("goals/demo.yaml", GOAL.slice(0, GOAL.indexOf("guardrails:")).replace("goals/demo", "goals/other"));
+  expect((await run(["check", "goals/demo.yaml", "--workspace", "app"])).output).toContain("  no limit on rounds, tokens and minutes\n");
+});
+
 it("says where the mistakes in a goal are", async () => {
   write("goals/demo.yaml", GOAL.replace("type: approval", "type: aproval").replace("maxRounds: 2", "maxRounds: 0"));
   expect(await run(["run", "goals/demo.yaml"])).toEqual({

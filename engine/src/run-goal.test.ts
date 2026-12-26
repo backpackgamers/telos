@@ -282,10 +282,16 @@ describe("gates", () => {
     });
   });
 
-  it("wait for a person, who can send it back even in the last round, or change files", async () => {
+  it("send work back as often as it takes, without limits", async () => {
+    const { result, requests } = await run(goal([{ gates: [review] }], { guardrails: {} }), { reviewer: (_, n) => (n < 6 ? fail("Wrong.") : pass) });
+    expect(result.status).toBe("passed");
+    expect(requests.filter((r) => r.name === "coder")).toHaveLength(6);
+  }, 20_000);
+
+  it("wait for a person, who can send it back, or change files", async () => {
     const asked: ApprovalRequest[] = [];
     const { result, requests } = await run(
-      goal([{ gates: [approval] }], { guardrails: { maxRounds: 1, maxTokens: 1000, maxMinutes: 5 } }),
+      goal([{ gates: [approval] }]),
       { coder: (r, n) => write(r, `${n}.txt`, "x") },
       {
         approve: async (request) => {

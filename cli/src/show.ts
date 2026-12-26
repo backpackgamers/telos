@@ -56,7 +56,7 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
       case "workspace_ready":
         return print(`\nWorking in ${event.path}`);
       case "round_started":
-        return print(`\n${paint("bold", event.step)} · round ${event.round} of ${event.maxRounds}`);
+        return print(`\n${paint("bold", event.step)} · round ${event.round}${event.maxRounds === undefined ? "" : ` of ${event.maxRounds}`}`);
       case "agent": {
         const text = agentText(event.event, verbose);
         return text ? print(paint("dim", indent(`${who(event.agent)}: ${text}`))) : undefined;

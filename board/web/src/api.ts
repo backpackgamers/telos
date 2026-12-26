@@ -189,7 +189,7 @@ export function goalUpdated(goal: GoalDetail | null | undefined, data: Record<st
       // doesn't have optional fields that are gone, such as `waiting` once it's answered
       // or given up: those are cleared, so they don't linger from before.
       const cleared = { ...goal };
-      for (const key of ["waiting", "now", "outcome", "loop", "name", "extraRounds"] as const) delete cleared[key];
+      for (const key of ["waiting", "now", "outcome", "loop", "name"] as const) delete cleared[key];
       return { ...cleared, ...(data["goal"] as GoalSummary) };
     }
     case "event":

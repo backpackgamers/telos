@@ -240,10 +240,15 @@ in the same round.
 
 ### Limits
 
-- **Rounds:** `guardrails.maxRounds` is for each step, and the same for all. A person who sends work back in the last round adds one.
-- **Tokens:** input, output and cache writes of every run, checked during runs too.
+All three are optional, in the goal's `guardrails`. One that's left out is no limit, so without
+any, a goal whose gates never pass goes on until it's stopped.
+
+- **Rounds:** `maxRounds` is for each step, and the same for all. Work a person sends back
+  counts like any other: in the last round, it ends the goal at its limit. The feedback is
+  kept for when it's resumed.
+- **Tokens:** `maxTokens` is input, output and cache writes of every run, checked during runs too.
   Not cache reads: every turn rereads the conversation, so they'd swamp the rest.
-- **Minutes:** everything except waiting for a person.
+- **Minutes:** `maxMinutes` is everything except waiting for a person.
 
 ### Events: logs and stats
 
@@ -295,10 +300,8 @@ That works after any ending, and after the program was killed.
   there. Gates that passed aren't run again, unless the files or those gates changed.
 - **Changes made by hand** in the worktree are kept, and committed first.
 - **Limits keep counting.** Rounds, tokens and minutes used before still count, so a
-  goal that reached a limit stops again at once: raise it in the goal file to go on.
-  A run that was killed isn't counted. A person who sends work back on a step's last
-  round gives it one more, and it keeps that when resumed, unless `maxRounds` was
-  changed: then `maxRounds` is the total.
+  goal that reached a limit stops again at once: raise it in the goal file, or leave it
+  out, to go on. A run that was killed isn't counted.
 - **Repo instructions, instruction files and skills** are still read from the commit
   the goal started at, so the goal's own commits can't change what its agents are told.
   Ones outside the repo are read again (see "Agents and skills").

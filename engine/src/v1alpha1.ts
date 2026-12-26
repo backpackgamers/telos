@@ -1,7 +1,7 @@
 // The goals/v1alpha1 file format, and how it becomes a Goal.
 // docs/templates/goal.yaml shows every field.
 import { z } from "zod";
-import type { Agent, Goal, Tools } from "./goal.ts";
+import type { Agent, Goal, Guardrails, Tools } from "./goal.ts";
 
 const text = z.string().trim().min(1, "is empty");
 const limit = z.int("must be a whole number").min(1, "must be at least 1");
@@ -128,8 +128,11 @@ const step = z.strictObject({
   gates: z.array(gate).default([]),
 });
 
-// Required, every one: a goal can't run without limits its author chose.
-const guardrails = z.strictObject({ maxRounds: limit, maxTokens: limit, maxMinutes: limit, requireFeatureBranch: z.boolean().optional() });
+// A limit that's left out is no limit. With every line commented out, YAML reads it as null.
+const guardrails = z
+  .strictObject({ maxRounds: limit.optional(), maxTokens: limit.optional(), maxMinutes: limit.optional(), requireFeatureBranch: z.boolean().optional() })
+  .nullish()
+  .transform((given): Guardrails => given ?? {});
 
 const file = z.strictObject({
   apiVersion: z.literal("goals/v1alpha1"),

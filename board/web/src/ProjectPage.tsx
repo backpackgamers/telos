@@ -184,9 +184,9 @@ function Guardrails({ values, edit }: { values: Values; edit: Edit }) {
   return (
     <>
       <div className="row wrap" style={{ alignItems: "start" }}>
-        <NumberField label="Rounds" value={values["maxRounds"]} onChange={(n) => edit("maxRounds", n)} hint="For each step" />
-        <NumberField label="Tokens" value={values["maxTokens"]} onChange={(n) => edit("maxTokens", n)} hint="For the whole goal. Cached ones don't count" />
-        <NumberField label="Minutes" value={values["maxMinutes"]} onChange={(n) => edit("maxMinutes", n)} hint="For the whole goal. Waiting for you doesn't count" />
+        <NumberField label="Rounds" value={values["maxRounds"]} onChange={(n) => edit("maxRounds", n)} hint="For each step. Empty for no limit" />
+        <NumberField label="Tokens" value={values["maxTokens"]} onChange={(n) => edit("maxTokens", n)} hint="For the whole goal. Cached ones don't count. Empty for no limit" />
+        <NumberField label="Minutes" value={values["maxMinutes"]} onChange={(n) => edit("maxMinutes", n)} hint="For the whole goal. Waiting for you doesn't count. Empty for no limit" />
       </div>
       <label className="check-row">
         <input type="checkbox" checked={values["requireFeatureBranch"] === true} onChange={(e) => edit("requireFeatureBranch", e.target.checked)} />
@@ -254,16 +254,22 @@ function TextField({ label, value, onChange, placeholder, hint, mono }: { label:
 }
 
 /** A whole number of at least 1. What's typed on the way there, such as nothing, stays out of the YAML. */
-function NumberField({ label, value, onChange, hint }: { label: string; value: unknown; onChange: (n: number) => void; hint: string }) {
+/** A whole number of at least 1, or empty for none. */
+function NumberField({ label, value, onChange, hint }: { label: string; value: unknown; onChange: (n: number | undefined) => void; hint: string }) {
   const [typed, setTyped] = useState<string>();
   const change = (text: string) => {
     setTyped(text);
     if (/^[1-9]\d*$/.test(text)) onChange(Number(text));
   };
+  const leave = () => {
+    // Not while typing: replacing a number clears it first, and that would lose its comment.
+    if (typed === "") onChange(undefined);
+    setTyped(undefined);
+  };
   return (
     <label className="field" style={{ flex: "1 1 180px" }}>
       <span>{label}</span>
-      <input className="input" inputMode="numeric" value={typed ?? shown(value)} onChange={(e) => change(e.target.value.trim())} onBlur={() => setTyped(undefined)} />
+      <input className="input" inputMode="numeric" placeholder="No limit" value={typed ?? shown(value)} onChange={(e) => change(e.target.value.trim())} onBlur={leave} />
       <span className="hint">{hint}</span>
     </label>
   );

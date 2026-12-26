@@ -47,7 +47,7 @@ export type EventBody =
   | { type: "warning"; message: string }
   /** `path` is where the work happens: the worktree, if there is one. */
   | { type: "workspace_ready"; path: string; branch?: string }
-  | ({ type: "round_started"; maxRounds: number } & Place)
+  | ({ type: "round_started"; /** Missing if there's no limit. */ maxRounds?: number } & Place)
   /** `name` is who the agent is, when the goal says: `agent` is its key, which steps use. */
   | ({ type: "agent_started"; name?: string; model: string; prompt: string } & AgentRun)
   /** What the agent says and does: its terminal. */

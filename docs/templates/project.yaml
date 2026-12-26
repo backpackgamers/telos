@@ -13,6 +13,7 @@ workspace:
   base: main # worktree only
   setup: pnpm install # optional
 
+# Each limit is optional: without it, there's no limit.
 guardrails:
   maxRounds: 3 # for each step
   maxTokens: 250000 # whole goal

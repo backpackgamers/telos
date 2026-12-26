@@ -399,19 +399,21 @@ describe("a goal's limits", () => {
     await t.until(id, "passed");
   });
 
-  it("show a round added by sending work back, until maxRounds is changed", async () => {
+  it("can be cleared, so work sent back in the last round goes on with its feedback", async () => {
     const { id } = await t.goal();
     await t.board.moveGoal(id, "ready");
     for (let round = 1; round <= 3; round++) {
       await t.until(id, "waiting");
       t.board.approve(id, { approved: false, feedback: "Again." });
+      await t.until(id, "running", "limit");
     }
+    await t.until(id, "limit");
+    expect((await t.board.goal(id))?.outcome).toMatchObject({ limit: "rounds" });
+    expect(t.board.setLimits(id, { maxRounds: null })).toEqual({ ok: true });
+    expect((await t.board.goal(id))?.plan?.guardrails).not.toHaveProperty("maxRounds");
+    expect(await t.board.run(id)).toEqual({ ok: true });
     await t.until(id, "waiting");
-    expect(t.board.stop(id)).toBe(true);
-    await t.until(id, "stopped");
-    expect((await t.board.goal(id))?.extraRounds).toEqual({ step: "build", rounds: 1 });
-    expect(t.board.setLimits(id, { maxRounds: 5 })).toEqual({ ok: true });
-    expect((await t.board.goal(id))?.extraRounds).toBeUndefined();
+    expect((await t.board.goal(id))?.waiting).toMatchObject({ round: 4 });
   }, 20_000);
 });
 

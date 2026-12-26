@@ -64,12 +64,12 @@ export type Gate =
   | { type: "review"; agent: string; prompt: string }
   | { type: "approval" };
 
-/** What the engine holds the goal to. Limits are for the whole goal, except for rounds. */
+/** What the engine holds the goal to. A limit that's missing is no limit. They're for the whole goal, except for rounds. */
 export interface Guardrails {
   /** For each step. */
-  maxRounds: number;
-  maxTokens: number;
-  maxMinutes: number;
+  maxRounds?: number | undefined;
+  maxTokens?: number | undefined;
+  maxMinutes?: number | undefined;
   /** Not to start on or from the repo's main branch. */
   requireFeatureBranch?: boolean | undefined;
 }

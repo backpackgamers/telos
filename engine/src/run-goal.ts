@@ -11,7 +11,7 @@ import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.
 import { skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 import { countedTokens } from "./tokens.ts";
 import { builtInRunners, checkStart } from "./setup.ts";
-import { extraRounds, type GoalState, type Session, type StepState } from "./state.ts";
+import { type GoalState, type Session, type StepState } from "./state.ts";
 import { Worktree } from "@telos/git";
 
 export interface RunGoalOptions {
@@ -324,15 +324,9 @@ class GoalRun {
     const { current } = this.#state;
     if (current?.step === step.id) {
       const { maxRounds } = this.#goal.guardrails;
-      // maxRounds was changed, so it's the total now.
-      if (current.extraRounds > 0 && extraRounds(current, maxRounds) === 0) {
-        current.extraRounds = 0;
-        delete current.extraFor;
-      }
-      // It had used up its rounds: going on takes a higher maxRounds, as with tokens and minutes.
-      const allowed = maxRounds + current.extraRounds;
-      if (current.round > allowed) {
-        throw new End("limit", `step "${step.id}" has used its ${allowed} round${allowed === 1 ? "" : "s"}: raise maxRounds to go on`, "rounds");
+      // It had used up its rounds: going on takes a higher maxRounds or none, as with tokens and minutes.
+      if (maxRounds !== undefined && current.round > maxRounds) {
+        throw new End("limit", `step "${step.id}" has used its ${maxRounds} round${maxRounds === 1 ? "" : "s"}: raise maxRounds or leave it out to go on`, "rounds");
       }
       return current;
     }
@@ -341,7 +335,6 @@ class GoalRun {
       step: step.id,
       ...(startCommit && { startCommit }),
       round: 1,
-      extraRounds: 0,
       stage: "work",
       started: false,
       feedback: "",
@@ -354,12 +347,12 @@ class GoalRun {
   }
 
   async #runStep(step: Step): Promise<void> {
+    const { maxRounds } = this.#goal.guardrails;
     const current = await this.#enter(step);
     await this.#settle(current); // asked before it was resumed
     for (;;) {
       const { round } = current;
-      const maxRounds = this.#goal.guardrails.maxRounds + current.extraRounds;
-      this.#emit({ type: "round_started", step: step.id, round, maxRounds });
+      this.#emit({ type: "round_started", step: step.id, round, ...(maxRounds !== undefined && { maxRounds }) });
       if (current.stage === "work") await this.#work(step, current);
       const failed = await this.#judge(step, current);
       if (!failed) {
@@ -369,16 +362,11 @@ class GoalRun {
         return this.#save();
       }
 
-      // A person who sends work back wants it changed, limit or not.
-      if (failed.gate === "approval" && round >= maxRounds) {
-        current.extraRounds++;
-        current.extraFor = this.#goal.guardrails.maxRounds;
-      }
       current.round++;
       current.stage = "work";
       current.feedback = `${HEADINGS[failed.gate]}\n\n${failed.findings}`;
       await this.#save();
-      if (current.round > this.#goal.guardrails.maxRounds + current.extraRounds) {
+      if (maxRounds !== undefined && current.round > maxRounds) {
         throw new End("limit", `step "${step.id}" didn't pass in ${round} round${round === 1 ? "" : "s"}. Last, from the ${failed.gate}:\n${failed.findings}`, "rounds");
       }
     }
@@ -621,7 +609,7 @@ class GoalRun {
     request: Pick<RunRequest, "prompt" | "answerSchema">,
     earlier?: Session,
   ): Promise<AgentEnd> {
-    const { maxTokens } = this.#goal.guardrails;
+    const { maxTokens = Infinity } = this.#goal.guardrails;
     const tooMany = () => new End("limit", `reached the limit of ${maxTokens} uncached tokens`, "tokens");
     if (countedTokens(this.#state.tokens) >= maxTokens) this.#stop.abort(tooMany());
     this.#stop.signal.throwIfAborted();
@@ -765,22 +753,23 @@ const MAX_CHANGES = 200;
 const nextBlock = (seq: number) => (Math.floor(seq / 1_000_000) + 1) * 1_000_000;
 
 
-/** Calls `onLimit` after `maxMinutes` of running. */
+/** Calls `onLimit` after `maxMinutes` of running, if there's a limit. */
 class Clock {
-  readonly #maxMs: number;
+  readonly #maxMs: number | undefined;
   readonly #onLimit: () => void;
   #usedMs: number;
   #startedAt: number | undefined;
   #timer: NodeJS.Timeout | undefined;
 
-  constructor(maxMinutes: number, usedMinutes: number, onLimit: () => void) {
-    this.#maxMs = maxMinutes * 60_000;
+  constructor(maxMinutes: number | undefined, usedMinutes: number, onLimit: () => void) {
+    this.#maxMs = maxMinutes === undefined ? undefined : maxMinutes * 60_000;
     this.#usedMs = usedMinutes * 60_000;
     this.#onLimit = onLimit;
   }
 
   start(): void {
     this.#startedAt = performance.now();
+    if (this.#maxMs === undefined) return;
     // Node's timers can't be longer than this, about 24 days: more means no limit.
     this.#timer = setTimeout(this.#onLimit, Math.min(Math.max(this.#maxMs - this.#usedMs, 0), 2 ** 31 - 1));
   }

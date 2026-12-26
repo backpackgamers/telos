@@ -300,7 +300,7 @@ function CardState({ goal }: { goal: GoalSummary }) {
       <div className="now">
         <Loader tone={now?.tone ?? "working"} />
         <Status tone={now?.tone ?? "working"} plain>
-          {now ? `Round ${now.round} of ${now.maxRounds}${goal.steps ? "" : ` · ${now.step}`} · ${now.doing}` : "Starting"}
+          {now ? `Round ${now.round}${now.maxRounds === undefined ? "" : ` of ${now.maxRounds}`}${goal.steps ? "" : ` · ${now.step}`} · ${now.doing}` : "Starting"}
         </Status>
       </div>
     );

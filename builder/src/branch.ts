@@ -37,7 +37,7 @@ export async function projectBranches(project: ProjectText): Promise<({ ok: true
   const repo = baseOf(project);
   if (!repo.ok) return repo;
   const found = await branchesOf(repo.root);
-  const blocked = repo.data.guardrails.requireFeatureBranch === true && (await isMainBranch(repo.root, repo.base));
+  const blocked = repo.data.guardrails?.requireFeatureBranch === true && (await isMainBranch(repo.root, repo.base));
   const usual = await defaultBranch(repo.root, repo.base);
   const mainBranches = found.branches.filter((b) => ["main", "master", usual].includes(b));
   const canPush = found.branches.includes(repo.base) && usual !== repo.base;
