@@ -65,9 +65,10 @@ function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; p
   const [roles, setRoles] = useState<Record<string, Choice | undefined>>(goal.roles);
   // As typed, and only those that aren't the project's.
   const [limits, setLimits] = useState<LimitTexts>(() => Object.fromEntries(Object.entries(goal.limits ?? {}).map(([name, value]) => [name, String(value ?? "")])));
-  const project = useMemo(() => {
+  const { project, setup } = useMemo(() => {
     const read = projectSections(projectYaml);
-    return limitTexts(read.ok ? read.sections.guardrails : {});
+    const setup = read.ok ? read.sections.workspace["setup"] : undefined;
+    return { project: limitTexts(read.ok ? read.sections.guardrails : {}), setup: typeof setup === "string" ? setup : undefined };
   }, [projectYaml]);
   const repo = useRepoParts(goal.projectId);
   const [errors, setErrors] = useState<string[]>();
@@ -150,7 +151,7 @@ function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; p
                       ...(library?.loops ?? []).map((l) => ({ choice: { library: l.name }, dir: `${library!.shownDir}/loops`, wrong: l.problems.length > 0 && "has mistakes" })),
                     ]}
                   />
-                  {chosen?.data && <LoopSummary steps={chosen.data.steps} />}
+                  {chosen?.data && <StepFlow setup={setup} steps={chosen.data.steps} />}
                   {library && library.loops.length === 0 && !(repo.data?.ok && repo.data.loops.length > 0) && (
                     <p className="hint">
                       The library has no loops. <a href={href("library", "loops")}>Add one</a>, or add the starter set.
@@ -317,36 +318,7 @@ function GoalFile({ goalId, choices }: { goalId: string; choices: object }) {
   );
 }
 
-function LoopSummary({ steps }: { steps: LoopSteps }) {
-  return (
-    <div className="card stack tight">
-      {steps.map((step) => (
-        <div className="row wrap small" key={step.id}>
-          <b>{step.id}</b>
-          <Status tone="working">{step.agent} works</Status>
-          {(step.gates ?? []).map((gate, i) => (
-            <span className="row" key={i}>
-              <span className="muted">→</span>
-              <GateName gate={gate} />
-            </span>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function GateName({ gate }: { gate: NonNullable<LoopSteps[number]["gates"]>[number] }) {
-  if (gate.type === "approval") return <Status tone="waiting">your approval</Status>;
-  if (gate.type === "review") return <Status tone="reviewing">review by {gate.agent}</Status>;
-  return (
-    <Status tone="validating">
-      check <code>{gate.command}</code>
-    </Status>
-  );
-}
-
-/** A role, in the color of what it does in the loop, as LoopSummary has it. */
+/** A role, in the color of what it does in the loop, as StepFlow has it. */
 function RoleName({ role, steps }: { role: string; steps: LoopSteps }) {
   const working = works(role, steps);
   const reviews = steps.some((step) => step.gates?.some((gate) => gate.type === "review" && gate.agent === role));
@@ -433,7 +405,9 @@ export function AgentTags({ fields }: { fields: object }) {
 // ---------- After it starts ----------
 
 function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void>; goal: GoalDetail; onClose: () => void }) {
-  const [tab, setTab] = useState<"goal" | "loop" | "workspace">("loop");
+  const [tab, setTab] = useState<"goal" | "run" | "workspace">("run");
+  /** Asked for from the notice that a limit ran out: the Goal tab opens on its limits. */
+  const [toLimits, setToLimits] = useState(false);
   const [errors, setErrors] = useState<string[]>();
   const live = goal.status === "running" || goal.status === "waiting";
   const view = useMemo(() => timeline(goal.plan?.steps ?? [], goal.events, live, goal.plan?.agents), [goal.plan, goal.events, live]);
@@ -484,19 +458,19 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
         <Tabs
           tabs={[
             ["goal", "Goal"],
-            ["loop", "Loop"],
+            ["run", "Run"],
             ["workspace", "Workspace"],
           ]}
           value={tab}
-          onChange={setTab}
+          onChange={(to) => (setTab(to), setToLimits(false))}
         />
       </header>
       <div className="scroll">
         <Errors errors={errors} />
         {deleting && !live && <DeleteGoal goal={goal} onDeleted={() => (onClose(), void onMerged())} onClose={() => setDeleting(false)} />}
         {ending && canEnd && <EndGoal goal={goal} onClose={() => setEnding(false)} />}
-        {tab === "goal" && <WhatItRuns goal={goal} />}
-        {tab === "loop" && (
+        {tab === "goal" && <WhatItRuns goal={goal} toLimits={toLimits} />}
+        {tab === "run" && (
           <>
             <Waiting goal={goal} />
             {warnings.length > 0 && (
@@ -524,10 +498,10 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
                 </>
               )}
             </div>
-            <Outcome goal={goal} />
+            <Outcome goal={goal} onLimits={() => (setTab("goal"), setToLimits(true))} />
             {/* Until there's a round to watch. After that it's in Workspace. */}
             {live && !sinceStart.some((e) => e.type === "round_started") && <GoalLog goal={goal} events={view.goal} title="Setting up" />}
-            <Limits goal={goal} view={view.steps} />
+            <Usage goal={goal} view={view.steps} />
             <Rounds goal={goal} view={view} live={live} />
           </>
         )}
@@ -543,7 +517,7 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
 }
 
 /** What the goal was set up to do, from the goal file it runs. */
-function WhatItRuns({ goal }: { goal: GoalDetail }) {
+function WhatItRuns({ goal, toLimits }: { goal: GoalDetail; toLimits: boolean }) {
   const { plan, goalText } = goal;
   const [errors, setErrors] = useState<string[]>();
   const [busy, setBusy] = useState(false);
@@ -573,35 +547,12 @@ function WhatItRuns({ goal }: { goal: GoalDetail }) {
       {plan && (
         <>
           <section className="panel">
-            <header>
-              <h3>Steps</h3>
+            <header className="row">
+              <h3>Loop</h3>
+              {goal.loop && <span className="muted small">{nameOf(goal.loop)}</span>}
             </header>
-            <div className="body stack">
-              {plan.setup && (
-                <div className="row wrap small">
-                  <span className="muted">First, in its folder:</span>
-                  <code>{plan.setup}</code>
-                </div>
-              )}
-              {plan.steps.map((step) => (
-                <div className="card stack" key={step.id}>
-                  <b>{step.id}</b>
-                  <div className="stack tight">
-                    <div className="row small">
-                      <Status tone="working">{step.agent} works</Status>
-                    </div>
-                    <Prose text={step.prompt} />
-                  </div>
-                  {step.gates.map((gate, i) => (
-                    <div className="stack tight" key={i}>
-                      <div className="row wrap small">
-                        <GateName gate={gate} />
-                      </div>
-                      {gate.type === "review" && <Prose text={gate.prompt} />}
-                    </div>
-                  ))}
-                </div>
-              ))}
+            <div className="body">
+              <StepFlow setup={plan.setup} steps={plan.steps} />
             </div>
           </section>
           <section className="panel">
@@ -609,20 +560,23 @@ function WhatItRuns({ goal }: { goal: GoalDetail }) {
               <h3>Agents</h3>
             </header>
             <div className="body stack">
-              {Object.entries(plan.agents).map(([role, { name, runner, model, tools, skills, instructions }]) => (
-                <div className="card stack tight" key={role}>
-                  <div className="row wrap">
-                    <RoleName role={role} steps={plan.steps} />
-                    <b>{goal.roles[role] ? choiceText(goal.roles[role]) : name}</b>
-                    <span className="muted small">{runner}</span>
+              <div className="tool-grid">
+                {Object.entries(plan.agents).map(([role, { name, runner, model, tools, skills, instructions }]) => (
+                  <div className="tool-line" key={role}>
+                    <div className="row wrap">
+                      <RoleName role={role} steps={plan.steps} />
+                      <b>{goal.roles[role] ? choiceText(goal.roles[role]) : name}</b>
+                      <span className="muted small">{runner}</span>
+                    </div>
+                    <AgentTags fields={{ model, skills, tools: Object.entries(tools).flatMap(([tool, allowed]) => (allowed ? [allowed === true ? tool : { [tool]: allowed }] : [])) }} />
+                    <Instructions title="Its instructions" texts={instructions} />
                   </div>
-                  <AgentTags fields={{ model, skills, tools: Object.entries(tools).flatMap(([tool, allowed]) => (allowed ? [allowed === true ? tool : { [tool]: allowed }] : [])) }} />
-                  <Instructions title="Its instructions" texts={instructions} />
-                </div>
-              ))}
+                ))}
+              </div>
               <Instructions title="The project's instructions, for every agent" texts={plan.instructions} />
             </div>
           </section>
+          <Limits goal={goal} limits={plan.guardrails} open={toLimits} />
         </>
       )}
       {goalText !== undefined && (
@@ -632,7 +586,7 @@ function WhatItRuns({ goal }: { goal: GoalDetail }) {
               <summary>Goal file</summary>
               <div className="stack" style={{ marginTop: 12 }}>
                 <div className="spread">
-                  <p className="hint">The file the engine runs, kept as it was when the goal started. Only its limits change, with Change under Limits.</p>
+                  <p className="hint">The file the engine runs, kept as it was when the goal started. Only its limits change, with Change above.</p>
                   <CopyButton text={goalText} label="Copy" />
                 </div>
                 <pre className="block whole">{goalText}</pre>
@@ -642,6 +596,130 @@ function WhatItRuns({ goal }: { goal: GoalDetail }) {
         </section>
       )}
     </>
+  );
+}
+
+/** The limits it runs with, to change while it isn't running. `open` starts with the form. */
+function Limits({ goal, limits, open }: { goal: GoalDetail; limits: NonNullable<GoalDetail["plan"]>["guardrails"]; open: boolean }) {
+  // Not while it runs, which started with these, nor once it's complete, which won't run again.
+  const changeable = goal.status !== "running" && goal.status !== "waiting" && goal.column !== "complete";
+  const [editing, setEditing] = useState<LimitTexts | undefined>(() => (open ? limitTexts(limits) : undefined));
+  const [errors, setErrors] = useState<string[]>();
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) panel.current?.scrollIntoView({ block: "center" });
+  }, [open]);
+  const close = () => {
+    setEditing(undefined);
+    setErrors(undefined);
+  };
+  const save = async () => {
+    if (!editing) return;
+    const done = await send("PATCH", `/api/goals/${goal.id}/limits`, limitsFrom(editing));
+    if (done.ok) close();
+    else setErrors(done.errors);
+  };
+  return (
+    <section className="panel" ref={panel}>
+      <header className="spread">
+        <h3>Limits</h3>
+        {changeable && !editing ? (
+          <button className="btn small" onClick={() => setEditing(limitTexts(limits))}>
+            Change
+          </button>
+        ) : (
+          <span className="hint">What it used is in the Run tab</span>
+        )}
+      </header>
+      <div className="body">
+        {editing && changeable ? (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <LimitFields values={editing} onChange={(name, text) => setEditing({ ...editing, [name]: text })} />
+            <Errors errors={errors} />
+            <p className="hint">Leave one empty for no limit. What it has used still counts. The goal's file keeps the new limits, and Resume goes on with them.</p>
+            <div className="row">
+              <button className="btn small primary" type="submit">
+                Save
+              </button>
+              <button className="btn small" type="button" onClick={close}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="stats">
+            {LIMITS.map(([name, label]) => (
+              <div className={`stat${limits[name] === undefined ? " quiet" : ""}`} key={name}>
+                <span className="label">{label}</span>
+                <b>{limits[name]?.toLocaleString() ?? "No limit"}</b>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** The loop's steps, one under another, and what each does from left to right: its work, then its gates. Before them, the project's setup command. */
+function StepFlow({ setup, steps }: { setup?: string | undefined; steps: LoopSteps }) {
+  // As many columns in every step, so they line up.
+  const parts = Math.min(4, Math.max(2, ...steps.map((step) => 1 + (step.gates?.length ?? 0))));
+  return (
+    <div className="flow" style={{ "--parts": parts } as React.CSSProperties}>
+      {setup && (
+        <div className="flow-step setup">
+          <i />
+          <div className="row wrap small">
+            <span className="muted">Project setup:</span>
+            <code>{setup}</code>
+          </div>
+        </div>
+      )}
+      {steps.map((step, i) => (
+        <div className="flow-step" key={step.id}>
+          <span className="round-n">{i + 1}</span>
+          <div className="stack tight">
+            <b>{step.id}</b>
+            <div className="flow-parts">
+              <FlowPart tone="working" label={`${step.agent} works`}>
+                <Prose text={step.prompt} />
+              </FlowPart>
+              {step.gates?.map((gate, n) =>
+                gate.type === "review" ? (
+                  <FlowPart key={n} tone="reviewing" label={`review by ${gate.agent}`}>
+                    <Prose text={gate.prompt} />
+                  </FlowPart>
+                ) : gate.type === "check" ? (
+                  <FlowPart key={n} tone="validating" label="check">
+                    <code>{gate.command}</code>
+                  </FlowPart>
+                ) : (
+                  <FlowPart key={n} tone="waiting" label="your approval">
+                    <span className="muted">You approve it, or send it back.</span>
+                  </FlowPart>
+                ),
+              )}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FlowPart({ tone, label, children }: { tone: "working" | "validating" | "reviewing" | "waiting"; label: string; children: React.ReactNode }) {
+  return (
+    <div className={`flow-part does ${tone}`}>
+      <Status tone={tone}>{label}</Status>
+      {children}
+    </div>
   );
 }
 
@@ -915,7 +993,7 @@ function Waiting({ goal }: { goal: GoalDetail }) {
 }
 
 /** How it ended, or why it stopped. */
-function Outcome({ goal }: { goal: GoalDetail }) {
+function Outcome({ goal, onLimits }: { goal: GoalDetail; /** Opens the form for its limits. */ onLimits: () => void }) {
   const { status, outcome } = goal;
   const ended = goal.column === "complete" && status !== "passed";
   if (status === "interrupted" && !ended)
@@ -974,7 +1052,10 @@ function Outcome({ goal }: { goal: GoalDetail }) {
         <section className="notice error stack tight">
           <strong>{restedAs(outcome)}</strong>
           {details}
-          <p className="hint">What it used still counts, so raise or clear the limit under Limits first, with Change. Then Resume goes on from where it stopped.</p>
+          <p className="hint">What it used still counts, so raise or clear the limit first. Then Resume goes on from where it stopped.</p>
+          <button className="btn small" style={{ justifySelf: "start" }} onClick={onLimits}>
+            Change limits
+          </button>
         </section>
       );
     default:
@@ -988,21 +1069,11 @@ function Outcome({ goal }: { goal: GoalDetail }) {
   }
 }
 
-/** Tokens, minutes, rounds and cost against the goal's limits, as the engine counts them. */
-function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
+/** What it has used: tokens, minutes, rounds and cost, against the goal's limits, as the engine counts them. */
+function Usage({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   const limits = goal.plan?.guardrails;
-  const [editing, setEditing] = useState<LimitTexts>();
-  const [errors, setErrors] = useState<string[]>();
   if (!limits || !goal.stats) return null;
-  // Not while it runs, which started with these, nor once it's complete, which won't run again.
-  const changeable = goal.status !== "running" && goal.status !== "waiting" && goal.column !== "complete";
   const { maxTokens, maxMinutes, maxRounds, maxCostUsd } = limits;
-  const save = async () => {
-    if (!editing) return;
-    const done = await send("PATCH", `/api/goals/${goal.id}/limits`, limitsFrom(editing));
-    setErrors(done.ok ? undefined : done.errors);
-    if (done.ok) setEditing(undefined);
-  };
   const { tokens, minutes } = goal.stats.used;
   const current = [...view].reverse().find((s) => s.rounds.length > 0);
   const meter = (used: number, max: number) => {
@@ -1016,44 +1087,10 @@ function Limits({ goal, view }: { goal: GoalDetail; view: StepView[] }) {
   return (
     <section className="panel">
       <header className="spread">
-        <h3>Limits</h3>
-        {changeable && !editing ? (
-          <button className="btn small" onClick={() => setEditing(limitTexts(limits))}>
-            Change
-          </button>
-        ) : (
-          <span className="hint">As the engine counts them</span>
-        )}
+        <h3>Usage</h3>
+        <span className="hint">As the engine counts it</span>
       </header>
-      <div className="body stack">
-        {editing && (
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save();
-            }}
-          >
-            <LimitFields values={editing} onChange={(name, text) => setEditing({ ...editing, [name]: text })} />
-            <Errors errors={errors} />
-            <p className="hint">Leave one empty for no limit. What it has used still counts. The goal's file keeps the new limits, and Resume goes on with them.</p>
-            <div className="row">
-              <button className="btn small primary" type="submit">
-                Save
-              </button>
-              <button
-                className="btn small"
-                type="button"
-                onClick={() => {
-                  setEditing(undefined);
-                  setErrors(undefined);
-                }}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
+      <div className="body">
         <div className="stats">
           <div className="stat limit">
             <span className="label">Tokens</span>

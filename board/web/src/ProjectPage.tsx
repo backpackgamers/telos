@@ -175,7 +175,7 @@ function Workspace({ folder, values, edit, replace }: { folder: string; values: 
           </span>
         </span>
       </label>
-      <TextField label="Setup command" value={values["setup"]} onChange={(text) => edit("setup", text || undefined)} placeholder="pnpm install" hint="Optional. Runs before a goal's first step, such as to install what the project needs." />
+      <TextField label="Setup command" value={values["setup"]} onChange={(text) => edit("setup", text || undefined)} placeholder="pnpm install" hint={worktree ? "Optional. Runs in each goal's own copy before its first step, such as to install what the project needs." : "Optional. Runs in your project folder before each goal's first step. You may not need one: what's installed there already is."} />
     </>
   );
 }

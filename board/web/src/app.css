@@ -353,6 +353,30 @@ button.part:has(.status.working) { border-left-color: var(--status-working); }
 button.part:has(.status.validating) { border-left-color: var(--status-validating); }
 button.part:has(.status.reviewing) { border-left-color: var(--status-reviewing); }
 
+/* What a goal's loop does: its steps on a line, numbered, each with its work and gates side by side. */
+.flow { display: grid; }
+.flow-step { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; padding-bottom: 24px; }
+.flow-step:last-child { padding-bottom: 0; }
+.flow-step:not(:last-child)::before { content: ""; position: absolute; left: 14px; top: 34px; bottom: 6px; border-left: 1px solid var(--raised-border); }
+.flow-step > .round-n { align-self: start; }
+.flow-step > .stack > b { line-height: 28px; }
+.flow-step.setup { padding-bottom: 16px; }
+.flow-step.setup::before { top: 18px; }
+.flow-step.setup > i { width: 9px; height: 9px; margin: 6px auto 0; border-radius: 50%; background: var(--raised-border); }
+.flow-parts { display: grid; grid-template-columns: repeat(var(--parts), minmax(0, 1fr)); gap: 12px 26px; }
+.flow-part {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; padding: 10px 12px; font-size: 13px;
+  border: 1px solid var(--border); border-left: 3px solid var(--dot); border-radius: 8px; background: var(--background);
+}
+.flow-part > .status { justify-self: start; }
+.flow-part > .status::before { display: none; }
+.flow-part code { overflow-wrap: anywhere; }
+.flow-part + .flow-part::before { content: "→"; position: absolute; left: -23px; top: 11px; color: var(--text-secondary); }
+@media (max-width: 760px) {
+  .flow-parts { grid-template-columns: minmax(0, 1fr); }
+  .flow-part + .flow-part::before { display: none; }
+}
+
 /* Log */
 /* Logs read like a terminal: near-black, darker than the page, with faint lines between entries. */
 .log {
