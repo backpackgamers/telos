@@ -186,6 +186,7 @@ agents:
 in the builder, `<team>/<agent>` names on the board, and `--agents` in the CLI. The
 starter set became two agent files, a coder and a reviewer, and a loop. It has since got two
 more loops where you judge the work: `build-and-approve`, and `approve-only`, which has no check.
+`reproduce-and-fix` came later: a test that fails because of the bug, then the fix.
 
 **Why not the others we weighed:**
 - **Agents files cascading,** later ones replacing roles: for the board to choose one
@@ -576,7 +577,8 @@ tried, below. Then keeping detail for a while (item 1), once the database is big
   and can be merged there.
 - **The library:** agents and loops, each as a form or its text, in Markdown and YAML. An empty one is
   offered the starter set, the files in `builder/starter/`: a coder, a reviewer, and the
-  loops `build-and-review`, `build-and-approve` and, for a project with no tests yet, `approve-only`.
+  loops `build-and-review`, `build-and-approve`, for a bug, `reproduce-and-fix`, and for a project
+  with no tests yet, `approve-only`.
 - **Settings:** agents, loops, General, and Doctor, which says if git and each vendor are ready.
   General has the library's folder, how long finished goals stay on the board, and backing up.
 - **The columns.** Cards are dragged, by mouse or keyboard, to start, resume, stop and end

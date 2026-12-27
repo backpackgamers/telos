@@ -1,0 +1,32 @@
+apiVersion: goals/v1alpha1
+kind: Loop
+steps:
+  - id: reproduce
+    agent: coder
+    prompt: |
+      The objective describes a bug. Find its cause, and add a test that fails because of it.
+      Don't fix it yet: the tests are meant to fail at the end of this step. Run them, and
+      say which test fails, with what message, and what causes the bug.
+    gates:
+      - type: check # passes only when the tests fail
+        command: (${test}) && exit 1 || exit 0
+      - type: review
+        agent: reviewer
+        prompt: |
+          This step only adds a test that shows the bug in the objective. Failing is what it's
+          for. Check that it would fail because of that bug and not a mistake in the test, that
+          it would pass once the bug is fixed, and that nothing but tests changed.
+
+  - id: fix
+    agent: coder
+    prompt: |
+      Fix the bug in the objective. The step before this one added a test for it: run the
+      tests, and the one that fails shows the bug. Fix the cause, and don't change that test.
+    gates:
+      - type: check
+        command: ${test} # from the project's vars
+      - type: review
+        agent: reviewer
+        prompt: |
+          Review the fix. Check that it fixes the cause and not only what the test looks at,
+          that the test for the bug wasn't changed, and that nothing else breaks.
