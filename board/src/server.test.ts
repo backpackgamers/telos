@@ -189,12 +189,12 @@ it("says what's at a folder", async () => {
 });
 
 it("sends the page's addresses to Vite while `pnpm dev` runs", async () => {
-  const dev = createBoardServer(t.board, { pageDir: t.at("page"), devPage: "http://localhost:4381" });
+  const dev = createBoardServer(t.board, { pageDir: t.at("page"), devPage: "http://localhost:4626" });
   await new Promise<void>((resolve) => dev.listen(0, "127.0.0.1", resolve));
   const devBase = `http://localhost:${(dev.address() as AddressInfo).port}`;
   try {
     const page = await fetch(`${devBase}/projects?x=1`, { redirect: "manual" });
-    expect([page.status, page.headers.get("location")]).toEqual([307, "http://localhost:4381/projects?x=1"]);
+    expect([page.status, page.headers.get("location")]).toEqual([307, "http://localhost:4626/projects?x=1"]);
     // The API is still the board's.
     expect((await fetch(`${devBase}/api/projects`)).status).toBe(200);
   } finally {

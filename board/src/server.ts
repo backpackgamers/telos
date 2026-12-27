@@ -15,7 +15,7 @@ export interface ServerOptions {
   pageDir: string;
   /**
    * Where the page is served from instead, while `pnpm dev` runs: such as
-   * http://localhost:4381. The page's addresses go there, so its built copy isn't shown.
+   * http://localhost:4626. The page's addresses go there, so its built copy isn't shown.
    */
   devPage?: string;
 }

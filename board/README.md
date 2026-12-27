@@ -4,18 +4,18 @@ A localhost app that runs goals with the engine, in its own process, and keeps t
 SQLite. The plan is in [`docs/board-design.md`](../docs/board-design.md).
 
 ```sh
-telos board   # http://localhost:4380, or give --port
+telos board   # http://localhost:4625, or give --port
 ```
 
 It opens the browser, unless you give `--no-open`, and builds the page if it hasn't been
 since its code last changed.
 
 To work on the board, run `pnpm --filter @telos/board dev` instead. It runs two
-scripts side by side: `dev:page`, Vite serving the page on http://localhost:4381 and
+scripts side by side: `dev:page`, Vite serving the page on http://localhost:4626 and
 reloading it as you change it, and `dev:board`, the board, which
 `src/dev.ts` restarts when its code, or the engine's, builder's or git's, changes. A restart stops the
 goals that are running, as stopping the board does: Resume goes on with them. The
-board's own address (4380) sends you to 4381, so you never see an old build by mistake.
+board's own address (4625) sends you to 4626, so you never see an old build by mistake.
 Stop a board that's running already first: there's one port for it.
 
 A **project** is a folder, one that's there or a new one. With git, each goal gets a worktree,

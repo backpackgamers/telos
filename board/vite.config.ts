@@ -4,7 +4,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-const board = `http://127.0.0.1:${process.env["TELOS_BOARD_PORT"] ?? 4380}`;
+const board = `http://127.0.0.1:${process.env["TELOS_BOARD_PORT"] ?? 4625}`;
 
 export default defineConfig({
   root: "web",
@@ -12,7 +12,7 @@ export default defineConfig({
   build: { outDir: "../dist", emptyOutDir: true },
   server: {
     host: "127.0.0.1",
-    port: 4381,
+    port: 4626,
     strictPort: true,
     proxy: {
       "/api": {

@@ -65,7 +65,7 @@ Options for changes, merge and push
   --workspace <folder>  As it was run with
 
 Options for board
-  --port <number>       Where it is (default: 4380, or TELOS_BOARD_PORT)
+  --port <number>       Where it is (default: 4625, or TELOS_BOARD_PORT)
   --no-open             Don't open the browser
 
 Options for update
@@ -176,7 +176,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
   }
   if (command === "board") {
     if (file) return mistake("telos board takes only options after it");
-    const port = Number(values.port ?? process.env["TELOS_BOARD_PORT"] ?? 4380);
+    const port = Number(values.port ?? process.env["TELOS_BOARD_PORT"] ?? 4625);
     if (!Number.isInteger(port) || port < 1 || port > 65535) return mistake("--port must be a number from 1 to 65535");
     const board = await startBoard({ root: ROOT, boardFile: path.join(terminal.configDir, "board.json"), port, open: !values["no-open"], print, signal: terminal.signal });
     if (board.ok) return board.exitCode;

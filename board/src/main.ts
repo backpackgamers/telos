@@ -1,4 +1,4 @@
-// The board, on http://localhost:4380. Set TELOS_BOARD_PORT for another port.
+// The board, on http://localhost:4625: GOAL on a phone keypad. Set TELOS_BOARD_PORT for another port.
 // `--dev-page <url>` sends its own address to Vite's page, as `pnpm dev` does.
 // Projects, goals and their events are kept in ~/.telos/board.db, and the settings and
 // library are the CLI's: ~/.telos/config.yaml. The page is Vite's build, in dist/.
@@ -11,7 +11,7 @@ import { createBoardServer } from "./server.ts";
 import { Store } from "./store.ts";
 
 const home = path.join(homedir(), ".telos");
-const port = Number(process.env["TELOS_BOARD_PORT"] ?? 4380);
+const port = Number(process.env["TELOS_BOARD_PORT"] ?? 4625);
 const { values: args } = parseArgs({ options: { "dev-page": { type: "string" } } });
 mkdirSync(home, { recursive: true });
 
