@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node src/main.ts",
     "dev": "pnpm run \"/^dev:/\"",
-    "dev:board": "node --watch src/main.ts --dev-page http://localhost:4381",
+    "dev:board": "node src/dev.ts --dev-page http://localhost:4381",
     "dev:page": "vite",
     "build": "vite build",
     "typecheck": "tsc && tsc -p web",

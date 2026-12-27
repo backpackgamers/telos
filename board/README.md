@@ -11,8 +11,8 @@ It opens the browser, unless you give `--no-open`, and builds the page if it has
 
 To work on the board, run `pnpm --filter @telos/board dev` instead. It runs two
 scripts side by side: `dev:page`, Vite serving the page on http://localhost:4381 and
-reloading it as you change it, and `dev:board`, the board with `node --watch`, which
-restarts it when its code, or the engine's or builder's, changes. A restart stops the
+reloading it as you change it, and `dev:board`, the board, which
+`src/dev.ts` restarts when its code, or the engine's, builder's or git's, changes. A restart stops the
 goals that are running, as stopping the board does: Resume goes on with them. The
 board's own address (4380) sends you to 4381, so you never see an old build by mistake.
 Stop a board that's running already first: there's one port for it.
