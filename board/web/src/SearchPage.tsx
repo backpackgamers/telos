@@ -55,7 +55,7 @@ export function SearchPage({ projects, scope = ALL, words = "" }: { projects: Pr
         )}
         {count > 0 && (
           <div className="panel">
-            <table className="table">
+            <table className="table goals">
               <tbody>
                 {found!.goals.map((hit) => (
                   <Hit key={hit.goal.id} hit={hit} project={scope === ALL ? projects.find((p) => p.id === hit.goal.projectId)?.name : undefined} />

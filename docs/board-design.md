@@ -583,8 +583,8 @@ tried, below. Then keeping detail for a while (item 1), once the database is big
   goals. They show the loop, the agents by name, tokens, and what the goal is doing or how it
   ended. Finished ones show if their branch is still to merge or delete, and leave the
   board after 7 days, or as long as you set: the page only gets them when it asks, with "Show older".
-- **Overview,** every project at once: what needs you, with the question or what's to approve, and a
-  button to it; what's running, with its round and tokens; and what finished in the last 3 days,
+- **Overview,** every project at once: what needs you, with the question or what's to approve;
+  what's running, with its round and tokens; and what finished in the last 3 days,
   with what the agent said and what it used. The badge in the top bar counts what needs you. Work to
   merge is only marked: merging is for the goal and the project's Branches tab, where you see the
   changes. It has no totals or charts: cost per project would be the first, if it's missed.

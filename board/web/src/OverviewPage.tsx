@@ -33,11 +33,6 @@ export function OverviewPage({ projects, goals }: { projects: ProjectSummary[]; 
                 <Why goal={goal} />
               </td>
               <td className="small muted">{ago(goal.lastAt)}</td>
-              <td className="act">
-                <a className="btn small" href={href("p", goal.projectId, "g", goal.id)}>
-                  {goal.waiting?.kind === "question" ? "Answer" : goal.waiting ? "Review" : "Open"}
-                </a>
-              </td>
             </Row>
           ))}
         </Section>
@@ -82,7 +77,7 @@ function Section({ title, count, children }: { title: string; count: number; chi
         {title} · {count}
       </h4>
       <div className="panel">
-        <table className="table">
+        <table className="table goals">
           <tbody>{children}</tbody>
         </table>
       </div>
@@ -98,12 +93,12 @@ function Row({ goal, under, base, children }: { goal: GoalSummary; under: (strin
       <td>
         <a href={href("p", goal.projectId, "g", goal.id)}>
           <b>{goal.title}</b>
+          {left && (
+            <span className="to-merge" role="img" aria-label={left} title={left}>
+              <Icon name="merge" />
+            </span>
+          )}
         </a>
-        {left && (
-          <span className="to-merge" role="img" aria-label={left} title={left}>
-            <Icon name="merge" />
-          </span>
-        )}
         <div className="muted small">{under.filter(Boolean).join(" · ")}</div>
       </td>
       {children}
