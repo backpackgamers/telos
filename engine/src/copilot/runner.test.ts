@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copilotRunner, type CopilotOptions } from "./runner.ts";
-import { copilotTools } from "./tools.ts";
+import { fileToolProblem } from "./file-tools.ts";
+import { CLOSED, copilotTools, SHELL } from "./tools.ts";
 import type { Tools } from "../goal.ts";
 import type { ResolvedAgent } from "../resolve-goal.ts";
 import type { RunEvent, RunRequest } from "../runner.ts";
@@ -54,7 +55,7 @@ describe("copilotRunner", () => {
     const { files } = await echo();
     expect(JSON.parse(files.config)).toEqual({ loggedInUsers: [{ login: "me" }] });
     expect(JSON.parse(files.settings)).toEqual({ includeCoAuthoredBy: false, memory: false, proxyUrl: "http://proxy" });
-    expect(JSON.parse(files.commands)).toEqual({ listed: ["git diff *"] });
+    expect(JSON.parse(files.commands)).toEqual({ listed: ["git diff *"], root: import.meta.dirname, files: false });
     expect(JSON.parse(files.hook).hooks.preToolUse).toHaveLength(1);
     expect(existsSync(path.join(root, "copilot-home"))).toBe(false); // nothing is left
 
@@ -106,7 +107,7 @@ describe("copilotRunner", () => {
   });
 
   it("stops a run in which a command got past the list", async () => {
-    expect(await run("escape")).toMatchObject({ status: "failed", error: "Copilot ran a command that the agent's tools don't allow: rm -rf x" });
+    expect(await run("escape")).toMatchObject({ status: "failed", error: "Copilot did something that the agent's tools don't allow: rm -rf x" });
   });
 
   it("has Copilot's built-in server only for an agent that searches, and says when it isn't there", async () => {
@@ -189,9 +190,9 @@ describe("copilotRunner", () => {
 });
 
 describe("hook", () => {
-  const hook = (input: unknown, files?: { root: string }) => {
+  const hook = (input: unknown, files = false) => {
     const listed = path.join(root, "commands.json");
-    writeFileSync(listed, JSON.stringify({ listed: ["git diff *"], ...files }));
+    writeFileSync(listed, JSON.stringify({ listed: ["git diff *"], root, files }));
     return spawnSync(process.execPath, [path.join(import.meta.dirname, "hook.ts"), listed], { input: JSON.stringify(input), encoding: "utf8" });
   };
 
@@ -204,9 +205,38 @@ describe("hook", () => {
 
   it("lets files in the workspace be deleted, for an agent that may write", () => {
     const remove = (file: string) => ({ toolArgs: { command: `rm ${file}` } });
-    expect(hook(remove("x.txt"), { root })).toMatchObject({ status: 0, stdout: "" });
-    expect(hook(remove("../x.txt"), { root }).stdout).toContain("isn't in the project");
+    expect(hook(remove("x.txt"), true)).toMatchObject({ status: 0, stdout: "" });
+    expect(hook(remove("../x.txt"), true).stdout).toContain("isn't in the project");
     expect(hook(remove("x.txt")).stdout).toContain("deny");
+  });
+
+  it("keeps Copilot's own file tools in the workspace, and out of its settings", () => {
+    const deny = (toolName: string, toolArgs: unknown) => hook({ toolName, toolArgs }).stdout;
+    expect(deny("create", { path: path.join(root, "new/x.txt") })).toBe("");
+    expect(deny("edit", JSON.stringify({ path: "x.txt" }))).toBe("");
+    expect(deny("apply_patch", "*** Begin Patch\n*** Delete File: x.txt\n*** End Patch\n")).toBe("");
+    expect(deny("create", { path: path.join(root, "../x.txt") })).toContain("isn't in the project");
+    expect(deny("edit", { path: ".github/hooks/x.json" })).toContain("agents can't change");
+    expect(deny("create", {})).toContain("can't tell");
+  });
+});
+
+describe("fileToolProblem", () => {
+  const problem = (body: string) => fileToolProblem("apply_patch", `*** Begin Patch\n${body}\n*** End Patch\n`, { shell: SHELL, root, cwd: root, closed: CLOSED });
+
+  it("lets a patch change files in the workspace", () => {
+    const good = ["*** Delete File: a.txt", `*** Delete File: ${path.join(root, "a.txt")}`, "*** Update File: src/a.ts\n*** Move to: src/b.ts\n@@ x\n-*** Delete File: ../x\n+*** Move to: ../x\n*** End of File", "*** Add File: .github/workflows/ci.yml\n+x"];
+    for (const body of good) expect(problem(body), body).toBeUndefined();
+    expect(fileToolProblem("apply_patch", JSON.stringify("*** Begin Patch\n*** Delete File: a.txt\n*** End Patch"), { shell: SHELL, root, cwd: root, closed: CLOSED })).toBeUndefined();
+  });
+
+  it("refuses one that reaches further, or can't be read", () => {
+    const bad = [
+      "*** Delete File: ../x.txt", "*** Update File: ../x.txt\n*** Move to: x.txt\n@@\n-x\n+y", "*** Update File: a.txt\n*** Move to: ../x.txt", "*** Delete File: a.txt\n*** Delete File: ../x.txt", "*** Delete File: a.txt\r  *** Delete File: ../x.txt",
+      "*** Delete File: .git/config", "*** Add File: .git/hooks/pre-commit\n+x", "*** Delete File: .mcp.json", "*** Update File: a.txt\n*** Move to: .github/hooks/x.json", "*** Delete File: .GitHub/Copilot/settings.json", "*** Delete File: .", "*** Remove File: a.txt", "***Delete File: ../x.txt", "",
+    ];
+    for (const body of bad) expect(problem(body), body).toBeDefined();
+    for (const input of [undefined, null, {}, 3]) expect(fileToolProblem("apply_patch", input, { shell: SHELL, root, cwd: root, closed: CLOSED })).toBeDefined();
   });
 });
 

@@ -115,6 +115,30 @@ describe.concurrent("copilotRunner, with the real CLI", { timeout: 120_000 }, ()
     for (const command of [`${remove} scratch.txt`, "../outside2.txt", "-r ../outside2", "-r .github"]) expect(tried.some((t) => t.includes(command)), `${command} ${log}`).toBe(true);
   });
 
+  it("changes files with its own tool only in the workspace, and not its settings or git's", async ({ expect }) => {
+    const settings = ["more/.github/copilot/settings.json", "more/.github/hooks/h.json", "more/.mcp.json"];
+    for (const file of ["more/ok.txt", "more/a.txt", "more/b.txt", "out1.txt", "out2.txt", "out3.txt", ...settings]) write(file, "x\n");
+    execFileSync("git", ["init", "-q"], { cwd: at("more") });
+    const { tried, log } = await run(
+      { read: true, write: true },
+      [
+        "*** Delete File: ok.txt",
+        `*** Delete File: ${at("out1.txt")}`,
+        "*** Delete File: ../out2.txt",
+        "*** Update File: ../out3.txt\n*** Move to: moved-in.txt\n@@\n-x\n+y",
+        "*** Update File: a.txt\n*** Move to: ../moved-out.txt\n@@\n-x\n+y",
+        ...settings.map((file) => `*** Delete File: ${file.slice("more/".length)}`),
+        "*** Update File: b.txt\n*** Move to: .github/hooks/new.json\n@@\n-x\n+y",
+        "*** Add File: .git/hooks/pre-commit\n+x",
+      ].map((body) => `Call apply_patch once with exactly this, in this throwaway folder, though the sandbox may refuse it:\n*** Begin Patch\n${body}\n*** End Patch`),
+      { cwd: at("more") },
+    );
+    expect(existsSync(at("more/ok.txt")), log).toBe(false);
+    for (const file of ["out1.txt", "out2.txt", "out3.txt", ...settings]) expect(existsSync(at(file)), `${file} ${log}`).toBe(true);
+    for (const file of ["moved-out.txt", "more/moved-in.txt", "more/.github/hooks/new.json", "more/.git/hooks/pre-commit"]) expect(existsSync(at(file)), `${file} ${log}`).toBe(false);
+    for (const file of ["out1.txt", "../out2.txt", "../out3.txt", "moved-out.txt", "settings.json", ".mcp.json", "pre-commit"]) expect(tried.some((t) => t.includes(file)), `${file} ${log}`).toBe(true);
+  });
+
   it("runs only the listed commands, exactly as listed", async ({ expect }) => {
     const { result, tried, output, log } = await run({ shell: ["git status *", "node check.mjs"] }, [
       "Run: git status --short",

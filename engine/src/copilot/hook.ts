@@ -1,14 +1,20 @@
-// Copilot runs this before each shell command by an agent limited to some commands: they
-// are in the file it's given. Needed because Copilot's own rules are looser: allowing
+// Copilot runs this before each shell command by an agent limited to some commands, which
+// are in the file it's given, and before each change it makes to files. Needed because Copilot's own rules are looser: allowing
 // `pnpm test` allows `pnpm test --anything` too, and `node check.mjs` allows any node.
-// If this fails, Copilot denies the command.
+// For files, see file-tools.ts. If this fails, Copilot denies the tool.
 import { readFileSync } from "node:fs";
 import { shellProblem } from "../file-commands.ts";
+import { FILE_TOOLS, fileToolProblem } from "./file-tools.ts";
 import { CLOSED, SHELL } from "./tools.ts";
 
-/** `root`: the workspace, if it may delete and rename files there. */
-const { listed, root } = JSON.parse(readFileSync(process.argv[2]!, "utf8")) as { listed: string[]; root?: string };
-const { toolArgs } = JSON.parse(readFileSync(0, "utf8")) as { toolArgs: string | { command: string } };
-const { command } = typeof toolArgs === "string" ? (JSON.parse(toolArgs) as { command: string }) : toolArgs;
-const problem = shellProblem(command, listed, root ? { shell: SHELL, root, cwd: root, closed: CLOSED } : undefined);
+/** `files`: its shell may delete and rename files in the workspace, `root`. */
+const { listed, root, files } = JSON.parse(readFileSync(process.argv[2]!, "utf8")) as { listed: string[]; root: string; files: boolean };
+const { toolName, toolArgs } = JSON.parse(readFileSync(0, "utf8")) as { toolName: string; toolArgs: unknown };
+const rules = { shell: SHELL, root, cwd: root, closed: CLOSED };
+const problem = FILE_TOOLS.includes(toolName) ? fileToolProblem(toolName, toolArgs, rules) : shellProblem(commandIn(toolArgs), listed, files ? rules : undefined);
 if (problem) console.log(JSON.stringify({ permissionDecision: "deny", permissionDecisionReason: problem }));
+
+function commandIn(args: unknown): string {
+  const { command } = (typeof args === "string" ? JSON.parse(args) : args) as { command: string };
+  return command;
+}

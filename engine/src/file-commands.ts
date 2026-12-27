@@ -106,6 +106,18 @@ function fileProblem(part: string, rules: FileRules): string | undefined {
   }
 }
 
+/** Why a vendor's own file tool can't change this file, for vendors that don't limit it enough. */
+export function changeProblem(written: string, rules: FileRules): string | undefined {
+  try {
+    // The workspace's own path may have what `located` refuses.
+    const inside = path.isAbsolute(written) && contains(path.resolve(rules.root), path.resolve(written)) && !written.split(/[\\/]/).includes("..");
+    const file = located(inside ? path.relative(path.resolve(rules.root), path.resolve(written)) || "." : written, { ...rules, cwd: rules.root });
+    return !rules.ran && statsOf(file)?.isSymbolicLink() ? `${written} is a link` : undefined;
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
 /** A file or folder to delete or move, as a full path. Throws if anything in it has to stay. */
 function source(written: string, rules: FileRules, folders: boolean): string {
   const file = located(written, rules);

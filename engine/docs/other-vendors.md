@@ -90,6 +90,9 @@ sure to do it (`apply_patch` can delete, but not every Copilot model has it). A 
 - **Copilot** gets `--allow-tool` rules as well, and telos's hook only refuses. Tried with
   1.0.129: the rules go by case, so `shell(remove-item:*)` doesn't allow `Remove-Item`. Telos
   doesn't know where its shell is, so an agent whose `shell` lists `cd` can't delete files.
+  Its own file tools are checked too (`src/copilot/file-tools.ts`), unless the agent has plain
+  `shell`: alone, `apply_patch` could move a file in from outside the workspace, deleting it
+  there, and change `.git`, `.mcp.json` and `.github/hooks`.
 
 ## Copilot beside Claude Code, for the CLI and the board
 

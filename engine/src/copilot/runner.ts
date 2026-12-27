@@ -9,6 +9,7 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import { fileCommandsSection, shellProblem } from "../file-commands.ts";
 import { copilotStatus } from "./status.ts";
+import { FILE_TOOLS, fileToolProblem } from "./file-tools.ts";
 import { CLOSED, copilotTools, SEARCH, SHELL, type CopilotTools } from "./tools.ts";
 import { minus, NOTHING, plus, readUsageFile, UsageLog, type Used } from "./usage.ts";
 import { killTree, OWN_GROUP } from "../process.ts";
@@ -81,7 +82,7 @@ export function copilotRunner({
       const session: CopilotSession = { id: earlier?.id ?? randomUUID(), home, used: earlier?.used ?? NOTHING };
       let kept = false;
       try {
-        await prepareHome(home, configDir, tools.commands && { listed: tools.commands, ...(tools.files && { root: request.cwd }) });
+        await prepareHome(home, configDir, tools.commands && { listed: tools.commands, root: request.cwd, files: tools.files === true });
         const input = promptFor(request, tools, earlier !== undefined);
         if (!earlier) {
           const instructions = instructionsFor(request, tools);
@@ -114,7 +115,7 @@ async function removeHome(home: string): Promise<void> {
 }
 
 /** What Copilot finds in its folder: settings of telos's own, and what it needs to reach GitHub as the person. */
-async function prepareHome(home: string, configDir: string, commands?: { listed: string[]; root?: string }): Promise<void> {
+async function prepareHome(home: string, configDir: string, commands?: { listed: string[]; root: string; files: boolean }): Promise<void> {
   await mkdir(home, { recursive: true });
   const { proxyUrl } = await readJson(path.join(configDir, "settings.json"));
   // Telos makes the commits, in the person's name.
@@ -134,7 +135,7 @@ async function prepareHome(home: string, configDir: string, commands?: { listed:
   const parts = [process.execPath, path.join(import.meta.dirname, "hook.ts"), listed];
   const hook = {
     type: "command",
-    matcher: "powershell|bash",
+    matcher: ["powershell", "bash", ...FILE_TOOLS].join("|"),
     powershell: `& ${parts.map((part) => `'${part.replaceAll("'", "''")}'`).join(" ")}`,
     bash: parts.map((part) => `'${part.replaceAll("'", "'\\''")}'`).join(" "),
     // Copilot runs the command if this is ever reached, so it mustn't be.
@@ -296,7 +297,7 @@ async function runCli(
     createInterface({ input: child.stdout }).on("line", (line) => {
       for (const event of reader.read(line)) onEvent?.(event);
       if (reader.noSearch) stop("Copilot has no web_search here, which this agent's search needs. It's in Copilot's built-in GitHub server: an organization's policy can turn that off");
-      if (reader.escaped) stop(`Copilot ran a command that the agent's tools don't allow: ${reader.escaped}`);
+      if (reader.escaped) stop(`Copilot did something that the agent's tools don't allow: ${reader.escaped}`);
     });
 
     const ending = await exited;
@@ -344,7 +345,7 @@ class OutputReader {
   heard = false;
   /** When each model call ended, of those that worked: a failed one has no record. */
   readonly calls: number[] = [];
-  /** A command that ran though it isn't listed: then hook.ts didn't do its work. */
+  /** A command or a change to a file that got through though it may not: then hook.ts didn't do its work. */
   escaped: string | undefined;
   /** The agent was to have it, and Copilot doesn't. */
   noSearch = false;
@@ -388,8 +389,11 @@ class OutputReader {
         const call = this.#called.get(String(data.toolCallId));
         if (call && data.error?.code === "denied") this.#denied.add(call.name);
         const { commands, files } = this.#tools;
-        const rules = files ? { shell: SHELL, root: this.#cwd, cwd: this.#cwd, closed: CLOSED, ran: true } : undefined;
-        if (call && commands && data.success && typeof call.input?.command === "string" && shellProblem(call.input.command, commands, rules)) this.escaped ??= call.input.command;
+        const rules = { shell: SHELL, root: this.#cwd, cwd: this.#cwd, closed: CLOSED, ran: true };
+        if (call && commands && data.success) {
+          if (typeof call.input?.command === "string" && shellProblem(call.input.command, commands, files ? rules : undefined)) this.escaped ??= call.input.command;
+          else if (FILE_TOOLS.includes(call.name) && fileToolProblem(call.name, call.input, rules)) this.escaped ??= call.name;
+        }
         const text = String(data.result?.content ?? data.error?.message ?? "");
         // Copilot counts a command that failed as a tool that worked.
         return [{ type: "tool_result", id: String(data.toolCallId), ok: data.success === true && !data.shellExecution?.exitCode, text }];
