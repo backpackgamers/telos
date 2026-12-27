@@ -35,7 +35,9 @@ get the newest code, released or not.
 
 Setup installs what telos needs, with pnpm if you don't have it, and the `telos` command, which
 works from any folder. It links to this folder, so keep the folder, and run it again if you
-move it. To uninstall, run `npm uninstall -g @telos/cli`.
+move it. To uninstall, run `npm uninstall -g @telos/cli`. On a Mac or Linux, don't
+use `sudo`: if npm's folder for commands belongs to the system, setup puts them in `~/.local/bin`
+instead, and says so. Then uninstall with `npm uninstall -g --prefix ~/.local @telos/cli`.
 
 **To update,** stop the board and run `telos update`. It gets the newest release, installs what
 it needs, builds the board's page and runs `telos doctor`. `telos update --latest` gets the
