@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -51,6 +51,24 @@ it("builds the page if it isn't there, opens it once the board is ready, and onl
   first.stop.abort();
   await first.done;
   expect(await runningBoard(at("board.json"))).toBeUndefined();
+});
+
+it("builds the page again only when its code is newer", async () => {
+  const code = at("builder/src/agent-edit.ts");
+  mkdirSync(path.dirname(code), { recursive: true });
+  mkdirSync(at("board/dist"), { recursive: true });
+  writeFileSync(code, "");
+  writeFileSync(at("board/dist/index.html"), "");
+  const setTime = (file: string, minutes: number) => utimesSync(file, new Date(), new Date(Date.now() + minutes * 60_000));
+  setTime(at("board/dist/index.html"), 1);
+  const current = start("process.exit(0)");
+  await current.done;
+  expect(current.printed).toEqual([]);
+
+  setTime(code, 2);
+  const stale = start("process.exit(0)");
+  await stale.done;
+  expect(stale.printed).toEqual(["Building the board's page, as its code has changed"]);
 });
 
 it("ends with the board when it can't start", async () => {

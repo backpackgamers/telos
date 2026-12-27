@@ -1,7 +1,6 @@
 // `telos board`: starts the board, in a process of its own, and opens it in the browser.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { isRunning, type Run } from "./runs.ts";
@@ -39,8 +38,9 @@ export async function startBoard(options: BoardOptions): Promise<{ ok: true; exi
     show(running.port);
     return { ok: true, exitCode: 0 };
   }
-  if (!existsSync(path.join(root, "board/dist/index.html"))) {
-    print("Building the board's page, as it hasn't been yet");
+  const why = await whyBuild(root);
+  if (why) {
+    print(`Building the board's page, as ${why}`);
     const { ok, output } = await build();
     if (!ok) return { ok: false, message: `${BUILD_PAGE} failed:\n${output.trim().slice(-2000)}` };
   }
@@ -67,6 +67,27 @@ export async function startBoard(options: BoardOptions): Promise<{ ok: true; exi
     await Promise.race([wait(200), exited]);
   }
   return { ok: true, exitCode: await exited };
+}
+
+/** What the page is made from: its own files, and the packages it imports from. */
+const PAGE_CODE = ["board/web", "board/package.json", "board/vite.config.ts", "builder/src", "engine/src", "git/src"];
+
+/** Undefined if the page is built, and since its code last changed. */
+async function whyBuild(root: string): Promise<string | undefined> {
+  const built = await changedAt(path.join(root, "board/dist/index.html"));
+  if (built === undefined) return "it hasn't been yet";
+  for (const item of PAGE_CODE) {
+    const at = path.join(root, item);
+    // A folder's own time changes when a file in it is added or deleted.
+    const inside = await readdir(at, { recursive: true }).catch(() => []);
+    const times = await Promise.all([at, ...inside.map((file) => path.join(at, file))].map(changedAt));
+    if (times.some((time) => time !== undefined && time > built)) return "its code has changed";
+  }
+  return undefined;
+}
+
+async function changedAt(file: string): Promise<number | undefined> {
+  return (await stat(file).catch(() => undefined))?.mtimeMs;
 }
 
 /** Its process may be gone, and another have its number: so it has to answer too. */

@@ -7,7 +7,8 @@ SQLite. The plan is in [`docs/board-design.md`](../docs/board-design.md).
 telos board   # http://localhost:4380, or give --port
 ```
 
-It opens the browser, unless you give `--no-open`, and builds the page if it hasn't been.
+It opens the browser, unless you give `--no-open`, and builds the page if it hasn't been
+since its code last changed.
 
 To work on the board, run `pnpm --filter @telos/board dev` instead. It runs two
 scripts side by side: `dev:page`, Vite serving the page on http://localhost:4381 and
