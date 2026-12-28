@@ -145,7 +145,7 @@ name like `backend:api-style` comes from a plugin instead.
   committed. A skill's files can add up to 10 MB; `.git` isn't copied.
 - **Each agent run gets a folder in `agentRunsDir`**, which the caller must give. It
   has what the agent was told, `prompt.md` and `instructions.md`, which the events have
-  too, and its skills' copies. They're numbered in the order they ran:
+  too, its skills' copies, and its `scratch` folder, if it has one. They're numbered in the order they ran:
   `001-build-1-work`, `002-build-1-review`.
 - **The engine never deletes them.** That's for the caller, once it won't resume the
   goal, after `forgetGoal`, which deletes the session of an agent still waiting for an
@@ -192,6 +192,11 @@ first (`src/file-commands.ts`), and refused unless every path is in the workspac
 
 Without git, what an agent deletes is gone, as what it writes over is. With plain `shell`, it
 can run any command, so nothing is checked.
+
+**An agent with plain `shell` gets a `scratch` folder** in its run's folder, for what isn't part
+of the work, such as a clone of another repo. Its instructions say where it is. It's
+that run's alone, and goes when the run's folder does. Copilot refuses commands that name any other
+folder outside the workspace.
 
 ## `runGoal`
 

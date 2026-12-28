@@ -74,6 +74,10 @@ describe("claudeRunner", () => {
       ].join("\n\n"),
     );
     expect(args).toContain(`--add-dir=${skillsDir}`);
+    const scratchDir = path.join(tmpdir(), "telos-scratch-x");
+    const scratch = JSON.parse((await run("echo", { scratchDir })).text);
+    expect(scratch.args).toContain(`--add-dir=${scratchDir}`);
+    expect(scratch.instructions).toContain(scratchDir);
 
     // Without skills: no list, and no folder.
     const none = JSON.parse((await run("echo", { instructions: ["House rules."] })).text);

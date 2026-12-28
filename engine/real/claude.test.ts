@@ -210,3 +210,11 @@ it("keeps a reopened session's first instructions, so its skills must stay where
   expect(moved.text).toContain(path.join("cache", "before", "style"));
   expect(moved.tokens.cacheRead, JSON.stringify(moved.tokens)).toBeGreaterThan(moved.tokens.cacheWrite);
 });
+
+it("lets an unlimited shell use its scratch folder", async () => {
+  write("runs/1/scratch/.keep", "");
+  const scratchDir = at("runs/1/scratch");
+  const repo = path.join(scratchDir, "repo").replaceAll("\\", "/");
+  const { log } = await run({ shell: true }, [`Run: git init "${repo}"`], { scratchDir });
+  expect(existsSync(at("runs/1/scratch/repo/.git")), log).toBe(true);
+});

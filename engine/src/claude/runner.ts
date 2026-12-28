@@ -9,7 +9,7 @@ import { claudeTools, type ClaudeTools } from "./tools.ts";
 import { fileCommandsSection } from "../file-commands.ts";
 import { killTree, OWN_GROUP } from "../process.ts";
 import { toolDetail } from "../tool-detail.ts";
-import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "../runner.ts";
+import { scratchSection, skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "../runner.ts";
 
 export interface ClaudeOptions {
   /** The program and any first arguments. Tests give a fake CLI. */
@@ -85,6 +85,7 @@ export function claudeRunner({
           ...(request.answerSchema ? [`--json-schema=${JSON.stringify(request.answerSchema)}`] : []),
           // Its skills' files: readable there, though nothing else outside the workspace is.
           ...(request.skillsDir ? [`--add-dir=${request.skillsDir}`] : []),
+          ...(request.scratchDir ? [`--add-dir=${request.scratchDir}`] : []),
           // Takes every argument after it, so it goes last.
           ...(tools.allowed.length > 0 ? ["--allowedTools", ...tools.allowed] : []),
         ];
@@ -114,8 +115,8 @@ function hooksFor({ sites, files }: ClaudeTools, cwd: string): object {
   return { hooks: { PreToolUse: [...(sites ? [hook("WebFetch", "web-hook.ts", sites)] : []), ...(shell ? [hook("Bash", "shell-hook.ts", [shell])] : [])] } };
 }
 
-function instructionsFor({ agent, instructions, skillsDir }: RunRequest, { files }: ClaudeTools): string {
-  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), files && fileCommandsSection("bash", files.length === 0)].filter(Boolean).join("\n\n");
+function instructionsFor({ agent, instructions, skillsDir, scratchDir }: RunRequest, { files }: ClaudeTools): string {
+  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), scratchSection(scratchDir), files && fileCommandsSection("bash", files.length === 0)].filter(Boolean).join("\n\n");
 }
 
 /** `total`: the session's cost. `heard`: whether the agent said or did anything. */

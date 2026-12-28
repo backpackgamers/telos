@@ -187,6 +187,28 @@ describe("skills", () => {
 });
 
 describe("agent runs' folders", () => {
+  it("have a scratch folder for an agent with plain shell, which a reopened session keeps", async () => {
+    const g = goal([{ gates: [review] }]);
+    g.agents.coder = { ...g.agents.coder!, tools: { ...g.agents.coder!.tools, shell: true } };
+    g.agents.reviewer = { ...g.agents.reviewer!, tools: { ...g.agents.reviewer!.tools, shell: ["git diff"] } };
+    const agentRunsDir = path.join(worktrees(), "runs");
+    const { result, requests } = await run(
+      g,
+      {
+        coder: (r, n) => {
+          if (n === 1) writeFileSync(path.join(r.scratchDir!, "mine.txt"), "x");
+          else expect(existsSync(path.join(r.scratchDir!, "mine.txt"))).toBe(true);
+          return { session: "s", answer: n === 1 ? { reply: "", question: "Which?" } : { reply: "Done.", question: "" } };
+        },
+        reviewer: () => pass,
+      },
+      { agentRunsDir, answer: async () => "That one." },
+    );
+    expect(result.status).toBe("passed");
+    const scratch = path.join(agentRunsDir, "001-s1-1-work", "scratch");
+    expect(requests.map((r) => r.request.scratchDir)).toEqual([scratch, scratch, undefined]);
+  });
+
   it("are kept where the caller says, numbered, with the skills' copies, and a new one after an answer in a new session", async () => {
     const skills: ResolvedSkill[] = [{ name: "style", description: "Be neat.", files: { "SKILL.md": Buffer.from("Be neat.") } }];
     const g = goal([{ gates: [review] }]);

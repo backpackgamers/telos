@@ -44,9 +44,14 @@ export interface RunRequest {
    */
   skillsDir?: string;
   /**
+   * An empty folder outside `cwd` for the agent to use as it likes, such as to clone another
+   * repo. Absolute. Only given with plain `shell`. The runner lets the agent use it, and says so.
+   */
+  scratchDir?: string;
+  /**
    * A folder for the runner's own files for this run, such as the agent's
-   * instructions, kept for people to look at. `skillsDir` may be in it; nothing else
-   * in it is for the agent. Missing: the runner uses a temporary one, and deletes it.
+   * instructions, kept for people to look at. `skillsDir` and `scratchDir` may be in it; nothing
+   * else in it is for the agent. Missing: the runner uses a temporary one, and deletes it.
    */
   filesDir?: string;
   /** A JSON schema the agent has to answer in, e.g. a review's verdict. */
@@ -110,6 +115,12 @@ export interface Tokens {
 /** Where a skill's copy is in `RunRequest.skillsDir`: `backend:api-style` is in backend/api-style. */
 export function skillFolder(name: string): string {
   return name.replaceAll(":", "/");
+}
+
+/** What every runner tells an agent about its scratch folder. Empty when it has none. */
+export function scratchSection(scratchDir: string | undefined): string {
+  if (!scratchDir) return "";
+  return `# Your scratch folder\n\nFor files that aren't part of the work, such as a clone of another repo, use this folder, which is outside the project:\n\n${scratchDir}\n\nIt's only yours, and is deleted later: what others need goes in the project.`;
 }
 
 /**

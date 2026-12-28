@@ -69,6 +69,14 @@ describe("copilotRunner", () => {
     expect(readFileSync(path.join(root, "instructions.md"), "utf8")).toMatch(/^You code\.\n\nHouse rules\./);
   });
 
+  it("lets the agent use its scratch folder, and tells it so", async () => {
+    const scratchDir = path.join(root, "scratch");
+    const { args, prompt } = await echo({ scratchDir });
+    expect(args).toContain(`--add-dir=${scratchDir}`);
+    expect(prompt).toContain(scratchDir);
+    expect((await echo()).prompt).not.toContain("scratch");
+  });
+
   it("stops once it has cost what it may", async () => {
     expect(await run(`hang ${path.join(root, "pid")}`, { maxCostUsd: 0.25 })).toMatchObject({ status: "stopped", costLimit: true, costUsd: 0.25, turns: 1 });
     expect(await run("work", { maxCostUsd: 1 })).toMatchObject({ status: "done", costUsd: 0.5 });

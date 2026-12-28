@@ -14,7 +14,7 @@ import { CLOSED, copilotTools, SEARCH, SHELL, type CopilotTools } from "./tools.
 import { minus, NOTHING, plus, readUsageFile, UsageLog, type Used } from "./usage.ts";
 import { killTree, OWN_GROUP } from "../process.ts";
 import { toolDetail } from "../tool-detail.ts";
-import { skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "../runner.ts";
+import { scratchSection, skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "../runner.ts";
 
 export interface CopilotOptions {
   /** The program and any first arguments. Default: `copilot` on the PATH. Tests give a fake CLI. */
@@ -154,7 +154,7 @@ async function readJson(file: string): Promise<Record<string, unknown>> {
   }
 }
 
-function argsFor({ agent, skillsDir }: RunRequest, { id, home }: CopilotSession, tools: CopilotTools, reopen: boolean): string[] {
+function argsFor({ agent, skillsDir, scratchDir }: RunRequest, { id, home }: CopilotSession, tools: CopilotTools, reopen: boolean): string[] {
   return [
     "--output-format=json",
     `--usage-output-file=${path.join(home, "usage.json")}`,
@@ -170,6 +170,8 @@ function argsFor({ agent, skillsDir }: RunRequest, { id, home }: CopilotSession,
     ...(tools.sites === true ? ["--allow-all-urls"] : tools.sites.map((site) => `--allow-url=${site}`)),
     // Its skills' files: readable there, though nothing else outside the workspace is.
     ...(skillsDir ? [`--add-dir=${skillsDir}`] : []),
+    // Without it, Copilot denies a command that names a folder outside the workspace, whatever `shell` allows.
+    ...(scratchDir ? [`--add-dir=${scratchDir}`] : []),
   ];
 }
 
@@ -181,7 +183,7 @@ function environment(home: string): NodeJS.ProcessEnv {
 }
 
 /** Copilot has no flag for these, so they start the session's first prompt, which it remembers. */
-function instructionsFor({ agent, instructions, skillsDir }: RunRequest, { commands, files }: CopilotTools): string {
+function instructionsFor({ agent, instructions, skillsDir, scratchDir }: RunRequest, { commands, files }: CopilotTools): string {
   const shell =
     commands &&
     commands.length > 0 &&
@@ -189,7 +191,7 @@ function instructionsFor({ agent, instructions, skillsDir }: RunRequest, { comma
       `# Your shell\n\nIt runs only these commands, where \`*\` is anything:\n\n${commands.map((c) => `- \`${c}\``).join("\n")}`,
       ...(process.platform === "win32" ? ["If PowerShell won't run one because scripts are disabled, add `.cmd` to the program's name, such as `pnpm.cmd`."] : []),
     ].join("\n\n");
-  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), shell, files && fileCommandsSection(SHELL, commands?.length === 0)].filter(Boolean).join("\n\n");
+  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), scratchSection(scratchDir), shell, files && fileCommandsSection(SHELL, commands?.length === 0)].filter(Boolean).join("\n\n");
 }
 
 function promptFor(request: RunRequest, tools: CopilotTools, reopen: boolean): string {

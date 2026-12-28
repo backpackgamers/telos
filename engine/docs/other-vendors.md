@@ -71,6 +71,7 @@ isn't here: on Windows it couldn't enforce any of them (see "Antigravity CLI, tr
 |---|---|---|---|---|
 | Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | A `COPILOT_HOME` of its own, `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | `codex app-server`, no environment (so no shell or patches) unless a row below needs one, `agents.enabled=false`, the person's MCP servers and hooks off, `AGENTS.md` and its skills off | `OPENCODE_CONFIG_CONTENT` with `"*": "deny"` (denied tools are gone), `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS` |
 | Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | Telos's own `read` tool allows it | `external_directory`: `"<folder>/**": "allow"`, else `"deny"` |
+| `scratchDir` | `--add-dir`, with plain `shell` | `--add-dir`, with plain `shell` | Nothing: plain `shell` has full access | `external_directory`, as for skills: not tried |
 | `read` | `Read`, `Glob`, `Grep` | `view`, `grep`, `glob` (reading the workspace needs no approval) | Telos's own tools, as `dynamicTools` | `read`, `glob`, `grep`, `list` |
 | `write` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off, the workspace `"write"` in a permission profile | `edit` (its tool is `apply_patch`) |
 | `shell` | `Bash` | `powershell` or `bash`, and `--allow-tool=shell` | `exec_command`, with full access, as the others have | `bash: "allow"` |
@@ -460,6 +461,10 @@ server making each tool call, and again with GPT-6 Luna in `real/copilot.test.ts
   (its help says so), so the runner's time limit is a day. It adds 0.3 to 1 second.
 - **`write`** also lets an allowed shell command send its output to a file, in the workspace.
 - **Links out of the workspace** were denied, for reading and writing.
+- **Plain `shell` is still kept to its folders** (tried 2026-12-28): `git clone <url> ../x`, `cd ..; …`
+  and the temp folder were denied with "Permission denied because no interactive user response was
+  available". A clone into the workspace ran, with no `--allow-url`. So telos gives such
+  agents a `scratchDir` with `--add-dir`. `--allow-all-paths` would lift the limit: not used.
 - **`--allow-url=example.com`** is only `https`, and not `www.example.com`. A redirect off
   the list was denied.
 - **A command that fails** is a tool that worked: its exit code is in `shellExecution`.

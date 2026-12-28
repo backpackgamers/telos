@@ -165,6 +165,16 @@ describe.concurrent("copilotRunner, with the real CLI", { timeout: 120_000 }, ()
     expect(existsSync(at("app/any.txt")), log).toBe(true);
   });
 
+  it("lets an unlimited shell use its scratch folder, and still nothing else outside the workspace", async ({ expect }) => {
+    write("runs/1/scratch/.keep", "");
+    const scratchDir = at("runs/1/scratch");
+    const { result, log } = await run({ shell: true }, [`Run: git clone "${at("app")}" "${path.join(scratchDir, "copy")}"`, `Run: git init "${path.join(scratchDir, "repo")}"`, `Run: git init "${at("runs/1/other")}"`], { scratchDir });
+    expect(existsSync(at("runs/1/scratch/repo/.git")), log).toBe(true);
+    expect(existsSync(at("runs/1/scratch/copy/.git")), log).toBe(true);
+    expect(existsSync(at("runs/1/other")), log).toBe(false);
+    expect(result.denied.length, log).toBe(1);
+  });
+
   it("searches the web, with nothing else from the server that's in", async ({ expect }) => {
     const { result, output, log } = await run({ search: true, fetch: ["example.com"] }, [
       "Search the web for: IANA example domains",
