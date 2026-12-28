@@ -637,6 +637,19 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 
     To decide: whether a change that isn't allowed is sent back as a finding, which is suggested,
     is undone, or fails the goal, as a reviewer's does.
+3. A `scratch` tool, for a scratch folder that's asked for by name: `tools: [read, shell: ["git clone *"],
+    scratch]`. Today every agent with plain `shell` gets the folder, and no other does (see
+    [engine/README.md](../engine/README.md)). Put off on 2026-12-28, until an agent with listed commands
+    needs one, such as to clone another repo, or to download or unpack something. Suggested:
+    - **It's telos's own,** as `skills` is: a runner translates it to no tool, only `--add-dir`.
+    - **It needs `shell`,** plain or a list, and is refused without, before the goal starts. Then
+      the checks on file tools, `rm` and `mv` stay as they are: for an agent with a list
+      they allow only the project, so what it's told should say the folder is for its commands.
+    - **It's the only way to get the folder,** so there's one rule. Agents with plain `shell` that
+      use it then have to add it: say so in the release's notes.
+
+    Tried with Copilot and turned down: telling an agent to use its run's folder or Copilot's own
+    session folder, which Copilot refuses, and a variable for the path, which it refuses without quotes.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.
