@@ -27,13 +27,13 @@ It's used on Windows, and has run goals with both vendors on Linux, on a Raspber
 It's written for a Mac too, but hasn't been tried on one.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/backpackgamers/telos.git
+git clone --branch v0.1.1 https://github.com/backpackgamers/telos.git
 cd telos
 npm run setup
 ```
 
 That's one release: use the newest from the
-[releases](https://github.com/backpackgamers/telos/releases). Without `--branch v0.1.0` you
+[releases](https://github.com/backpackgamers/telos/releases). Without `--branch v0.1.1` you
 get the newest code, released or not.
 
 Setup installs what telos needs, with pnpm if you don't have it, and the `telos` command, which
@@ -50,7 +50,7 @@ newer code than the newest release, you keep it. What's yours in `~/.telos` stay
 - **Your agents, loops and settings** are never changed.
 - **The board's database** is upgraded when the board next starts. A copy from before goes in
   `~/.telos/backups`, which keeps the last three. To go back, stop the board, run
-  `git checkout v0.1.0` (the release you want) and `npm run setup` in telos's folder, and put a
+  `git checkout v0.1.1` (the release you want) and `npm run setup` in telos's folder, and put a
   copy in place of `board.db`, deleting `board.db-wal` and `board.db-shm`.
 - **Goals that are partway** can be resumed. If a new telos can't read their progress, it says
   so, and they have to be started again.
