@@ -563,7 +563,7 @@ export class Board {
     });
   }
 
-  /** Pushes the branch a project's goals start from and merge into, as one commit if `squash` has a message for it, with a link to open a pull request if there is one. */
+  /** Pushes the branch a project's goals start from and merge into, as one commit if `squash` has a message for it, with a link to open a pull request if there is one. The main branch goes as it is, straight to the remote's. */
   async pushProject(id: string, options: { squash?: string } = {}): Promise<{ ok: true; branch: string; remote: string; link?: string } | { ok: false; errors: string[] }> {
     const project = this.#options.store.project(id);
     return project ? pushProject({ text: project.yaml, dir: project.folder }, options) : { ok: false, errors: ["there's no such project"] };

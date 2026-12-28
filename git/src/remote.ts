@@ -15,7 +15,9 @@ export async function pushBranch(folder: string, branch: string, base?: string):
   const remote = await remoteFor(folder, base ?? branch);
   if (!remote) return { ok: false, error: NO_REMOTE };
   const there = await commitOf(folder, `refs/remotes/${remote}/${branch}`);
-  if (there && !(await isAncestor(folder, there, branch)) && (await hasTreeOf(folder, branch, there))) {
+  // The main branch isn't pushed that way: there it's a pull request that was squashed, and git's own refusal says more.
+  const main = await isMainBranch(folder, `refs/heads/${branch}`);
+  if (!main && there && !(await isAncestor(folder, there, branch)) && (await hasTreeOf(folder, branch, there))) {
     return { ok: false, error: `${branch} was pushed as one commit before, so push it that way again` };
   }
   return push(folder, remote, branch, ["--set-upstream", remote, `refs/heads/${branch}:refs/heads/${branch}`], base);

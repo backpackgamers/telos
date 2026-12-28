@@ -82,7 +82,7 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   `@telos/builder/project-edit`, which a page can import.
 - **A project's branch:** `switchProject` puts its folder on a branch, new or not, and gives
   its file with that as `base`. `projectBranches` says what it can switch to, and
-  `pushProject` pushes its `base` for a pull request, unless that's the remote's default.
+  `pushProject` pushes its `base`, for a pull request or straight to the main branch.
   `projectChanges` is what a branch has that the main one doesn't, and `deleteProjectBranch`
   deletes one, asking first if that would lose work. A goal's goes with its worktree.
 - **Parts as text**, such as from a database, build the same goal as their files.

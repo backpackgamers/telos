@@ -143,7 +143,7 @@ switch** checks it out in the project folder and sets `base` in the
 project file, so new goals start from it and merge into it. The top of the **Workspace** tab shows it. It also counts the
 passed goals still to be merged into it. **Push branch** there, highlighted
 when there are changes to push, pushes it with the goals
-merged so far, as one commit if you choose. It isn't offered for the remote's default branch, such as `main`.
+merged so far, as one commit if you choose.
 
 The project's other settings are forms over its project file, which the **YAML** tab shows as text: one draft,
 saved together. A form changes only its own value in the text. **Plugins** says which
@@ -157,11 +157,12 @@ complete. **Changes** shows what a goal's branch has that its base doesn't, or w
 has that the main branch doesn't, and **Delete** deletes it on this computer, not on the remote.
 It asks again if work would be lost, and says how to bring the branch back.
 
-Goals can start from `main` even where changes to it need a pull request. Once some are merged
-into it here, **Move to a branch**, at the top of the **Workspace** tab, moves every commit on it
+Goals can start from `main` too. Once some are merged into it here, there are two ways to push
+them. **Push main** pushes it straight to the remote's `main`, as it is and never forced. Where
+changes to `main` need a pull request, the remote refuses that, and **Move to a branch**, at the top of the **Workspace** tab, moves every commit on it
 that wasn't pushed to a new branch, and puts `main` back to where the remote's was when git last
 fetched. New goals then start from the new branch, those not merged yet merge into it, and
-**Push branch** pushes it. It's only offered when there's something to move.
+**Push branch** pushes it. Moving is only offered when there's something to move.
 
 ## Only for this machine
 

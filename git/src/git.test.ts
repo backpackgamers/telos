@@ -198,6 +198,19 @@ test("links to a pull request on GitHub, without what's secret in the remote's U
   for (const url of ["https://gitlab.com/o/r.git", "C:/repos/github.com/r", "/srv/o/r.git", ""]) expect(compareLink(url, "b", "main")).toBeUndefined();
 });
 
+test("doesn't say to push the main branch as one commit, after a pull request with its work was squashed", async () => {
+  const remote = path.join(dir, "remote.git");
+  execFileSync("git", ["clone", "--quiet", "--bare", repo, remote], { stdio: "pipe" });
+  git("remote", "add", "origin", remote);
+  write(repo, "b.txt", "b\n");
+  git("add", "--all");
+  git("commit", "--quiet", "-m", "b");
+  const squashed = git("commit-tree", "main^{tree}", "-p", "main~1", "-m", "squashed");
+  git("push", "--quiet", "origin", `${squashed}:refs/heads/main`);
+  git("fetch", "--quiet");
+  expect(await pushBranch(repo, "main")).toMatchObject({ ok: false, error: expect.stringContaining("rejected") });
+});
+
 test("pushes a branch as one commit, then what's new as one more, and never over others' work", async () => {
   const remote = path.join(dir, "remote.git");
   execFileSync("git", ["clone", "--quiet", "--bare", repo, remote], { stdio: "pipe" });

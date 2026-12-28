@@ -25,7 +25,7 @@ export interface ProjectBranches {
   mainBranches: string[];
   /** The remote's default branch, if git knows it: where a new one usually starts. */
   defaultBranch?: string;
-  /** Whether `base` can be pushed for a pull request: not when it's the remote's default branch, which one would merge into. */
+  /** Whether `base` can be pushed: the repo has it. One in `mainBranches` goes straight to the remote's, without a pull request. */
   canPush: boolean;
   /** Whether it has changes that weren't pushed, as far as the repo knows. */
   unpushed: boolean;
@@ -39,22 +39,26 @@ export async function projectBranches(project: ProjectText): Promise<({ ok: true
   const found = await branchesOf(repo.root);
   const usual = await defaultBranch(repo.root, repo.base);
   const mainBranches = found.branches.filter((b) => ["main", "master", usual].includes(b));
-  const canPush = found.branches.includes(repo.base) && usual !== repo.base;
+  const canPush = found.branches.includes(repo.base);
   const toMove = (found.current === repo.base && (await isMainBranch(repo.root, `refs/heads/${repo.base}`)) && (await unpushedCommits(repo.root, repo.base))) || [];
   const unpushed = canPush && (await hasUnpushed(repo.root, repo.base));
   return { ok: true, base: repo.base, ...found, mainBranches, ...(usual !== undefined && { defaultBranch: usual }), canPush, unpushed, ...(toMove.length > 0 && { toMove }) };
 }
 
 /**
- * Pushes the project's base, with the goals merged into it, for one pull request into the
- * remote's default branch. With `squash`, a message, it's pushed as one commit.
+ * Pushes the project's base, with the goals merged into it: for one pull request, or
+ * straight to the remote's if it's the main branch. With `squash`, a message, it's pushed as
+ * one commit, but not the main branch, which would then differ from the remote's.
  */
 export async function pushProject(project: ProjectText, { squash }: { squash?: string } = {}): Promise<{ ok: true; branch: string; remote: string; link?: string } | { ok: false; errors: string[] }> {
   const repo = baseOf(project);
   if (!repo.ok) return repo;
-  if ((await defaultBranch(repo.root, repo.base)) === repo.base) return { ok: false, errors: [`${repo.base} is the remote's default branch, which a pull request would merge into: switch to another`] };
+  const main = await isMainBranch(repo.root, `refs/heads/${repo.base}`);
+  if (main && squash !== undefined) return { ok: false, errors: [`${repo.base} is the repo's main branch, so it's only pushed as it is, not as one commit`] };
   const pushed = await (squash === undefined ? pushBranch(repo.root, repo.base) : pushSquashed(repo.root, repo.base, squash));
-  return pushed.ok ? { ...pushed, branch: repo.base } : { ok: false, errors: [pushed.error] };
+  if (!pushed.ok) return { ok: false, errors: [pushed.error] };
+  // There's no pull request to open from the main branch.
+  return { ok: true, branch: repo.base, remote: pushed.remote, ...(!main && pushed.link && { link: pushed.link }) };
 }
 
 /**

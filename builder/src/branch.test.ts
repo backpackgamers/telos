@@ -58,13 +58,28 @@ it("switches neither when one can't be", async () => {
   expect(git("branch", "--list")).toBe("* main");
 });
 
-it("pushes its base for a pull request, but not the remote's default branch", async () => {
+it("pushes its base, for a pull request or straight to the main branch", async () => {
   execFileSync("git", ["clone", "-q", "--bare", path.join(dir, "app"), path.join(dir, "remote.git")], { stdio: "pipe" });
   git("remote", "add", "origin", path.join(dir, "remote.git"));
   git("fetch", "-q");
   git("remote", "set-head", "origin", "main");
-  expect(await projectBranches({ text: TEXT, dir })).toMatchObject({ base: "main", defaultBranch: "main", canPush: false });
-  expect(await pushProject({ text: TEXT, dir })).toMatchObject({ ok: false, errors: [expect.stringContaining("default branch")] });
+  expect(await projectBranches({ text: TEXT, dir })).toMatchObject({ base: "main", defaultBranch: "main", canPush: true, unpushed: false });
+  writeFileSync(path.join(dir, "app/main.txt"), "main");
+  git("add", ".");
+  git("commit", "-q", "-m", "on main");
+  expect(await projectBranches({ text: TEXT, dir })).toMatchObject({ unpushed: true, toMove: ["on main"] });
+  expect(await pushProject({ text: TEXT, dir }, { squash: "One" })).toMatchObject({ ok: false, errors: [expect.stringContaining("not as one commit")] });
+  // As a host does for a branch that's protected.
+  const hook = path.join(dir, "remote.git/hooks/pre-receive");
+  writeFileSync(hook, "#!/bin/sh\necho 'protected branch' >&2\necho 'https://example.com/new'\nexit 1\n", { mode: 0o755 });
+  expect(await pushProject({ text: TEXT, dir })).toMatchObject({ ok: false, errors: [expect.stringContaining("protected branch")] });
+  expect(await projectBranches({ text: TEXT, dir })).toMatchObject({ toMove: ["on main"] }); // still can be
+  // A link to open a pull request is no use for the main branch.
+  writeFileSync(hook, "#!/bin/sh\necho 'https://example.com/new'\n", { mode: 0o755 });
+  expect(await pushProject({ text: TEXT, dir })).toEqual({ ok: true, branch: "main", remote: "origin" });
+  rmSync(hook);
+  expect(git("ls-remote", "origin", "refs/heads/main")).toContain(git("rev-parse", "main"));
+  expect(await projectBranches({ text: TEXT, dir })).toMatchObject({ unpushed: false });
 
   const switched = await switchProject({ text: TEXT, dir }, "feature/x", { create: true });
   const feature = { text: switched.ok ? switched.text : "", dir };
@@ -78,7 +93,7 @@ it("pushes its base for a pull request, but not the remote's default branch", as
   expect(await projectBranches(feature)).toMatchObject({ unpushed: true });
   expect(await pushProject(feature, { squash: "Both" })).toMatchObject({ ok: true, branch: "feature/x" });
   expect(await projectBranches(feature)).toMatchObject({ unpushed: false });
-  expect(git("log", "--format=%s", "origin/feature/x")).toBe("Both\nfirst");
+  expect(git("log", "--format=%s", "origin/feature/x")).toBe("Both\non main\nfirst");
 });
 
 it("moves what wasn't pushed off the main branch, to a new one", async () => {

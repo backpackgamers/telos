@@ -37,6 +37,8 @@ function useSwitch({ project, switched, reload }: Props) {
 export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed goals to merge into it. */ unmerged: CompleteGoal[]; /** Opens the Branches tab. */ onChange: () => void }) {
   const { project, found, unsaved, reload } = props;
   const { base, current, canPush, unpushed, toMove } = found;
+  /** Pushed straight to the remote's, or moved to a branch for a pull request: the person's choice, so neither is highlighted. */
+  const main = found.mainBranches.includes(base);
   const { busy, setBusy, errors, setErrors, change, move } = useSwitch(props);
   /** The new branch's name, while it's being typed. */
   const [moving, setMoving] = useState<string>();
@@ -70,13 +72,13 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
             </button>
           )}
           {toMove && (
-            <button className="btn small" onClick={() => (setMoving(""), setErrors(undefined))} disabled={busy || unsaved || moving !== undefined} title={`${base} has ${count(toMove.length)} that ${toMove.length === 1 ? "wasn't" : "weren't"} pushed. Move ${toMove.length === 1 ? "it" : "them"} to a new branch, for a pull request.`}>
+            <button className="btn small" onClick={() => (setMoving(""), setErrors(undefined))} disabled={busy || unsaved || moving !== undefined || !!pushing} title={`${base} has ${count(toMove.length)} that ${toMove.length === 1 ? "wasn't" : "weren't"} pushed. Move ${toMove.length === 1 ? "it" : "them"} to a new branch, for a pull request.`}>
               Move to a branch
             </button>
           )}
           {canPush && (
-            <button className={`btn small${unpushed ? " primary" : ""}`} onClick={() => (setPushing({ squash: false, message: "" }), setPushed(undefined), setErrors(undefined))} disabled={busy || unsaved || !!pushing} title={`Push ${base}, with the goals merged into it, for one pull request.${unpushed ? " It has changes that weren't pushed." : ""}`}>
-              Push branch
+            <button className={`btn small${unpushed && !main ? " primary" : ""}`} onClick={() => (setPushing({ squash: false, message: "" }), setPushed(undefined), setErrors(undefined))} disabled={busy || unsaved || !!pushing || moving !== undefined} title={`Push ${base}, with the goals merged into it, ${main ? "straight to the remote's" : "for one pull request"}.${unpushed ? " It has changes that weren't pushed." : ""}`}>
+              {main ? `Push ${base}` : "Push branch"}
             </button>
           )}
           <button className="btn small" onClick={onChange}>
@@ -107,15 +109,7 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
               It gets {base} as it is here, and new goals start from it. {base} goes back to where the remote's was when git last fetched. Goals that aren't merged yet merge into the new branch. Nothing is pushed.
             </span>
           </label>
-          <div className="stack tight small">
-            <b>{count(toMove.length)} to move</b>
-            {toMove.slice(0, 10).map((subject, i) => (
-              <span className="muted" key={i}>
-                {subject}
-              </span>
-            ))}
-            {toMove.length > 10 && <span className="muted">and {toMove.length - 10} more</span>}
-          </div>
+          <Commits subjects={toMove} to="move" />
           <Errors errors={errors} />
           <div className="row">
             <button className="btn primary confirm" disabled={busy || !moving.trim()}>
@@ -129,10 +123,19 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
       )}
       {pushing && (
         <form className="stack" onSubmit={(e) => (e.preventDefault(), void push())}>
-          <label className="row small">
-            <input type="checkbox" checked={pushing.squash} onChange={(e) => setPushing({ ...pushing, squash: e.target.checked })} />
-            <span>As one commit (squash)</span>
-          </label>
+          {main ? (
+            <>
+              <span className="hint">
+                This goes straight to {base} on the remote, without a pull request.{toMove && " If the remote doesn't allow that, use Move to a branch instead."}
+              </span>
+              {toMove && <Commits subjects={toMove} to="push" />}
+            </>
+          ) : (
+            <label className="row small">
+              <input type="checkbox" checked={pushing.squash} onChange={(e) => setPushing({ ...pushing, squash: e.target.checked })} />
+              <span>As one commit (squash)</span>
+            </label>
+          )}
           {pushing.squash && (
             <label className="field">
               <span>Commit message</span>
@@ -154,6 +157,23 @@ export function BranchBar({ unmerged, onChange, ...props }: Props & { /** Passed
         </form>
       )}
     </section>
+  );
+}
+
+/** The commits that weren't pushed, newest first. */
+function Commits({ subjects, to }: { subjects: string[]; to: "move" | "push" }) {
+  return (
+    <div className="stack tight small">
+      <b>
+        {count(subjects.length)} to {to}
+      </b>
+      {subjects.slice(0, 10).map((subject, i) => (
+        <span className="muted" key={i}>
+          {subject}
+        </span>
+      ))}
+      {subjects.length > 10 && <span className="muted">and {subjects.length - 10} more</span>}
+    </div>
   );
 }
 
