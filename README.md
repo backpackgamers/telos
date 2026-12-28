@@ -23,6 +23,9 @@ You need Node.js 24 or later, Git, and the CLI of each vendor your agents use, l
 in: Claude Code (`runner: claude-code`) or GitHub Copilot CLI (`runner: copilot`). Git needs
 a name and email for commits. `telos doctor` checks all of it, without using tokens.
 
+It's used on Windows, and has run goals with both vendors on Linux, on a Raspberry Pi.
+It's written for a Mac too, but hasn't been tried on one.
+
 ```sh
 git clone --branch v0.1.0 https://github.com/backpackgamers/telos.git
 cd telos

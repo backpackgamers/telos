@@ -564,7 +564,8 @@ tried, below. Then keeping detail for a while (item 1), once the database is big
 
 - A real goal with an agent or a loop saved from its form, or in a project made with the new
   form. They've been tested with stand-in agents.
-- Browse, and opening a goal's folder or a terminal, on a Mac or Linux.
+- Browse, and opening a goal's folder or a terminal, on a Mac or Linux. The rest of the board
+  has run goals on Linux, on a Raspberry Pi (2026-12-27), and nothing has been tried on a Mac.
 
 **Built, as of 2026-12-25:**
 

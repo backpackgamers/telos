@@ -145,6 +145,9 @@ Different where people see it:
 
 ## Copilot CLI, tried
 
+On Linux, a goal has run on a Raspberry Pi (2026-12-27). That what an agent may not do is
+refused there hasn't been checked: `engine/real/copilot.test.ts` has only run on Windows.
+
 Real runs of Copilot CLI 1.0.129 on Windows, 2026-12-22, on an account whose plan
 offered only auto mode. The runner passes much the same, but the prompt on stdin, without `-p`:
 
