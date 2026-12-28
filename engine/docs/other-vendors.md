@@ -69,16 +69,16 @@ isn't here: on Windows it couldn't enforce any of them (see "Antigravity CLI, tr
 
 | | Claude Code (`src/claude/runner.ts`) | Copilot CLI (`src/copilot/runner.ts`) | Codex | OpenCode |
 |---|---|---|---|---|
-| Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | A `COPILOT_HOME` of its own, `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | A permission profile with the network off, `windows.sandbox="mxc"` on Windows, `AGENTS.md` and its skills off | `OPENCODE_CONFIG_CONTENT` with `"*": "deny"` (denied tools are gone), `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS` |
-| Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | In the profile, as `"read"` | `external_directory`: `"<folder>/**": "allow"`, else `"deny"` |
-| `read` | `Read`, `Glob`, `Grep` | `view`, `grep`, `glob` (reading the workspace needs no approval) | Refuse: there's no tool for reading but the shell | `read`, `glob`, `grep`, `list` |
-| `write` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off: no use without `read` | `edit` (its tool is `apply_patch`) |
-| `shell` | `Bash` | `powershell` or `bash`, and `--allow-tool=shell` | The workspace in the profile, the network off | `bash: "allow"` |
-| `shell: [...]` | `Bash(git diff*)` | `powershell` or `bash`, `--allow-tool=shell(git diff)`, and a hook that checks the whole command, since the rules are looser | Refuse: rules let commands out of the sandbox, not keep others in | `bash: {"*": "deny", "git diff*": "allow"}` |
+| Always | `--restricted`, `--strict-mcp-config`, `--disable-slash-commands`, `--permission-mode=manual`, `--permission-prompts=none`, `--tools=…` (which tools exist) | A `COPILOT_HOME` of its own, `--no-custom-instructions`, `--disable-builtin-mcps`, `--no-ask-user`, `--disallow-temp-dir`, `--available-tools=…` (which tools exist) | `codex app-server`, no environment (so no shell or patches) unless a row below needs one, `agents.enabled=false`, the person's MCP servers and hooks off, `AGENTS.md` and its skills off | `OPENCODE_CONFIG_CONTENT` with `"*": "deny"` (denied tools are gone), `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS` |
+| Skills' folder | `--add-dir`, when it has skills | `--add-dir`, when it has skills | Telos's own `read` tool allows it | `external_directory`: `"<folder>/**": "allow"`, else `"deny"` |
+| `read` | `Read`, `Glob`, `Grep` | `view`, `grep`, `glob` (reading the workspace needs no approval) | Telos's own tools, as `dynamicTools` | `read`, `glob`, `grep`, `list` |
+| `write` | `Edit`, `Write`, `NotebookEdit` | `apply_patch`, `create`, `edit`, and `--allow-tool=write` | `apply_patch`, the shell off, the workspace `"write"` in a permission profile | `edit` (its tool is `apply_patch`) |
+| `shell` | `Bash` | `powershell` or `bash`, and `--allow-tool=shell` | `exec_command`, with full access, as the others have | `bash: "allow"` |
+| `shell: [...]` | `Bash(git diff*)` | `powershell` or `bash`, `--allow-tool=shell(git diff)`, and a hook that checks the whole command, since the rules are looser | Telos's own tool, which checks the command with `shellProblem` and runs it | `bash: {"*": "deny", "git diff*": "allow"}` |
 | `search` | `WebSearch` | `web_search`, without `--disable-builtin-mcps`: it's in the built-in GitHub server | Only with unrestricted `fetch`: `web_search="live"` | Not tried: no tool without `OPENCODE_ENABLE_EXA` |
-| `fetch` | `WebFetch` | `web_fetch`, and `--allow-all-urls` | Only with `search`: the same tool | `webfetch: "allow"` |
-| `fetch: [...]` | `WebFetch(domain:hono.dev)` | `web_fetch`, and `--allow-url=hono.dev` | Refuse: the profile's domains don't cover its web tool | Refuse: `webfetch` takes no sites |
-| `skills` | In the agent's instructions | In the agent's prompt | In its instructions (`developer_instructions`: not tried) | In the agent's prompt |
+| `fetch` | `WebFetch` | `web_fetch`, and `--allow-all-urls` | Telos's own tool | `webfetch: "allow"` |
+| `fetch: [...]` | `WebFetch(domain:hono.dev)` | `web_fetch`, and `--allow-url=hono.dev` | Telos's own tool, which checks the site, and each redirect | Refuse: `webfetch` takes no sites |
+| `skills` | In the agent's instructions | In the agent's prompt | In its instructions (`developerInstructions`, tried) | In the agent's prompt |
 
 **Deleting and renaming** is part of `write`, and takes the shell: no vendor's file tools are
 sure to do it (`apply_patch` can delete, but not every Copilot model has it). A runner lets
@@ -490,6 +490,57 @@ What a runner must refuse or work around:
 - **A model it can't use** fails at once: `session.error` "Model … is not available",
   exit code 1, and nothing used.
 
+## Codex by its app-server: a full runner looks possible
+
+Tried 2026-12-27 on Windows, 0.172.0, and most of it again on 0.180.0. Nothing is built. This
+replaces what "Codex CLI, tried" below says a runner must refuse: that was `codex exec`.
+`codex app-server` is JSON-RPC, a line each, over stdin and stdout, as Codex's own apps use.
+Most tries had a fake model server making the tool calls; four had GPT-6 Luna.
+
+- **Telos can give an agent its own tools.** `dynamicTools` on `thread/start` (it needs
+  `capabilities.experimentalApi`) are run by the client: Codex sends `item/tool/call`, and
+  telos answers. So telos enforces them itself. Luna listed and read files with two such tools,
+  and answered in the schema.
+- **`environments: []` takes Codex's own away.** `exec_command` and `apply_patch` are still
+  named to the model, but every call fails: "No usable execution environment". A reopened
+  session needs it too, on `turn/start`: `thread/resume` doesn't take it.
+- **`apply_patch` without a shell,** beside telos's tools: with `shell_tool` and
+  `unified_exec` off and a profile, it wrote in the workspace, not outside or in `.git`. Not
+  tried: moving a file in from outside, which Copilot's allows.
+- **The shell.** The profile's sandbox held for reading and writing outside and for the network,
+  but `pnpm` and the person's git settings can't be reached in it. With `danger-full-access`
+  `node` and `pnpm` ran. That's what plain `shell` means for the other vendors.
+- **Not its hooks.** Its docs say a `PreToolUse` hook that fails, times out or answers badly lets
+  the tool run. The `untrusted` approval policy, which asked before commands, has been retired.
+- **Code mode's JavaScript** has no `fetch`, `require`, `process` or `import`.
+- **No subagents** with `agents.enabled=false`: `spawn_agent` is gone.
+- **Tokens for each model call,** live and in the protocol: `thread/tokenUsage/updated` has
+  `last` and `total`. No log to read, as Copilot needs. When a session is reopened, the old
+  total comes once more first: count from it.
+- **No cost, but prices are published,** so telos can work it out from each call's tokens. It needs
+  a table of prices by model, to keep up to date, and must refuse `maxCostUsd` for a model
+  that isn't in it. OpenAI's API prices match its credits at $0.04 each (its pricing pages,
+  2026-12-27). With an API key, a call above 272K input tokens costs more; by a plan, reportedly not. Input
+  includes cache reads. Whether it includes cache writes wasn't seen: they were 0.
+- **Answers in a schema** (`outputSchema` on `turn/start`), **instructions**
+  (`developerInstructions`, given once, also when reopened), **stopping** (`turn/interrupt`,
+  no more model calls) and **deleting** (`thread/delete`) all worked. A session that's gone is
+  an error, "no rollout found", before any model call. `ephemeral` saves nothing.
+- **Status without a model call,** in 1.5 seconds: `account/read` has the login and plan,
+  `model/list` the models.
+- **The person's own config is loaded,** as there's no `--ignore-user-config`: an MCP server in it
+  started. `-c mcp_servers.<name>.enabled=false` stopped it, and `config/read` lists them. Use
+  their `CODEX_HOME`, not a copy: a copied login may be renewed in one place and end in the other.
+  Not tried: that `--disable hooks` stops a real hook, and a trusted repo's `.codex/config.toml`.
+
+What's left to refuse: **`search` without unrestricted `fetch`.** Its web tool opened
+example.org in `cached`, `indexed` and `live` mode alike.
+
+The risk is that `dynamicTools` and `environments` are marked experimental. The runner should stop
+a run in which a tool ran that the agent doesn't have, as Copilot's does. 0.180.0 had one new
+tool, `request_user_input`: refuse its requests. Not tried: Linux, compaction's tokens, a
+long session, and how well models work with telos's tools on real tasks.
+
 ## Codex CLI, tried
 
 Real runs of Codex CLI 0.172.0 on Windows, 2026-12-22, on a paid account.
@@ -544,7 +595,7 @@ What held:
   `output_tokens`. A reopened session's usage is that run's, not the session's. No
   cost.
 
-What a runner must refuse or work around:
+What a runner on `codex exec` must refuse or work around (the app-server settles most of it, see above):
 
 - **`read` without `shell`.** Codex has no tool for reading files: the agent reads
   with the shell. A read-only profile with no network may be close enough: the shell
@@ -676,10 +727,10 @@ sites), because two of the three vendors split them that way. From search summar
 | Copilot CLI | `web_search` (in its GitHub server: see above) | `web_fetch` | Fetching (`--allow-url`, which also covers `curl` and `wget`; `web_fetch` tried) |
 | Codex | `web_search` | The same tool (`open_page`) | None: `tools.web_search.allowed_domains` filters search results only (tried) |
 
-- **Codex** can't give `search` without `fetch`, nor `fetch` limited to sites: its
-  runner must refuse both.
+- **Codex** can't give `search` without `fetch`: its runner must refuse that. For `fetch`
+  alone, or limited to sites, telos can give a tool of its own.
 - **Codex's search** is `cached` (an OpenAI index) by default, or `live` (`--search`).
-  Decide which `search` means, and whether `cached` can open pages at all.
+  Decide which `search` means. `cached` opens pages too (tried 2026-12-27).
 - **Copilot** before v1.0.100 reportedly ignored `- web` in an agent file in headless
   runs. Name `web_search` and `web_fetch` instead.
 
@@ -758,10 +809,4 @@ every runner must limit an agent to the tools it was given on each server, or re
 
 ## Open questions
 
-- **Codex tools:** a scoped `shell`, such as `pnpm *` only, looks impossible (see
-  "Codex CLI, tried"): its runner would refuse those agents.
-- **Codex MCP:** `--ignore-user-config` should drop the user's `mcp_servers`, and a
-  repo's `.codex/config.toml` loads only in a trusted project. Not tried: this
-  user's config has no servers.
-- **Codex limits:** it reports tokens but not cost (tried, 0.172.0). That's why
-  guardrails count tokens.
+- **Codex:** what wasn't tried is in "Codex by its app-server".
