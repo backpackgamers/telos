@@ -1,6 +1,6 @@
 // Where the `telos` command keeps how far each goal is, so it can be resumed: a folder
 // for each, with run.json, events.jsonl, and a folder for each agent run, of what it was
-// told and the copies of its skills. With --archive, a goal's folder is moved to the
+// told and the copies of its skills, and their scratch folder. With --archive, a goal's folder is moved to the
 // history folder when it passes.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";

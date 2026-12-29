@@ -632,9 +632,9 @@ class GoalRun {
     // see that. Its own session already knows what it changed in it.
     const skills = [...agent.skills, ...agent.offeredSkills];
     const skillsDir = skills.length === 0 ? undefined : earlier ? path.join(filesDir, "skills") : await copySkills(skills, filesDir);
-    // Plain `shell` can run anything, but a vendor may still keep it to the folders it was given.
-    const scratchDir = agent.tools.shell === true ? path.join(filesDir, "scratch") : undefined;
-    if (scratchDir) await mkdir(scratchDir, { recursive: true });
+    // One for the goal, so what's cloned or noted in one round is there in the next.
+    const scratchDir = path.join(this.#options.agentRunsDir, "scratch");
+    await mkdir(scratchDir, { recursive: true });
     const result = await runner.run({
       ...request,
       ...(earlier && { session: earlier.data }),
@@ -642,7 +642,7 @@ class GoalRun {
       instructions: [...agent.repoInstructions, ...this.#goal.instructions],
       cwd: this.#path,
       ...(skillsDir && { skillsDir }),
-      ...(scratchDir && { scratchDir }),
+      scratchDir,
       filesDir,
       keepSession: true, // it may ask something: there's no telling before it does
       ...(costLeft !== undefined && { maxCostUsd: costLeft }),

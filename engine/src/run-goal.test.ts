@@ -187,26 +187,23 @@ describe("skills", () => {
 });
 
 describe("agent runs' folders", () => {
-  it("have a scratch folder for an agent with plain shell, which a reopened session keeps", async () => {
+  it("have a scratch folder beside them, which all the goal's agents share", async () => {
     const g = goal([{ gates: [review] }]);
-    g.agents.coder = { ...g.agents.coder!, tools: { ...g.agents.coder!.tools, shell: true } };
-    g.agents.reviewer = { ...g.agents.reviewer!, tools: { ...g.agents.reviewer!.tools, shell: ["git diff"] } };
     const agentRunsDir = path.join(worktrees(), "runs");
     const { result, requests } = await run(
       g,
       {
         coder: (r, n) => {
-          if (n === 1) writeFileSync(path.join(r.scratchDir!, "mine.txt"), "x");
-          else expect(existsSync(path.join(r.scratchDir!, "mine.txt"))).toBe(true);
+          if (n === 1) writeFileSync(path.join(r.scratchDir, "mine.txt"), "x");
           return { session: "s", answer: n === 1 ? { reply: "", question: "Which?" } : { reply: "Done.", question: "" } };
         },
-        reviewer: () => pass,
+        reviewer: (r) => (expect(existsSync(path.join(r.scratchDir, "mine.txt"))).toBe(true), pass),
       },
       { agentRunsDir, answer: async () => "That one." },
     );
     expect(result.status).toBe("passed");
-    const scratch = path.join(agentRunsDir, "001-s1-1-work", "scratch");
-    expect(requests.map((r) => r.request.scratchDir)).toEqual([scratch, scratch, undefined]);
+    const scratch = path.join(agentRunsDir, "scratch");
+    expect(requests.map((r) => r.request.scratchDir)).toEqual([scratch, scratch, scratch]);
   });
 
   it("are kept where the caller says, numbered, with the skills' copies, and a new one after an answer in a new session", async () => {
@@ -511,7 +508,7 @@ describe("questions", () => {
       expect(same.lives).toEqual(["resumed finished", "started finished"]);
       expect(coderDirs[1]).toBe(coderDirs[0]);
       const first = path.join(agentRunsDir, "001-s1-1-work");
-      expect(readdirSync(agentRunsDir)).toEqual(["001-s1-1-work", "002-s1-1-review"]);
+      expect(readdirSync(agentRunsDir)).toEqual(["001-s1-1-work", "002-s1-1-review", "scratch"]);
       expect(readdirSync(first).sort()).toEqual(["prompt-2.md", "prompt.md", "skills"]);
       expect(readFileSync(path.join(first, "prompt.md"), "utf8")).toBe(paused.prompts[0]);
       expect(readFileSync(path.join(first, "prompt-2.md"), "utf8")).toContain("The answer: This.");
@@ -533,7 +530,7 @@ describe("questions", () => {
       expect(again.sessions).toEqual([undefined]);
       expect(again.prompts[0]).toContain("Which?"); // a new session is told the answers
       expect(again.kept).toEqual([]);
-      expect(readdirSync(agentRunsFolder())).toEqual(["002-old-1-work", "003-s1-1-work"]);
+      expect(readdirSync(agentRunsFolder())).toEqual(["002-old-1-work", "003-s1-1-work", "scratch"]);
     });
 
     it("keep the session while the goal waits, unless what the agent was told has changed", async () => {

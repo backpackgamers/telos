@@ -7,10 +7,10 @@ import { shellProblem } from "../file-commands.ts";
 import { FILE_TOOLS, fileToolProblem } from "./file-tools.ts";
 import { CLOSED, SHELL } from "./tools.ts";
 
-/** `files`: its shell may delete and rename files in the workspace, `root`. */
-const { listed, root, files } = JSON.parse(readFileSync(process.argv[2]!, "utf8")) as { listed: string[]; root: string; files: boolean };
+/** `files`: its shell may delete and rename files in the workspace, `root`, and in `scratch`. */
+const { listed, root, scratch, files } = JSON.parse(readFileSync(process.argv[2]!, "utf8")) as { listed: string[]; root: string; scratch: string; files: boolean };
 const { toolName, toolArgs } = JSON.parse(readFileSync(0, "utf8")) as { toolName: string; toolArgs: unknown };
-const rules = { shell: SHELL, root, cwd: root, closed: CLOSED };
+const rules = { shell: SHELL, root, scratch, cwd: root, closed: CLOSED };
 const problem = FILE_TOOLS.includes(toolName) ? fileToolProblem(toolName, toolArgs, rules) : shellProblem(commandIn(toolArgs), listed, files ? rules : undefined);
 if (problem) console.log(JSON.stringify({ permissionDecision: "deny", permissionDecisionReason: problem }));
 

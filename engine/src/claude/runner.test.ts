@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { claudeRunner } from "./runner.ts";
 import { claudeTools } from "./tools.ts";
 import type { ResolvedAgent, ResolvedSkill } from "../resolve-goal.ts";
-import type { RunEvent, RunRequest } from "../runner.ts";
+import { scratchSection, type RunEvent, type RunRequest } from "../runner.ts";
 
 const runner = claudeRunner({ command: [process.execPath, path.join(import.meta.dirname, "fake-claude.mjs")] });
 const agent: ResolvedAgent = {
@@ -18,7 +18,8 @@ const agent: ResolvedAgent = {
   skills: [],
   offeredSkills: [],
 };
-const run = (prompt: string, extra: Partial<RunRequest> = {}) => runner.run({ agent, instructions: [], prompt, cwd: import.meta.dirname, ...extra });
+const scratchDir = path.join(tmpdir(), "telos-scratch-x");
+const run = (prompt: string, extra: Partial<RunRequest> = {}) => runner.run({ agent, instructions: [], prompt, cwd: import.meta.dirname, scratchDir, ...extra });
 
 describe("claudeRunner", () => {
   it("gives the CLI the agent's tools, and locks down the rest", async () => {
@@ -71,18 +72,16 @@ describe("claudeRunner", () => {
         "# Skills you can use",
         "These skills may help with this task. When one applies, read its SKILL.md first and follow it. A skill's other files are in the same folder.",
         `- a: Does A. Use when A.\n  ${path.join(skillsDir, "a", "SKILL.md")}\n- backend:b: Does B.\n  ${path.join(skillsDir, "backend", "b", "SKILL.md")}`,
+        scratchSection(scratchDir),
       ].join("\n\n"),
     );
     expect(args).toContain(`--add-dir=${skillsDir}`);
-    const scratchDir = path.join(tmpdir(), "telos-scratch-x");
-    const scratch = JSON.parse((await run("echo", { scratchDir })).text);
-    expect(scratch.args).toContain(`--add-dir=${scratchDir}`);
-    expect(scratch.instructions).toContain(scratchDir);
+    expect(args).toContain(`--add-dir=${scratchDir}`);
 
-    // Without skills: no list, and no folder.
+    // Without skills: no list, and only the scratch folder.
     const none = JSON.parse((await run("echo", { instructions: ["House rules."] })).text);
-    expect(none.instructions).toBe("You code.\n\nHouse rules.");
-    expect(none.args.some((arg: string) => arg.startsWith("--add-dir"))).toBe(false);
+    expect(none.instructions).toBe(`You code.\n\nHouse rules.\n\n${scratchSection(scratchDir)}`);
+    expect(none.args.filter((arg: string) => arg.startsWith("--add-dir"))).toEqual([`--add-dir=${scratchDir}`]);
   });
 
   it("writes its instructions in the folder it's given, and leaves them there", async () => {
@@ -90,7 +89,7 @@ describe("claudeRunner", () => {
     try {
       const { args } = JSON.parse((await run("echo", { instructions: ["House rules."], filesDir })).text);
       expect(args).toContain(`--append-system-prompt-file=${path.join(filesDir, "instructions.md")}`);
-      expect(readFileSync(path.join(filesDir, "instructions.md"), "utf8")).toBe("You code.\n\nHouse rules.");
+      expect(readFileSync(path.join(filesDir, "instructions.md"), "utf8")).toMatch(/^You code\.\n\nHouse rules\./);
     } finally {
       rmSync(filesDir, { recursive: true, force: true });
     }
@@ -100,7 +99,7 @@ describe("claudeRunner", () => {
     const events: RunEvent[] = [];
     const result = await run("work", { onEvent: (e) => events.push(e) });
     expect(events.filter((e) => e.type !== "tokens")).toEqual([
-      { type: "instructions", text: "You code." },
+      { type: "instructions", text: expect.stringMatching(/^You code\./) },
       { type: "text", text: "Looking." },
       { type: "tool", id: "t1", name: "Read", input: { file_path: "a" }, detail: "a" },
       { type: "tool_result", id: "t1", ok: false, text: "no" },
@@ -177,7 +176,7 @@ describe("claudeRunner", () => {
   it("says why a run failed", async () => {
     expect(await run("api error")).toMatchObject({ status: "failed", error: "overloaded" });
     expect(await run("crash")).toMatchObject({ status: "failed", error: "Claude Code ended without a result (exit code 3): bad flag" });
-    const missing = claudeRunner({ command: ["no-such-program"] }).run({ agent, instructions: [], prompt: "", cwd: import.meta.dirname });
+    const missing = claudeRunner({ command: ["no-such-program"] }).run({ agent, instructions: [], prompt: "", cwd: import.meta.dirname, scratchDir });
     expect(await missing).toMatchObject({ status: "failed", error: expect.stringContaining("couldn't start no-such-program") });
   });
 
@@ -214,13 +213,15 @@ describe("web-hook", () => {
 describe("shell-hook", () => {
   const decide = (command: string, ...listed: string[]) => {
     const cwd = import.meta.dirname;
-    const { stdout } = spawnSync(process.execPath, [path.join(cwd, "shell-hook.ts"), Buffer.from(JSON.stringify({ root: cwd, listed })).toString("base64url")], { input: JSON.stringify({ cwd, tool_input: { command } }), encoding: "utf8" });
+    const { stdout } = spawnSync(process.execPath, [path.join(cwd, "shell-hook.ts"), Buffer.from(JSON.stringify({ root: cwd, scratch: scratchDir, listed })).toString("base64url")], { input: JSON.stringify({ cwd, tool_input: { command } }), encoding: "utf8" });
     return stdout ? JSON.parse(stdout).hookSpecificOutput.permissionDecision : undefined;
   };
 
-  it("allows files in the workspace to be deleted and renamed, and leaves the rest to Claude Code", () => {
+  it("allows files in the workspace and the scratch folder to be deleted and renamed, and leaves the rest to Claude Code", () => {
     expect(decide("rm not-there.ts", "git diff*")).toBe("allow");
     expect(decide("rm ../not-there.ts", "git diff*")).toBe("deny");
+    mkdirSync(scratchDir, { recursive: true });
+    expect(decide(`rm "${path.join(scratchDir, "not-there.ts").replaceAll("\\", "/")}"`, "git diff*")).toBe("allow");
     expect(decide("rm not-there.ts && git push", "git diff*")).toBe("deny");
     expect(decide("git push", "git diff*")).toBeUndefined();
     expect(decide("cat runner.ts")).toBe("deny"); // it has no other use for a shell

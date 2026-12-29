@@ -10,15 +10,15 @@ const at = (file: string) => path.join(root, file).replaceAll("\\", "/");
 
 beforeAll(() => {
   root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "telos-files-")));
-  for (const dir of ["app/src/[id]", "app/.git", "app/.vendor", "app/a b", "app/empty", "app/deep/er", "app/linked/in", "app/sub/.git", "app/.github/hooks", "app/x/hooks", "outside", "app-too"]) mkdirSync(path.join(root, dir), { recursive: true });
-  for (const file of ["app/a.txt", "app/src/b.ts", "app/src/[id]/page.tsx", "app/a b/c.txt", "app/.git/config", "app/.vendor/settings.json", "outside/o.txt", "app-too/x.txt", "app/deep/er/d.txt", "app/.github/ci.yml", "app/.github/hooks/h.json", "app/x/hooks/h.json"]) writeFileSync(path.join(root, file), "x");
+  for (const dir of ["app/src/[id]", "app/.git", "app/.vendor", "app/a b", "app/empty", "app/deep/er", "app/linked/in", "app/sub/.git", "app/.github/hooks", "app/x/hooks", "outside", "app-too", "scratch/clone/.git", "scratch/dir", "scratch/.vendor"]) mkdirSync(path.join(root, dir), { recursive: true });
+  for (const file of ["app/a.txt", "app/src/b.ts", "app/src/[id]/page.tsx", "app/a b/c.txt", "app/.git/config", "app/.vendor/settings.json", "outside/o.txt", "app-too/x.txt", "app/deep/er/d.txt", "app/.github/ci.yml", "app/.github/hooks/h.json", "app/x/hooks/h.json", "scratch/n.txt", "scratch/dir/m.txt"]) writeFileSync(path.join(root, file), "x");
   symlinkSync(path.join(root, "outside"), path.join(root, "app/link"), "junction"); // needs no rights on Windows
   symlinkSync(path.join(root, "outside"), path.join(root, "app/linked/in/link"), "junction");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const problem = (command: string, { shell = "bash" as Shell, listed = [] as string[], cwd = "app", ran = false } = {}) =>
-  shellProblem(command, listed, { shell, root: at("app"), cwd: at(cwd), closed: [".vendor", ".mcp.json", ".github/hooks"], ran });
+  shellProblem(command, listed, { shell, root: at("app"), scratch: at("scratch"), cwd: at(cwd), closed: [".vendor", ".mcp.json", ".github/hooks"], ran });
 
 describe("in bash", () => {
   it("deletes and renames files in the workspace", () => {
@@ -55,6 +55,14 @@ describe("in bash", () => {
     ];
     for (const command of commands) expect(problem(command), command).toBeDefined();
     expect(problem("rm ../../outside/o.txt", { cwd: "app/src" })).toContain("isn't in the project");
+  });
+
+  it("deletes, renames and moves in the scratch folder too, but not the folder itself or what has to stay", () => {
+    const s = at("scratch");
+    for (const command of [`rm ${s}/n.txt`, "rm ../scratch/n.txt", `mv ${s}/n.txt ${s}/o.txt`, `mv ${s}/n.txt .`, `mv a.txt ${s}`, `rm -r ${s}/dir`]) expect(problem(command), command).toBeUndefined();
+    for (const command of [`rm -rf ${s}`, `rm -rf ${s}/clone`, `rm ${s}/.vendor/x`, `mv a.txt ${s}/.mcp.json`, `rm ${s}/../outside/o.txt`, `mv ${s}/n.txt ../outside`, `rm ${s}-too/x`]) expect(problem(command), command).toBeDefined();
+    expect(problem(`rm -rf ${s}`)).toContain("is the scratch folder");
+    expect(problem("rm -rf ../app")).toContain("is the project's own folder");
   });
 
   it("refuses links, wildcards and what it can't read", () => {

@@ -1,5 +1,5 @@
 // Deleting and renaming files, which vendors have no tool for: agents use rm and mv. An
-// agent that may write files may run these on files and folders in its workspace, whatever
+// agent that may write files may run these on files and folders in its workspace and scratch folder, whatever
 // its `shell` lists. A vendor's own limits may not apply to them, so this has to be sure by
 // itself: it refuses wildcards, links and anything else it can't tell the end of.
 import { lstatSync, readdirSync, realpathSync, type Stats } from "node:fs";
@@ -12,9 +12,11 @@ export interface FileRules {
   shell: Shell;
   /** The workspace. */
   root: string;
+  /** The goal's scratch folder, where it may too. */
+  scratch: string;
   /** Where the shell is, which may be a folder inside it. */
   cwd: string;
-  /** What the vendor keeps agents from changing, such as its settings: `.x` or `.x/y`, anywhere in the workspace. */
+  /** What the vendor keeps agents from changing, such as its settings: `.x` or `.x/y`, anywhere in either. */
   closed: string[];
   /** It already ran, so what's there now says nothing. */
   ran?: boolean;
@@ -43,7 +45,7 @@ export function fileCommandsSection(shell: Shell, onlyThese: boolean): string {
   const [remove, move, removeFolder] = shell === "bash" ? ["rm <file>", "mv <from> <to>", "rm -r <folder>"] : ["Remove-Item <file>", "Move-Item <from> <to>", "Remove-Item -Recurse <folder>"];
   return [
     "# Deleting and renaming files",
-    `Use your shell, for anything in the project: \`${remove}\`, \`${removeFolder}\` and \`${move}\`. Name each one, by its path from the project's folder: wildcards, links, folders with links in them, variables, \`cd\` and sending output somewhere are refused.${onlyThese ? " Your shell runs nothing else: create and change files with your other tools." : ""}`,
+    `Use your shell, for anything in the project or the scratch folder: \`${remove}\`, \`${removeFolder}\` and \`${move}\`. Name each one, by its path from the project's folder, or its whole path in the scratch folder: wildcards, links, folders with links in them, variables, \`cd\` and sending output somewhere are refused.${onlyThese ? " Your shell runs nothing else: create and change files with your other tools." : ""}`,
   ].join("\n\n");
 }
 
@@ -109,9 +111,10 @@ function fileProblem(part: string, rules: FileRules): string | undefined {
 /** Why a vendor's own file tool can't change this file, for vendors that don't limit it enough. */
 export function changeProblem(written: string, rules: FileRules): string | undefined {
   try {
-    // The workspace's own path may have what `located` refuses.
-    const inside = path.isAbsolute(written) && contains(path.resolve(rules.root), path.resolve(written)) && !written.split(/[\\/]/).includes("..");
-    const file = located(inside ? path.relative(path.resolve(rules.root), path.resolve(written)) || "." : written, { ...rules, cwd: rules.root });
+    // The folder's own path may have what `located` refuses.
+    const whole = path.isAbsolute(written) && !written.split(/[\\/]/).includes("..");
+    const folder = whole ? [rules.root, rules.scratch].find((one) => contains(path.resolve(one), path.resolve(written))) : undefined;
+    const file = located(folder === undefined ? written : path.relative(path.resolve(folder), path.resolve(written)) || ".", { ...rules, cwd: folder ?? rules.root });
     return !rules.ran && statsOf(file)?.isSymbolicLink() ? `${written} is a link` : undefined;
   } catch (err) {
     return (err as Error).message;
@@ -136,7 +139,7 @@ function source(written: string, rules: FileRules, folders: boolean): string {
 function checkInside(folder: string, written: string, rules: FileRules): void {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const full = path.join(folder, entry.name);
-    const name = path.relative(realpathSync.native(rules.root), full).split(path.sep).join("/");
+    const name = path.relative(folderOf(full, rules)!, full).split(path.sep).join("/");
     if (isClosed(name, rules)) throw new Error(`${written} has ${name} in it, which agents can't change`);
     if (entry.isDirectory()) checkInside(full, written, rules);
     else if (!entry.isFile()) throw new Error(`${written} has a link in it: ${name}`);
@@ -157,7 +160,12 @@ function contains(folder: string, file: string): boolean {
   return inside.split(path.sep)[0] !== ".." && !path.isAbsolute(inside);
 }
 
-/** `name`: its path from the workspace, with `/`. */
+/** The workspace or the scratch folder, whichever this real path is in. */
+function folderOf(real: string, { root, scratch }: FileRules): string | undefined {
+  return [root, scratch].filter((one) => statsOf(one)).map((one) => realpathSync.native(one)).find((one) => contains(one, real));
+}
+
+/** `name`: its path from the workspace or the scratch folder, with `/`. */
 function isClosed(name: string, { closed }: FileRules): boolean {
   const within = `/${name.toLowerCase()}/`;
   return [".git", ...closed].some((one) => within.includes(`/${one}/`));
@@ -167,7 +175,7 @@ function statsOf(file: string): Stats | undefined {
   return lstatSync(file, { throwIfNoEntry: false });
 }
 
-/** Its real path, with any links in its folders followed. Throws unless it's in the workspace, and not closed. */
+/** Its real path, with any links in its folders followed. Throws unless it's in the workspace or the scratch folder, and not closed. */
 function located(written: string, rules: FileRules, orRoot = false): string {
   const { shell, cwd } = rules;
   const windows = process.platform === "win32";
@@ -191,9 +199,9 @@ function located(written: string, rules: FileRules, orRoot = false): string {
   let folder = path.dirname(full);
   while (!statsOf(folder) && path.dirname(folder) !== folder) folder = path.dirname(folder);
   const real = path.join(realpathSync.native(folder), path.relative(folder, full));
-  const root = realpathSync.native(rules.root);
-  if (!path.relative(root, real) && !orRoot) throw new Error(`${written} is the project's own folder`);
-  if (!contains(root, real)) throw new Error(`${written} isn't in the project`);
+  const root = folderOf(real, rules);
+  if (root === undefined) throw new Error(`${written} isn't in the project or the scratch folder`);
+  if (!path.relative(root, real) && !orRoot) throw new Error(`${written} is the ${contains(realpathSync.native(rules.root), real) ? "project's own" : "scratch"} folder`);
   if (isClosed(path.relative(root, real).split(path.sep).join("/"), rules)) throw new Error(`agents can't change ${written}`);
   return real;
 }

@@ -44,13 +44,14 @@ export interface RunRequest {
    */
   skillsDir?: string;
   /**
-   * An empty folder outside `cwd` for the agent to use as it likes, such as to clone another
-   * repo. Absolute. Only given with plain `shell`. The runner lets the agent use it, and says so.
+   * A folder outside `cwd` that all the goal's agents share, for what isn't part of the work,
+   * such as notes or a clone of another repo. Absolute. The runner lets the agent's tools
+   * use it as they can the workspace, and tells the agent of it.
    */
-  scratchDir?: string;
+  scratchDir: string;
   /**
    * A folder for the runner's own files for this run, such as the agent's
-   * instructions, kept for people to look at. `skillsDir` and `scratchDir` may be in it; nothing
+   * instructions, kept for people to look at. `skillsDir` may be in it; nothing
    * else in it is for the agent. Missing: the runner uses a temporary one, and deletes it.
    */
   filesDir?: string;
@@ -117,10 +118,9 @@ export function skillFolder(name: string): string {
   return name.replaceAll(":", "/");
 }
 
-/** What every runner tells an agent about its scratch folder. Empty when it has none. */
-export function scratchSection(scratchDir: string | undefined): string {
-  if (!scratchDir) return "";
-  return `# Your scratch folder\n\nFor files that aren't part of the work, such as a clone of another repo, use this folder, which is outside the project:\n\n${scratchDir}\n\nIt's only yours, and is deleted later: what others need goes in the project.`;
+/** What every runner tells an agent about the scratch folder. */
+export function scratchSection(scratchDir: string): string {
+  return `# The scratch folder\n\nDo your work in the project, the folder you start in. Only for what isn't part of the work, such as notes or a clone of another repo, there's a folder outside it:\n\n${scratchDir}\n\nWhat you can do there depends on your tools. Every agent on this goal shares it, so what's there may be from earlier, and out of date. It's deleted later: what has to last goes in the project.`;
 }
 
 /**

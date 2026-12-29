@@ -79,13 +79,13 @@ export function claudeRunner({
           "--permission-mode=manual",
           "--permission-prompts=none",
           `--tools=${tools.available.join(",")}`,
-          ...(tools.sites || tools.files ? [`--settings=${JSON.stringify(hooksFor(tools, request.cwd))}`] : []),
+          ...(tools.sites || tools.files ? [`--settings=${JSON.stringify(hooksFor(tools, request))}`] : []),
           // A reopened session's earlier cost doesn't count towards it, though it's in the cost reported.
           ...(request.maxCostUsd !== undefined ? [`--max-budget-usd=${request.maxCostUsd}`] : []),
           ...(request.answerSchema ? [`--json-schema=${JSON.stringify(request.answerSchema)}`] : []),
           // Its skills' files: readable there, though nothing else outside the workspace is.
           ...(request.skillsDir ? [`--add-dir=${request.skillsDir}`] : []),
-          ...(request.scratchDir ? [`--add-dir=${request.scratchDir}`] : []),
+          `--add-dir=${request.scratchDir}`,
           // Takes every argument after it, so it goes last.
           ...(tools.allowed.length > 0 ? ["--allowedTools", ...tools.allowed] : []),
         ];
@@ -105,13 +105,13 @@ export function claudeRunner({
 }
 
 /** See web-hook.ts and shell-hook.ts. Claude Code runs them in a shell, where "\\" isn't safe. */
-function hooksFor({ sites, files }: ClaudeTools, cwd: string): object {
+function hooksFor({ sites, files }: ClaudeTools, { cwd, scratchDir }: RunRequest): object {
   const hook = (matcher: string, file: string, args: string[]) => ({
     matcher,
     hooks: [{ type: "command", command: [process.execPath, path.join(import.meta.dirname, file), ...args].map((s) => `"${s.replaceAll("\\", "/")}"`).join(" ") }],
   });
   // Commands can have anything in them, so they go as letters and digits.
-  const shell = files && Buffer.from(JSON.stringify({ root: cwd, listed: files })).toString("base64url");
+  const shell = files && Buffer.from(JSON.stringify({ root: cwd, scratch: scratchDir, listed: files })).toString("base64url");
   return { hooks: { PreToolUse: [...(sites ? [hook("WebFetch", "web-hook.ts", sites)] : []), ...(shell ? [hook("Bash", "shell-hook.ts", [shell])] : [])] } };
 }
 

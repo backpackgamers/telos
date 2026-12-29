@@ -24,7 +24,7 @@ afterEach(() => {
 const runner = (options: CopilotOptions = {}) =>
   copilotRunner({ command: [process.execPath, path.join(import.meta.dirname, "fake-copilot.mjs")], configDir: path.join(root, "config"), ...options });
 const run = (todo: string, extra: Partial<RunRequest> = {}, options?: CopilotOptions) =>
-  runner(options).run({ agent, instructions: [], prompt: `DO ${todo}`, cwd: import.meta.dirname, filesDir: root, ...extra });
+  runner(options).run({ agent, instructions: [], prompt: `DO ${todo}`, cwd: import.meta.dirname, scratchDir: path.join(root, "scratch"), filesDir: root, ...extra });
 const echo = async (extra: Partial<RunRequest> = {}) => JSON.parse((await run("echo", extra)).text);
 
 const TOKENS = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
@@ -55,7 +55,7 @@ describe("copilotRunner", () => {
     const { files } = await echo();
     expect(JSON.parse(files.config)).toEqual({ loggedInUsers: [{ login: "me" }] });
     expect(JSON.parse(files.settings)).toEqual({ includeCoAuthoredBy: false, memory: false, proxyUrl: "http://proxy" });
-    expect(JSON.parse(files.commands)).toEqual({ listed: ["git diff *"], root: import.meta.dirname, files: false });
+    expect(JSON.parse(files.commands)).toEqual({ listed: ["git diff *"], root: import.meta.dirname, scratch: path.join(root, "scratch"), files: false });
     expect(JSON.parse(files.hook).hooks.preToolUse).toHaveLength(1);
     expect(existsSync(path.join(root, "copilot-home"))).toBe(false); // nothing is left
 
@@ -65,16 +65,15 @@ describe("copilotRunner", () => {
 
   it("puts the instructions before the prompt, and keeps them for people to look at", async () => {
     const { prompt } = await echo({ instructions: ["House rules."] });
-    expect(prompt).toMatch(/^You code\.\n\nHouse rules\.\n\n# Your shell\n\n.*\n\n- `git diff \*`[\s\S]*\n\nDO echo$/);
+    expect(prompt).toMatch(/^You code\.\n\nHouse rules\.\n\n# The scratch folder\n\n[\s\S]*\n\n# Your shell\n\n.*\n\n- `git diff \*`[\s\S]*\n\nDO echo$/);
     expect(readFileSync(path.join(root, "instructions.md"), "utf8")).toMatch(/^You code\.\n\nHouse rules\./);
   });
 
   it("lets the agent use its scratch folder, and tells it so", async () => {
     const scratchDir = path.join(root, "scratch");
-    const { args, prompt } = await echo({ scratchDir });
+    const { args, prompt } = await echo();
     expect(args).toContain(`--add-dir=${scratchDir}`);
     expect(prompt).toContain(scratchDir);
-    expect((await echo()).prompt).not.toContain("scratch");
   });
 
   it("stops once it has cost what it may", async () => {
@@ -169,7 +168,7 @@ describe("copilotRunner", () => {
   });
 
   it("leaves nothing behind without a folder for its files", async () => {
-    const request = { agent, instructions: [], prompt: "DO work", cwd: import.meta.dirname };
+    const request = { agent, instructions: [], prompt: "DO work", cwd: import.meta.dirname, scratchDir: path.join(root, "scratch") };
     const { session } = await runner().run({ ...request, keepSession: true });
     const { home } = session as { home: string };
     expect(existsSync(home)).toBe(true);
@@ -198,9 +197,12 @@ describe("copilotRunner", () => {
 });
 
 describe("hook", () => {
+  const scratch = () => `${root}-scratch`;
+  afterEach(() => rmSync(scratch(), { recursive: true, force: true }));
   const hook = (input: unknown, files = false) => {
+    mkdirSync(scratch(), { recursive: true });
     const listed = path.join(root, "commands.json");
-    writeFileSync(listed, JSON.stringify({ listed: ["git diff *"], root, files }));
+    writeFileSync(listed, JSON.stringify({ listed: ["git diff *"], root, scratch: scratch(), files }));
     return spawnSync(process.execPath, [path.join(import.meta.dirname, "hook.ts"), listed], { input: JSON.stringify(input), encoding: "utf8" });
   };
 
@@ -218,7 +220,7 @@ describe("hook", () => {
     expect(hook(remove("x.txt")).stdout).toContain("deny");
   });
 
-  it("keeps Copilot's own file tools in the workspace, and out of its settings", () => {
+  it("keeps Copilot's own file tools in the workspace and the scratch folder, and out of its settings", () => {
     const deny = (toolName: string, toolArgs: unknown) => hook({ toolName, toolArgs }).stdout;
     expect(deny("create", { path: path.join(root, "new/x.txt") })).toBe("");
     expect(deny("edit", JSON.stringify({ path: "x.txt" }))).toBe("");
@@ -226,16 +228,19 @@ describe("hook", () => {
     expect(deny("create", { path: path.join(root, "../x.txt") })).toContain("isn't in the project");
     expect(deny("edit", { path: ".github/hooks/x.json" })).toContain("agents can't change");
     expect(deny("create", {})).toContain("can't tell");
+    expect(deny("create", { path: path.join(scratch(), "x.txt") })).toBe("");
+    expect(deny("apply_patch", `*** Begin Patch\n*** Add File: ${path.join(scratch(), "y.txt")}\n+y\n*** End Patch\n`)).toBe("");
+    expect(deny("create", { path: path.join(scratch(), ".github/hooks/x.json") })).toContain("agents can't change");
   });
 });
 
 describe("fileToolProblem", () => {
-  const problem = (body: string) => fileToolProblem("apply_patch", `*** Begin Patch\n${body}\n*** End Patch\n`, { shell: SHELL, root, cwd: root, closed: CLOSED });
+  const problem = (body: string) => fileToolProblem("apply_patch", `*** Begin Patch\n${body}\n*** End Patch\n`, { shell: SHELL, root, scratch: path.join(root, "scratch"), cwd: root, closed: CLOSED });
 
   it("lets a patch change files in the workspace", () => {
     const good = ["*** Delete File: a.txt", `*** Delete File: ${path.join(root, "a.txt")}`, "*** Update File: src/a.ts\n*** Move to: src/b.ts\n@@ x\n-*** Delete File: ../x\n+*** Move to: ../x\n*** End of File", "*** Add File: .github/workflows/ci.yml\n+x"];
     for (const body of good) expect(problem(body), body).toBeUndefined();
-    expect(fileToolProblem("apply_patch", JSON.stringify("*** Begin Patch\n*** Delete File: a.txt\n*** End Patch"), { shell: SHELL, root, cwd: root, closed: CLOSED })).toBeUndefined();
+    expect(fileToolProblem("apply_patch", JSON.stringify("*** Begin Patch\n*** Delete File: a.txt\n*** End Patch"), { shell: SHELL, root, scratch: path.join(root, "scratch"), cwd: root, closed: CLOSED })).toBeUndefined();
   });
 
   it("refuses one that reaches further, or can't be read", () => {
@@ -244,7 +249,7 @@ describe("fileToolProblem", () => {
       "*** Delete File: .git/config", "*** Add File: .git/hooks/pre-commit\n+x", "*** Delete File: .mcp.json", "*** Update File: a.txt\n*** Move to: .github/hooks/x.json", "*** Delete File: .GitHub/Copilot/settings.json", "*** Delete File: .", "*** Remove File: a.txt", "***Delete File: ../x.txt", "",
     ];
     for (const body of bad) expect(problem(body), body).toBeDefined();
-    for (const input of [undefined, null, {}, 3]) expect(fileToolProblem("apply_patch", input, { shell: SHELL, root, cwd: root, closed: CLOSED })).toBeDefined();
+    for (const input of [undefined, null, {}, 3]) expect(fileToolProblem("apply_patch", input, { shell: SHELL, root, scratch: path.join(root, "scratch"), cwd: root, closed: CLOSED })).toBeDefined();
   });
 });
 

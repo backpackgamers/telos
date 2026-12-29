@@ -265,7 +265,7 @@ it("starts over with --new", async () => {
   });
   expect(code, output).toBe(0);
   expect(output).not.toContain("going on");
-  expect(during).toEqual(["001-build-1-work", "events.jsonl", "run.json"]); // not the agent run from before
+  expect(during).toEqual(["001-build-1-work", "events.jsonl", "run.json", "scratch"]); // not the agent run from before
 });
 
 it("keeps a goal's progress and its agent runs in a folder, until it passes", async () => {
@@ -273,7 +273,7 @@ it("keeps a goal's progress and its agent runs in a folder, until it passes", as
   const [folder] = readdirSync(at("runs"));
   expect(folder).toMatch(/^demo-[0-9a-f]{12}$/);
   expect(failed.output).toContain(`  Its runs:  ${at("runs", folder!)}`);
-  expect(readdirSync(at("runs", folder!))).toEqual(["001-build-1-work", "events.jsonl", "run.json"]);
+  expect(readdirSync(at("runs", folder!))).toEqual(["001-build-1-work", "events.jsonl", "run.json", "scratch"]);
 
   // Where it was kept before: it's found, and moved.
   renameSync(at("runs", folder!, "run.json"), at("runs", `${folder}.json`));
@@ -303,7 +303,7 @@ it("with --archive, keeps a goal's folder once it passes, also after resuming, a
   expect(when).toMatch(/^\d{4}-\d{2}-\d{2}-\d{6}$/);
   const archived = at("history", folder!, when!);
   expect(output).toContain(`  Its runs:  ${archived}`);
-  expect(readdirSync(archived)).toEqual(["001-build-1-work", "002-build-1-work", "events.jsonl", "result.json"]);
+  expect(readdirSync(archived)).toEqual(["001-build-1-work", "002-build-1-work", "events.jsonl", "result.json", "scratch"]);
   expect(readFileSync(path.join(archived, "002-build-1-work", "prompt.md"), "utf8")).toContain("Build it.");
   expect(JSON.parse(readFileSync(path.join(archived, "result.json"), "utf8"))).toMatchObject({ goalFile: at("goals", "demo.yaml"), status: "passed" });
   // Both programs' events, in order.

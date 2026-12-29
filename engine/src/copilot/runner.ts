@@ -82,7 +82,7 @@ export function copilotRunner({
       const session: CopilotSession = { id: earlier?.id ?? randomUUID(), home, used: earlier?.used ?? NOTHING };
       let kept = false;
       try {
-        await prepareHome(home, configDir, tools.commands && { listed: tools.commands, root: request.cwd, files: tools.files === true });
+        await prepareHome(home, configDir, tools.commands && { listed: tools.commands, root: request.cwd, scratch: request.scratchDir, files: tools.files === true });
         const input = promptFor(request, tools, earlier !== undefined);
         if (!earlier) {
           const instructions = instructionsFor(request, tools);
@@ -115,7 +115,7 @@ async function removeHome(home: string): Promise<void> {
 }
 
 /** What Copilot finds in its folder: settings of telos's own, and what it needs to reach GitHub as the person. */
-async function prepareHome(home: string, configDir: string, commands?: { listed: string[]; root: string; files: boolean }): Promise<void> {
+async function prepareHome(home: string, configDir: string, commands?: { listed: string[]; root: string; scratch: string; files: boolean }): Promise<void> {
   await mkdir(home, { recursive: true });
   const { proxyUrl } = await readJson(path.join(configDir, "settings.json"));
   // Telos makes the commits, in the person's name.
@@ -171,7 +171,7 @@ function argsFor({ agent, skillsDir, scratchDir }: RunRequest, { id, home }: Cop
     // Its skills' files: readable there, though nothing else outside the workspace is.
     ...(skillsDir ? [`--add-dir=${skillsDir}`] : []),
     // Without it, Copilot denies a command that names a folder outside the workspace, whatever `shell` allows.
-    ...(scratchDir ? [`--add-dir=${scratchDir}`] : []),
+    `--add-dir=${scratchDir}`,
   ];
 }
 
@@ -231,7 +231,7 @@ async function runCli(
   recordWaitMs: number,
 ): Promise<CliResult> {
   const { signal, cwd, onEvent } = request;
-  const reader = new OutputReader(request.answerSchema, tools, request.cwd);
+  const reader = new OutputReader(request.answerSchema, tools, request);
   const logFile = path.join(sessionDir(session), "events.jsonl");
   const log = new UsageLog(logFile, await stat(logFile).then((s) => s.size, () => 0));
   const usageFile = path.join(session.home, "usage.json");
@@ -335,6 +335,7 @@ class OutputReader {
   readonly #schema: z.ZodType | undefined;
   readonly #tools: CopilotTools;
   readonly #cwd: string;
+  readonly #scratch: string;
   /** The agent's last message. */
   text = "";
   answer: unknown;
@@ -355,8 +356,9 @@ class OutputReader {
   readonly #called = new Map<string, { name: string; input: any }>();
   readonly #denied = new Set<string>();
 
-  constructor(answerSchema: object | undefined, tools: CopilotTools, cwd: string) {
+  constructor(answerSchema: object | undefined, tools: CopilotTools, { cwd, scratchDir }: RunRequest) {
     this.#cwd = cwd;
+    this.#scratch = scratchDir;
     this.#schema = answerSchema && z.fromJSONSchema(answerSchema as Parameters<typeof z.fromJSONSchema>[0]);
     this.#tools = tools;
   }
@@ -391,7 +393,7 @@ class OutputReader {
         const call = this.#called.get(String(data.toolCallId));
         if (call && data.error?.code === "denied") this.#denied.add(call.name);
         const { commands, files } = this.#tools;
-        const rules = { shell: SHELL, root: this.#cwd, cwd: this.#cwd, closed: CLOSED, ran: true };
+        const rules = { shell: SHELL, root: this.#cwd, scratch: this.#scratch, cwd: this.#cwd, closed: CLOSED, ran: true };
         if (call && commands && data.success) {
           if (typeof call.input?.command === "string" && shellProblem(call.input.command, commands, files ? rules : undefined)) this.escaped ??= call.input.command;
           else if (FILE_TOOLS.includes(call.name) && fileToolProblem(call.name, call.input, rules)) this.escaped ??= call.name;
