@@ -12,16 +12,23 @@
     --paper: #ffffff;
     --bg: #f4f5f8;
     --head: #eef1f7;
-    --telos: #5d6675;
-    --telos-bg: #eef0f3;
-    --files: #8a6a12;
-    --files-bg: #fbf3dc;
-    --agent: #1f7a4d;
-    --agent-bg: #e6f4ec;
-    --person: #2457b3;
-    --person-bg: #e7eefb;
+    --telos: #d3d9e2;
+    --telos-bg: #f6f7f9;
+    --files: #8492a6;
+    --files-bg: #e6eaf0;
+    /* The board's, for the same things: board/web/src/theme/lagoon.css */
+    --answer: #3b82f6;
+    --link: #1d4ed8;
+    --answer-bg: #e8f0fe;
+    --check: #8b5cf6;
+    --check-bg: #f0ebfe;
+    --approval: #fbbf24;
+    --approval-bg: #fef5da;
+    --review: #d946ef;
+    --review-ink: #a21caf;
+    --review-bg: #fbe9fd;
+    --good: #047857;
     --bad: #b3412e;
-    --bad-bg: #fbeae6;
     --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   }
   * { box-sizing: border-box; }
@@ -30,7 +37,7 @@
   h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.01em; }
   h2 { font-size: 20px; margin: 0 0 4px; }
   h3 { font-size: 16px; margin: 22px 0 8px; }
-  a { color: var(--person); }
+  a { color: var(--link); }
   .lede { color: var(--muted); margin: 0 0 16px; max-width: 940px; }
   section { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px 28px; margin-bottom: 28px; }
   section > p { max-width: 940px; }
@@ -44,13 +51,13 @@
   .keys { display: flex; gap: 6px 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 0 0 14px; }
   .keys span { display: inline-flex; align-items: center; gap: 6px; }
   .keys i { width: 14px; height: 12px; border-radius: 3px; display: inline-block; }
-  .keys .files i { background: var(--files); } .keys .person i { background: var(--person); }
-  .keys .agent i { background: var(--agent); } .keys .telos i { background: var(--telos); }
+  .keys .files i { background: var(--files); } .keys .work i { border: 2px solid var(--ink); } .keys .answer i { background: var(--answer); } .keys .check i { background: var(--check); } .keys .approval i { background: var(--approval); } .keys .review i { background: var(--review); } .keys .telos i { background: var(--telos); }
 
   table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   th, td { border-top: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
   thead th { border-top: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
   tbody th { font-weight: 600; }
+  .cases td:first-child { border-left: 5px solid var(--ink); padding-left: 14px; } .cases .review td:first-child { border-left-color: var(--review); } .cases .check td:first-child { border-left-color: var(--check); } .cases .approval td:first-child { border-left-color: var(--approval); }
   .scroll { overflow-x: auto; }
 
   /* A message, part by part: its text, and where that part is from */
@@ -60,9 +67,9 @@
   .part pre { margin: 0; padding: 10px 14px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 5px solid var(--telos); background: #fbfbfc; }
   .part p { margin: 0; padding: 10px 14px; font-size: 13px; color: var(--muted); border-left: 1px solid var(--line); }
   .part p b { color: var(--ink); }
-  .part.files pre { border-left-color: var(--files); } .part.agent pre { border-left-color: var(--agent); } .part.person pre { border-left-color: var(--person); }
+  .part.files pre { border-left-color: var(--files); } .part.work pre { border-left-color: var(--ink); } .part.answer pre { border-left-color: var(--answer); } .part.review pre { border-left-color: var(--review); }
   mark { color: inherit; border-radius: 3px; padding: 0 2px; }
-  .files mark, mark.files { background: var(--files-bg); } .agent mark, mark.agent { background: var(--agent-bg); } .person mark, mark.person { background: var(--person-bg); }
+  .files mark { background: var(--files-bg); } .part mark.answer, .answer mark { background: var(--answer-bg); } .review mark { background: var(--review-bg); } .part mark.approval { background: var(--approval-bg); }
 
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-width: 0; }
@@ -70,10 +77,42 @@
   .card > ol, .card > ul { margin: 0; padding: 10px 16px 8px 34px; font-size: 13.5px; color: var(--muted); }
   .card li { margin-bottom: 6px; } .card li b { color: var(--ink); }
   .card > pre { margin: 0; padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.55; background: #fbfbfc; overflow-x: auto; }
+  /* What an agent gets: each part in the color of where it's from */
+  .gets { display: grid; grid-template-columns: 1.25fr 1.25fr 1fr; gap: 16px; align-items: start; }
+  .got { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .got h4 { margin: 0; font-size: 15px; } .got h4 + p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .got > p:last-child { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+  .chip { display: block; padding: 6px 10px; margin-top: 4px; border-left: 5px solid var(--telos); border-radius: 4px; background: var(--telos-bg); font-size: 13.5px; }
+  .chip small { color: var(--muted); }
+  .chip.files { border-color: var(--files); background: var(--files-bg); } .chip.work { border: 1px solid var(--line); border-left: 5px solid var(--ink); background: #fff; } .chip.said { border-color: var(--ink); background: none; } .chip .chip { padding: 4px 10px; font-size: 13px; } .chip.answer { border-color: var(--answer); background: var(--answer-bg); } .chip.approval { border-color: var(--approval); background: var(--approval-bg); } .chip.review { border-color: var(--review); background: var(--review-bg); }
+  .chip.vendor { border: 1px dashed var(--line); background: none; color: var(--muted); }
+
+  /* A step, a row to a round. A box is a session */
+  .run { display: grid; grid-template-columns: 70px minmax(330px, 2fr) 90px minmax(205px, 1.2fr) minmax(205px, 1.2fr); gap: 14px 26px; min-width: 1000px; font-size: 13.5px; }
+  .run > * { position: relative; } .run .head { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .run .round { font-weight: 600; align-self: center; }
+  .run .cell { border-radius: 10px; padding: 9px 12px; border: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; justify-content: center; }
+  .run .cell::before { content: "→"; position: absolute; left: -21px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  .run .round + .cell::before { content: none; }
+  .run .session { border: 2px solid var(--ink); } .run .session > small { font-weight: 600; } .run .cell a { color: inherit; }
+  .run .session.review { border-color: var(--review); background: var(--review-bg); } .run .session.review > small { color: var(--review-ink); }
+  .run .check { border-color: var(--check); background: var(--check-bg); } .run .approval { border-color: var(--approval); background: var(--approval-bg); }
+  .run .none { border-style: dashed; color: var(--muted); }
+  .run .none::before { content: none; }
+  .run .talk { display: flex; align-items: center; gap: 8px; } .run .talk > span { flex: none; }
+  .run .talk > i { font-style: normal; border: 1px solid; border-radius: 6px; padding: 1px 8px; font-size: 12.5px; }
+  .run .talk > .answer { border-color: var(--answer); background: var(--answer-bg); } .run .talk > .approval { border-color: var(--approval); } .run a + .talk { margin-top: 4px; } .run .talk > .review { border-color: var(--review); background: var(--review-bg); }
+  .ok { color: var(--good); font-weight: 600; } .back { color: var(--bad); font-weight: 600; }
+
+  /* The worker's prompt in each round, and what happens after it */
+  .rounds { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); grid-template-rows: auto auto; gap: 10px 16px; min-width: 960px; }
+  .rounds .got h4 { margin-bottom: 8px; } .rounds h4 small { font-weight: 400; color: var(--muted); } .rounds .chip small, .rounds .then span { display: block; }
+  .rounds .then { font-size: 13px; padding: 0 4px; } .rounds .then b { display: block; font-size: 12.5px; color: var(--muted); } .rounds .then b:not(:first-child) { margin-top: 8px; }
+
   @media (max-width: 820px) {
     main { padding: 24px 16px; }
     section { padding: 18px 16px; }
-    .two, .part { grid-template-columns: minmax(0, 1fr); }
+    .two, .part, .gets { grid-template-columns: minmax(0, 1fr); }
     .part p { border-left: 0; border-top: 1px dashed var(--line); }
   }
 </style>
@@ -109,28 +148,49 @@
 <section id="glance">
   <h2><span class="stage">1</span>At a glance</h2>
   <p class="sub">An agent gets three things. Its vendor's own system prompt stays, and telos can only add to it.</p>
-  <div class="scroll"><table>
-    <thead><tr><th></th><th>What it says</th><th>When it's given</th><th>Who puts it together</th></tr></thead>
-    <tbody>
-      <tr><th>Instructions</th><td>Who the agent is, and the rules it works by</td><td>Once, when its session starts</td><td>The vendor's runner, from parts the engine gives it</td></tr>
-      <tr><th>Prompt</th><td>What to do now</td><td>Each time it runs</td><td>The engine, the same for every vendor</td></tr>
-      <tr><th>Form</th><td>The fields its final reply must have</td><td>Each time it runs</td><td>The engine; the runner passes it on</td></tr>
-    </tbody>
-  </table></div>
-  <h3>Which prompt it gets</h3>
-  <div class="scroll"><table>
-    <thead><tr><th>What happened</th><th>Who runs</th><th>Session</th><th>Prompt</th></tr></thead>
-    <tbody>
-      <tr><td>A step starts</td><td>The step's agent</td><td>New</td><td><a href="#work">Doing the work</a></td></tr>
-      <tr><td>A check, a reviewer or a person sent the work back</td><td>The step's agent</td><td>New</td><td><a href="#again">Working again</a></td></tr>
-      <tr><td>A review gate is reached</td><td>The gate's agent</td><td>New</td><td><a href="#review">Reviewing</a></td></tr>
-      <tr><td>A person answered the agent's question</td><td>The agent that asked</td><td>The same</td><td><a href="#answered">After a question</a></td></tr>
-      <tr><td>The same, but its session can't be reopened</td><td>The agent that asked</td><td>New</td><td><a href="#again">Working again</a>, or <a href="#review">reviewing</a></td></tr>
-      <tr><td>The goal was stopped during the work, then resumed</td><td>The step's agent</td><td>New</td><td><a href="#again">Working again</a></td></tr>
-    </tbody>
-  </table></div>
-  <p class="note">A new session remembers nothing, so its prompt has to say everything that matters from before. Checks and approvals run no agent.</p>
-  <p class="note"><b>The rule for sessions:</b> an answer to a question goes on in the same session. When a gate sends work back, a new one starts, whoever it was.</p>
+  <p><b>Color is what comes back to the worker:</b> a person's answer to a question, a check, an approval, a review. The rest is plain.</p>
+  <div class="keys"><span class="files"><i></i>From files people write: the goal, the loop, the repo, skills</span><span class="telos"><i></i>Telos's own words</span><span class="work"><i></i>The worker</span><span class="answer"><i></i>A person's answer</span><span class="check"><i></i>A check</span><span class="approval"><i></i>A person, at an approval</span><span class="review"><i></i>The reviewer</span></div>
+  <div class="gets">
+    <div class="got"><h4><a href="#instructions">Instructions</a></h4><p>Who it is, and the rules it works by. Once, when its session starts</p>
+      <span class="chip vendor">The vendor's own system prompt</span>
+      <span class="chip files">The agent's own</span><span class="chip files">The repo's <small>AGENTS.md, CLAUDE.md</small></span><span class="chip files">The goal's</span><span class="chip files">Skills</span>
+      <span class="chip">Its role <small>how to ask, whose word counts</small></span><span class="chip">Its environment <small>the scratch folder</small></span><span class="chip">Its tools</span>
+      <p>The vendor's runner puts it together, from parts the engine gives it.</p></div>
+    <div class="got"><h4>Prompt</h4><p>What to do now. Each time it runs. This one is for <a href="#again">working again</a>, by its headings: “your” is the worker's</p>
+      <span class="chip files"><code># The goal</code></span><span class="chip files"><code># Your task</code> <small>from the loop</small></span>
+      <span class="chip work"><code># Your work so far</code> <small>in the order it happened</small>
+        <span class="chip said">What the worker asked, and said it did</span><span class="chip answer">A person's answers to its questions</span><span class="chip approval">A person's replies at an approval</span></span><span class="chip review"><code># What to do now</code> <small>such as a reviewer's findings</small></span>
+      <p>The engine puts it together, the same for every vendor. In the <a href="#work">first round</a>, it's only the goal and the task.</p></div>
+    <div class="got"><h4><a href="#form">Form</a></h4><p>The fields its final reply must have. Each time it runs</p>
+      <span class="chip"><code>reply</code> <small>or, for a reviewer,</small> <code>passed</code> <small>and</small> <code>findings</code></span><span class="chip"><code>question</code></span>
+      <p>The engine writes it, and the runner passes it on.</p></div>
+  </div>
+  <h3>Which prompt it gets, and in which session</h3>
+  <p>One step of the goal used on this page, whose gates are a check, an approval and a review. <b>Each box with a thick edge is a session.</b> A new one remembers nothing, so its prompt has to say everything that matters from before.</p>
+  <div class="scroll"><div class="run">
+    <div class="head"></div><div class="head">The work</div><div class="head">Check</div><div class="head">Approval</div><div class="head">Review</div>
+
+    <div class="round">Round 1</div>
+    <div class="cell session"><small>Worker, new session</small><div class="talk"><span><a href="#work">Doing the work</a></span> → <i class="answer">asks, is answered</i> → <span><a href="#answered">After a question</a></span></div></div>
+    <div class="cell check"><span class="ok">Passed</span></div>
+    <div class="cell approval"><span class="back">Sent back, to round 2</span></div>
+    <div class="cell none">Not reached</div>
+
+    <div class="round">Round 2</div>
+    <div class="cell session"><small>Worker, new session</small><a href="#again">Working again</a><div class="talk">told <i class="answer">the answer</i><i class="approval">the approval reply</i></div></div>
+    <div class="cell check"><span class="ok">Passed</span></div>
+    <div class="cell approval"><span class="ok">Approved</span></div>
+    <div class="cell session review"><small>Reviewer, new session</small><a href="#review">Reviewing</a><span class="back">Sent back, to round 3</span></div>
+
+    <div class="round">Round 3</div>
+    <div class="cell session"><small>Worker, new session</small><a href="#again">Working again</a><div class="talk">told <i class="answer">the answer</i><i class="approval">the approval reply</i><i class="review">the findings</i></div></div>
+    <div class="cell check"><span class="ok">Passed</span></div>
+    <div class="cell approval"><span class="ok">Approved</span></div>
+    <div class="cell session review"><small>Reviewer, new session</small><a href="#review">Reviewing</a><span class="ok">Passes: the step is done</span></div>
+  </div></div>
+  <p class="note"><b>What a person said stays for the step,</b> so each new session is told it again, the reviewer's too. What a reviewer found is only for the next round: see <a href="#rounds">round by round</a>.</p>
+  <p class="note"><b>The rule for sessions:</b> an answer to a question goes on in the same session, for a reviewer too. When a gate sends work back, a new one starts, whoever it was.</p>
+  <p class="note"><b>If it's cut off,</b> or its session can't be reopened after a question, a new one starts, with the prompt for <a href="#again">working again</a> or <a href="#review">reviewing</a>.</p>
   <h3>Where each thing is said</h3>
   <div class="scroll"><table>
     <thead><tr><th>Where</th><th>What belongs there</th><th>Such as</th></tr></thead>
@@ -140,13 +200,12 @@
       <tr><th>Telos</th><td>Facts about how it runs, true in every loop</td><td>“Your changes are committed for you when you finish.”</td></tr>
     </tbody>
   </table></div>
-  <p class="note"><b>Telos says nothing about how an agent should behave,</b> so whatever it does is from a file you can read and change. A loop can have an agent ask a lot, or hardly ever. If its prompt says nothing about it, the agent uses its own judgment: there's no hidden default.</p>
+  <p class="note"><b>Telos says nothing about how an agent should behave,</b> so whatever it does is from a file that people can read and change. A loop can have an agent ask a lot, or hardly ever. If its prompt says nothing about it, the agent uses its own judgment: there's no hidden default.</p>
 </section>
 
 <section id="instructions">
   <h2><span class="stage">2</span>Instructions</h2>
   <p class="sub">Who the agent is and the rules it works by, given once. Two groups, in this order: what people wrote, from who the agent is to what it can look up, then what telos adds about working here. Parts that don't apply are left out. What to do now is in the prompt: sections 3 to 6, one for each situation.</p>
-  <div class="keys"><span class="files"><i></i>From files people write: the goal, the repo, skills</span><span class="agent"><i></i>Written by an agent</span><span class="person"><i></i>Said by a person during the goal</span><span class="telos"><i></i>Telos's own words</span></div>
   <h3>First what people wrote</h3>
   <div class="msg">
     <div class="part files"><pre>You write code.</pre><p><b>The agent's own</b> <code>instructions</code>, from the goal.</p></div>
@@ -208,7 +267,7 @@ Use your shell, for anything in the project or the scratch folder: `rm &lt;file>
 
 <mark>Do what the objective says, with tests.</mark>
 
-<mark>Ask a person only for a decision or information that only they have, when a wrong guess would waste the work. First find out yourself what you can. Don't ask for permission, or whether the work is good: others check that.</mark></pre><p>The step's <code>prompt</code>, all of it from the loop. The second paragraph is in the starter loops, and yours to change.</p></div>
+<mark>Ask a person only for a decision or information that only they have, when a wrong guess would waste the work. First find out yourself what you can. Don't ask for permission, or whether the work is good: others check that.</mark></pre><p>The step's <code>prompt</code>, all of it from the loop. The second paragraph is in the starter loops, and can be changed there.</p></div>
   </div>
   <h3>A loop that asks more</h3>
   <p>Only the step's <code>prompt</code> is different. Each answer goes on in the same session, and uses up no round.</p>
@@ -232,8 +291,8 @@ Use your shell, for anything in the project or the scratch folder: `rm &lt;file>
 
 <mark>Do what the objective says, with tests.</mark>
 
-<mark>Ask a person only for a decision or information that only they have, when a wrong guess would waste the work. First find out yourself what you can. Don't ask for permission, or whether the work is good: others check that.</mark></pre><p>The step's <code>prompt</code>, all of it from the loop. The second paragraph is in the starter loops, and yours to change.</p></div>
-    <div class="part person"><pre># Your work so far
+<mark>Ask a person only for a decision or information that only they have, when a wrong guess would waste the work. First find out yourself what you can. Don't ask for permission, or whether the work is good: others check that.</mark></pre><p>The step's <code>prompt</code>, all of it from the loop. The second paragraph is in the starter loops, and can be changed there.</p></div>
+    <div class="part work"><pre># Your work so far
 
 You've worked on this before, and any files from it are in this folder.
 
@@ -241,34 +300,46 @@ You asked:
 
 > Should the file use commas or semicolons? The report's numbers have decimal commas in some countries.
 
-A person answered: <mark>Semicolons.</mark>
+A person answered: <mark class="answer">Semicolons.</mark>
 
 You finished, and said:
 
 > Added an Export button that downloads report.csv, with tests.
 
-A person replied: <mark>Put the button next to Print.</mark>
+A person replied: <mark class="approval">Put the button next to Print.</mark>
 
 You finished, and said:
 
 > Moved the button next to Print.</pre><p><b>One history, in order.</b> Everything a person said in this step, each with what it was about, then the agent's last reply.</p></div>
-    <div class="part agent"><pre># What to do now
+    <div class="part review"><pre># What to do now
 
 A reviewer didn't accept the work. Fix this:
 
 <mark>src/export.ts:12: a name with a semicolon in it breaks the row. Quote such fields.</mark></pre><p><b>Always last,</b> so the agent ends on what it has to do. It says who sent the work back. The other cases are below.</p></div>
   </div>
   <h3>What to do now, in each case</h3>
-  <div class="scroll"><table>
+  <div class="scroll"><table class="cases">
     <thead><tr><th>What happened</th><th>What it says</th></tr></thead>
     <tbody>
-      <tr><td>A reviewer sent it back</td><td>A reviewer didn't accept the work. Fix this: (the findings)</td></tr>
-      <tr><td>A check failed</td><td>A check failed. Fix this: (the command, and the last 4,000 characters it printed)</td></tr>
-      <tr><td>A person sent it back</td><td>Go on from the last thing the person said. (It's the last of the work so far, so it isn't given twice)</td></tr>
+      <tr class="review"><td>A reviewer sent it back</td><td>A reviewer didn't accept the work. Fix this: (the findings)</td></tr>
+      <tr class="check"><td>A check failed</td><td>A check failed. Fix this: (the command, and the last 4,000 characters it printed)</td></tr>
+      <tr class="approval"><td>A person sent it back</td><td>Go on from the last thing the person said. (It's the last of the work so far, so it isn't given twice)</td></tr>
       <tr><td>It was cut off, or its session was lost after a question</td><td>You stopped partway. Anything you changed is in this folder: check it, and go on from there. (After what it was fixing, if anything)</td></tr>
     </tbody>
   </table></div>
-  <p class="note"><b>What's kept, and for how long:</b> what a person said, for the whole step, since nobody will say it again. What a check or reviewer found, only for the next round, since they look again each time.</p>
+  <h3 id="rounds">The worker's prompt, round by round</h3>
+  <p>What the worker is told as each round starts, and under it, how that round goes. The same goal, if the reviewer then found something else. <b>What a person said (blue and amber) stays</b> until the step is done. <b>What a reviewer found (purple) is there once,</b> in the next round.</p>
+  <div class="scroll"><div class="rounds">
+    <div class="got"><h4>Round 1 <small>starts with</small></h4><span class="chip files">The goal, and its task</span></div>
+    <div class="got"><h4>Round 2 <small>starts with</small></h4><span class="chip files">The goal, and its task</span><span class="chip answer"><small>In round 1, a person answered</small>“Semicolons.”</span><span class="chip approval"><small>A person sent round 1 back</small>“Put the button next to Print.”</span></div>
+    <div class="got"><h4>Round 3 <small>starts with</small></h4><span class="chip files">The goal, and its task</span><span class="chip answer"><small>In round 1, a person answered</small>“Semicolons.”</span><span class="chip approval"><small>A person sent round 1 back</small>“Put the button next to Print.”</span><span class="chip review"><small>The reviewer sent round 2 back</small>A semicolon in a name breaks the row</span></div>
+    <div class="got"><h4>Round 4 <small>starts with</small></h4><span class="chip files">The goal, and its task</span><span class="chip answer"><small>In round 1, a person answered</small>“Semicolons.”</span><span class="chip approval"><small>A person sent round 1 back</small>“Put the button next to Print.”</span><span class="chip review"><small>The reviewer sent round 3 back</small>No test for an empty report</span></div>
+    <div class="then"><b>While it works</b>It asks: commas or semicolons? A person answers, and it goes on in the same round.<b>At the approval</b><span class="back">Sent back, to round 2</span></div>
+    <div class="then"><b>At the review</b>It finds that a semicolon in a name breaks the row. <span class="back">Sent back, to round 3</span></div>
+    <div class="then"><b>At the review</b>That's fixed, but it finds there's no test for an empty report. <span class="back">Sent back, to round 4</span></div>
+    <div class="then"><b>At the review</b>That's fixed too. <span class="ok">Passes: the step is done</span></div>
+  </div></div>
+  <p class="note"><b>Why the difference:</b> a person won't say it again, but a check or reviewer looks again each round. Reviewers are told what a person said too. The next step gets only the files.</p>
   <p class="note"><b>To talk with an agent,</b> have the loop's prompt tell it to ask, since answers go on in the same session. A reply at an approval starts a new session and uses up a round.</p>
 </section>
 
@@ -284,24 +355,24 @@ A reviewer didn't accept the work. Fix this:
 <mark>> Do what the objective says, with tests.</mark>
 > 
 <mark>> Ask a person only for a decision or information that only they have, when a wrong guess would waste the work. First find out yourself what you can. Don't ask for permission, or whether the work is good: others check that.</mark></pre><p>The step's <code>prompt</code>. <b>Quoted,</b> so it reads as what the worker was told, not as the reviewer's own instructions. It's here so the reviewer knows what was asked, which may be only part of the goal.</p></div>
-    <div class="part person"><pre># The worker's work
+    <div class="part work"><pre># The worker's work
 
 The worker asked:
 
 > Should the file use commas or semicolons? The report's numbers have decimal commas in some countries.
 
-A person answered: <mark>Semicolons.</mark>
+A person answered: <mark class="answer">Semicolons.</mark>
 
 The worker finished, and said:
 
 > Added an Export button that downloads report.csv, with tests.
 
-A person replied: <mark>Put the button next to Print.</mark>
+A person replied: <mark class="approval">Put the button next to Print.</mark>
 
 The worker finished, and said:
 
-> Moved the button next to Print.</pre><p><b>The same history the worker gets,</b> so the reviewer doesn't fail work for doing what you asked. Its last reply is the work to judge, and may be all of it, such as an answer or a plan. If nobody said anything, that reply is all there is here. The reviewer's own questions are there as “You asked”.</p></div>
-    <div class="part"><pre>## Files it changed
+> Moved the button next to Print.</pre><p><b>The same history the worker gets,</b> so the reviewer doesn't fail work for doing what a person asked. Its last reply is the work to judge, and may be all of it, such as an answer or a plan. If nobody said anything, that reply is all there is here. The reviewer's own questions are there as “You asked”.</p></div>
+    <div class="part work"><pre>## Files it changed
 
 A	src/export.ts
 A	src/export.test.ts
@@ -311,7 +382,7 @@ If you can run git, `git diff b33f49e..HEAD` shows the changes.</pre><p><b>Only 
 
 <mark>Review the changes for bugs and missing tests. Where the worker says it did something, check that it did.</mark>
 
-<mark>If you can't judge it without something only a person has, ask them instead of failing the work for it.</mark></pre><p><b>Always last.</b> The gate's <code>prompt</code>, all of it from the loop. “Where the worker says…” and the second paragraph are in the starter loops, and yours to change.</p></div>
+<mark>If you can't judge it without something only a person has, ask them instead of failing the work for it.</mark></pre><p><b>Always last.</b> The gate's <code>prompt</code>, all of it from the loop. “Where the worker says…” and the second paragraph are in the starter loops, and can be changed there.</p></div>
   </div>
 </section>
 
@@ -319,7 +390,7 @@ If you can run git, `git diff b33f49e..HEAD` shows the changes.</pre><p><b>Only 
   <h2><span class="stage">6</span>Prompt: after a question</h2>
   <p class="sub">The agent goes on in the same session. It remembers everything, so it's told only what's new.</p>
   <div class="msg">
-    <div class="part person"><pre>A person answered your question:
+    <div class="part answer"><pre>A person answered your question:
 
 > Should the file use commas or semicolons? The report's numbers have decimal commas in some countries.
 
