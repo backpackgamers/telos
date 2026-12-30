@@ -19,7 +19,7 @@ export interface BranchChanges {
   base: string;
   /** Commits on the branch that `base` doesn't have. */
   commits: number;
-  /** Whether `base` has every commit of the branch. */
+  /** Whether `base` has all of the branch's work: its commits, or the same changes, as after a squash. */
   merged: boolean;
   /**
    * From where the goal started, or where the branch left `base` if that isn't known,
@@ -38,7 +38,7 @@ export async function branchChanges(folder: string, branch: string, base: string
   const known = start !== undefined && (await runGit(folder, ["merge-base", "--is-ancestor", start, branch])).ok;
   const from = known ? start : (await runGit(folder, ["merge-base", base, branch])).stdout.trim();
   if (!from) return { ok: false, error: `${branch} and ${base} have no commit in common` };
-  const merged = (await runGit(folder, ["merge-base", "--is-ancestor", branch, base])).ok;
+  const merged = await addsNothing(folder, branch, base);
   return { ok: true, changes: { branch, base, commits: await commitsAhead(folder, branch, base), merged, files: await changesBetween(folder, from, branch) } };
 }
 
@@ -74,9 +74,9 @@ export async function commitsAhead(folder: string, branch: string, base: string)
   return Number((await gitOrThrow(folder, ["rev-list", "--count", `${base}..${branch}`])).trim());
 }
 
-/** Whether `into` has every commit of `branch`. True if there's no such branch, so nothing to merge. */
+/** Whether `into` has all of `branch`'s work, as `addsNothing` says. True if there's no such branch, so nothing to merge. */
 export async function isMerged(folder: string, branch: string, into: string): Promise<boolean> {
-  return !(await hasBranch(folder, branch)) || (await runGit(folder, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, into])).ok;
+  return !(await hasBranch(folder, branch)) || (await addsNothing(folder, `refs/heads/${branch}`, into));
 }
 
 /** Those of `branches` with work that the branch `into` doesn't have. None if there's no such branch. */

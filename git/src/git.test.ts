@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { compareLink } from "./remote.ts";
-import { branchChanges, changesBetween, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, moveCommits, pushBranch, pushSquashed, readAt, switchBranch, Worktree } from "./index.ts";
+import { branchChanges, changesBetween, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, moveCommits, pushBranch, pushSquashed, readAt, switchBranch, unmergedInto, Worktree } from "./index.ts";
 
 let dir: string;
 let repo: string;
@@ -299,4 +299,16 @@ test("moves unpushed commits to a new branch, with what isn't committed", async 
   expect(await moveCommits(repo, "main", "feature")).toEqual({ ok: true });
   expect([git("branch", "--show-current"), git("rev-parse", "feature"), git("rev-parse", "main")]).toEqual(["feature", second, pushed]);
   expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("changed\n");
+});
+
+test("a branch that was squashed into its base is merged, though the base doesn't have its commits", async () => {
+  git("switch", "--quiet", "-c", "squashed");
+  for (const text of ["two\n", "three\n"]) (write(repo, "a.txt", text), git("commit", "--quiet", "--all", "-m", text.trim()));
+  git("switch", "--quiet", "main");
+  expect(await isMerged(repo, "squashed", "main")).toBe(false);
+  git("merge", "--quiet", "--squash", "squashed");
+  git("commit", "--quiet", "-m", "both");
+  expect(await unmergedInto(repo, "main", ["squashed"])).toEqual([]);
+  expect(await isMerged(repo, "squashed", "main")).toBe(true);
+  expect(await branchChanges(repo, "squashed", "main")).toMatchObject({ ok: true, changes: { merged: true, files: [{ path: "a.txt" }] } });
 });
