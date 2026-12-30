@@ -638,5 +638,23 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
     To decide: whether a change that isn't allowed is sent back as a finding, which is suggested,
     is undone, or fails the goal, as a reviewer's does.
 
+**What agents are told** ([prompts.html](../engine/docs/prompts.html) is the design, and lists every change from today):
+3. Telos states only facts, and loops say how agents behave. Agreed; the design's changes 2 and 3:
+    - **Facts move from the prompt to the instructions,** after the skills: changes are committed
+      for you, how to ask with `question`, that a person's word wins over the task, and that a
+      review that changes files doesn't count.
+      A runner gets them apart from `instructions`, since they go after the skills.
+    - **When to ask a person moves to the loops' prompts,** so a loop can have agents ask more or
+      less. Starter loops get today's wording, and new steps and reviews in the loop form start
+      with it. So does "check that it did what it says", for reviewers. The reply form's
+      `question` becomes neutral. No default when a prompt says nothing.
+    - **Try it on Claude Code and Copilot,** before and after: with the lines in the loop, without
+      them, and with a loop that wants many questions. Agents still don't commit, and reviewers
+      aren't confused by the step's lines.
+    - **Loops people already have** need the lines added: ask first, since telos doesn't rewrite them.
+
+    First change 1, also agreed: each step and gate gets its own file, with how it runs and what it
+    says, and no wording changes. Then 4 and 5: one history in order, with what a person says kept for the whole step.
+
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.
