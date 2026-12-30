@@ -248,8 +248,7 @@ function TextField({ label, value, onChange, placeholder, hint, mono }: { label:
   );
 }
 
-/** A whole number of at least 1. What's typed on the way there, such as nothing, stays out of the YAML. */
-/** A whole number of at least 1, or empty for none. */
+/** A number: a whole one of at least 1, or with `decimals` any above 0. Empty is none. What's typed on the way there stays out of the YAML. */
 function NumberField({ label, value, onChange, hint, decimals = false }: { label: string; decimals?: boolean; value: unknown; onChange: (n: number | undefined) => void; hint: string }) {
   const [typed, setTyped] = useState<string>();
   const change = (text: string) => {

@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
-import type { Choice, LibraryKind, LimitChanges } from "@telos/builder";
+import { LIMIT_NAMES, type Choice, type LibraryKind, type LimitChanges } from "@telos/builder";
 import type { Approval } from "@telos/engine";
 import type { Board, Choices, Done, GoalDetail, Update } from "./board.ts";
 import { foldersIn } from "./folders.ts";
@@ -311,7 +311,7 @@ function choicesIn({ title, objective, loop, roles, limits }: Record<string, unk
 function limitsIn(given: unknown): LimitChanges {
   if (typeof given !== "object" || given === null) throw new HttpError(400, "limits must be names and numbers");
   const limits: LimitChanges = {};
-  for (const name of ["maxRounds", "maxTokens", "maxMinutes", "maxCostUsd"] as const) {
+  for (const name of LIMIT_NAMES) {
     const value = (given as Record<string, unknown>)[name];
     if (value === undefined) continue;
     if (typeof value !== "number" && value !== null) throw new HttpError(400, `${name} must be a number, or null for no limit`);

@@ -54,7 +54,6 @@ import {
   supportedRunners,
   type Approval,
   type GoalEvent,
-  type GoalState,
   type GoalStats,
   type Goal,
   type Runner,

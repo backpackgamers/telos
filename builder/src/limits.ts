@@ -3,15 +3,16 @@
 import { parseGoal } from "@telos/engine";
 import { editProject, projectSections } from "./project-edit.ts";
 
-const NAMES = ["maxRounds", "maxTokens", "maxMinutes", "maxCostUsd"] as const;
+/** A goal's limits, as its file names them. */
+export const LIMIT_NAMES = ["maxRounds", "maxTokens", "maxMinutes", "maxCostUsd"] as const;
 
 /** Null takes a limit away. Those left out stay as they are. */
-export type LimitChanges = { [name in (typeof NAMES)[number]]?: number | null };
+export type LimitChanges = { [name in (typeof LIMIT_NAMES)[number]]?: number | null };
 
 /** What's wrong with them, if anything. */
 export function limitProblems(limits: LimitChanges): string[] {
   const errors: string[] = [];
-  for (const name of NAMES) {
+  for (const name of LIMIT_NAMES) {
     const value = limits[name];
     if (value === undefined || value === null) continue;
     if (name === "maxCostUsd") {
@@ -30,7 +31,7 @@ export function setLimits(goalText: string, limits: LimitChanges): { ok: true; t
 
   let text = goalText;
   // A goal file's guardrails are written as a project's are.
-  for (const name of NAMES) if (limits[name] !== undefined) text = editProject(text, "guardrails", name, limits[name] ?? undefined);
+  for (const name of LIMIT_NAMES) if (limits[name] !== undefined) text = editProject(text, "guardrails", name, limits[name] ?? undefined);
   const parsed = parseGoal(text);
   if (!parsed.ok) return { ok: false, errors: parsed.errors.map((e) => `${e.path}: ${e.message}`) };
   return { ok: true, text };

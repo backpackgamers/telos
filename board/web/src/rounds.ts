@@ -291,7 +291,6 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
   return lines;
 }
 
-/** A tool call's input in a line: its command, path or address if it has one. */
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }

@@ -50,7 +50,7 @@ export interface GoalRow {
   name?: string;
   /** Where the goal file's relative paths start. Absolute. */
   goalDir?: string;
-  /** The goal file it runs. Never changed: it's the record of what ran, and what resuming uses. */
+  /** The goal file it runs: the record of what ran, and what resuming uses. Only its limits ever change. */
   goalText?: string;
   /** The branch it merges into, once what it started from moved there. Missing if it's still that one. */
   base?: string;

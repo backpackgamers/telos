@@ -167,7 +167,7 @@ function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; p
                   </header>
                   <div className="body stack">
                     <p className="hint">
-                      The loop names roles. Pick an agent for each: one from the library, or one in the project's folder, in <span className="mono">.telos/agents</span>, <span className="mono">.claude/agents</span> or <span className="mono">.github/agents</span>. A copy goes into the goal when it starts, so later edits don't change a goal that has started.
+                      The loop names roles. Pick an agent for each: one from the library, or one of the project repo's own, from <span className="mono">.telos/agents</span> or where its coding tools keep theirs. A copy goes into the goal when it starts, so later edits don't change a goal that has started.
                     </p>
                     <div className="tool-grid">
                       {chosen.roles.map((role) => {
