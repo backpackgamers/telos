@@ -19,7 +19,7 @@ export interface Part {
   events: GoalEvent[];
   /** What its agent was told, in order: its instructions and its task, then what came after each answer. */
   told: { what: string; text: string }[];
-  /** What a review found, or the feedback it was sent back with. */
+  /** What a review found, or checked if it passed, or the feedback it was sent back with. */
   findings?: string;
 }
 

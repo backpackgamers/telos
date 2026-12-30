@@ -1267,7 +1267,7 @@ function PartDetail({ part, title, children }: { part: Part; title: string; chil
   const tabs: [Tab, string][] = [["log", part.busy ? "Live log" : "Log"]];
   if (children) tabs.push(["changes", "Changes"]);
   if (part.told.length > 0) tabs.push(["told", "What it was told"]);
-  if (part.findings) tabs.push(["findings", part.kind === "approval" ? "Your feedback" : "Findings"]);
+  if (part.findings) tabs.push(["findings", part.kind === "approval" ? "Your feedback" : part.tone === "success" ? "What it checked" : "Findings"]);
   const shown = tabs.some(([t]) => t === tab) ? tab : "log";
   return (
     <div className="panel">

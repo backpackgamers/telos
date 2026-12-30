@@ -39,8 +39,8 @@ export const review: GateKind<Extract<Gate, { type: "review" }>> = {
 const REVIEW_FORM = {
   type: "object",
   properties: {
-    passed: { type: "boolean" },
-    findings: { type: "string", description: "What has to change, each with its file, line and problem, worst first. Empty if it passed." },
+    passed: { type: "boolean", description: "False if anything has to change." },
+    findings: { type: "string", description: "If passed, a line or two on what you checked, and what you couldn't. If not passed, what has to change, each with its file, line and problem, worst first." },
     question: QUESTION_FIELD,
   },
   required: ["passed", "findings", "question"],

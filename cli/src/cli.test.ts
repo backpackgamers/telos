@@ -95,6 +95,15 @@ async function run(args: string[], { answers, act = coder, ...options }: Partial
   return { code, output: printed.join("\n") };
 }
 
+it("shows what a reviewer checked when it passes the work", async () => {
+  write("goals/demo.yaml", GOAL.replace("- type: approval", "- type: review\n        agent: coder\n        prompt: Review it."));
+  const { code, output } = await run(["run", "goals/demo.yaml"], {
+    act: (request) => ({ answer: request.prompt.includes("# The worker's work") ? { passed: true, findings: "Read it all.\nCouldn't run the tests.", question: "" } : { reply: "Built it.", question: "" } }),
+  });
+  expect(code, output).toBe(0);
+  expect(output).toContain("✓ review passed\n    Read it all.\n    Couldn't run the tests.");
+});
+
 it("runs a goal, with a person sending it back once", async () => {
   const { code, output } = await run(["run", "goals/demo.yaml"], { answers: ["what?", "n", "", "Shorter.", "y"] });
   expect(code, output).toBe(0);

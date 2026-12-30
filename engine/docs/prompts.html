@@ -345,8 +345,8 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
     <tbody>
       <tr><td rowspan="2">Doing the work</td><td><code>reply</code></td><td>Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on. Empty if you ask a question: it isn't shown with one. <span class="new">Changed</span></td></tr>
       <tr><td><code>question</code></td><td>What you want to ask a person, with everything they need to know to answer, such as the plan it's about: it's all they see. Empty if nothing. <span class="new">Changed</span></td></tr>
-      <tr><td rowspan="3">Reviewing</td><td><code>passed</code></td><td>(true or false)</td></tr>
-      <tr><td><code>findings</code></td><td>What has to change, each with its file, line and problem, worst first. Empty if it passed.</td></tr>
+      <tr><td rowspan="3">Reviewing</td><td><code>passed</code></td><td>False if anything has to change. <span class="new">Changed</span></td></tr>
+      <tr><td><code>findings</code></td><td>If passed, a line or two on what you checked, and what you couldn't. If not passed, what has to change, each with its file, line and problem, worst first. <span class="new">Changed</span></td></tr>
       <tr><td><code>question</code></td><td>What you want to ask a person, with everything they need to know to answer, such as the plan it's about: it's all they see. Empty if nothing. <span class="new">Changed</span></td></tr>
     </tbody>
   </table></div>
@@ -388,6 +388,7 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
       <tr><td>3</td><td>Telos says when to ask a person, in every prompt and in the form's <code>question</code>, and tells reviewers to check what the agent says it did</td><td>The loop's prompts say it. The starter loops have today's wording, and new steps and reviews in the board's loop form start with it</td><td>They're choices, and differ by loop. Hard-coded, the first argues with a loop that wants more questions</td><td><span class="new">Built</span></td></tr>
       <tr><td>4</td><td>What happened is in two places, with a person's answers after newer findings, and what to fix in the middle. A reviewer's task comes first, and the work is in two places</td><td>For both: the background, one history in order, then what to do</td><td>The order was confusing</td><td><span class="new">Built</span></td></tr>
       <tr><td>5</td><td>What a person says at an approval is given once, to the working agent</td><td>Kept for the whole step, for reviewers too</td><td>A later round could undo it, or a reviewer fail the work for it</td><td><span class="new">Built</span></td></tr>
+      <tr><td>6</td><td>A review that passes says nothing, since its form asks for empty findings</td><td>It says in a line or two what it checked, and what it couldn't. For the person only: the worker isn't told</td><td>“It's fine” and “it looks fine, but I couldn't run the tests” looked the same</td><td><span class="new">Built</span></td></tr>
     </tbody>
   </table></div>
   <p class="note"><b>Thought about, and not done:</b> a reply at an approval going on in the same session, with only the reply. Approvals stay as they are: a new session each time, which uses up a round. To talk with an agent, have the loop's prompt tell it to ask: answers do go on in the same session.</p>
@@ -398,6 +399,7 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
     <li><b>Without the lines:</b> 0 of 6 asked when nothing was needed. With slightly earlier wording, 6 of 6 asked when it was.</li>
     <li><b>A loop that asks more:</b> told to show a plan and ask before changing anything, 9 of 10 did. The tenth, on Copilot, asked only in its second round. Before the instructions and form said more on how to ask, Copilot did in 0 of 3. Each asked once, with everything in one question, and didn't come back with more.</li>
     <li><b>Sent back at an approval:</b> “let's do more” got another problem, and a changed name and behavior were kept and passed review.</li>
+    <li><b>What a passing review says:</b> on work with nothing wrong, 8 of 8 said what they checked, and that they couldn't run the tests. With the old form, none of 8 said anything. Reviewers aren't softer for it: with either form, they sent back 24 of 24 with a planted bug, a missing test or a false claim.</li>
     <li><b>Not seen:</b> a reviewer asking a question. None of these goals needed it.</li>
   </ul>
   <p class="note"><b>Loops you already have</b> don't have the lines, and telos never rewrites your files. They need them added, with your OK.</p>

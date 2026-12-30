@@ -74,7 +74,11 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
       case "commit":
         return print(`  committed ${event.commit.slice(0, 10)}`);
       case "gate_finished":
-        if (event.passed) return print(paint("green", `  ✓ ${event.gate} passed`));
+        if (event.passed) {
+          print(paint("green", `  ✓ ${event.gate} passed`));
+          // What a reviewer checked, and couldn't.
+          return event.findings ? print(paint("dim", indent(indent(clean(event.findings))))) : undefined;
+        }
         return print(`${paint("red", `  ✗ ${event.gate} sent it back`)}\n${indent(indent(clean(event.findings)))}`);
     }
   };
