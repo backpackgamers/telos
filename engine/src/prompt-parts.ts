@@ -46,11 +46,11 @@ export const questionIn = (result: RunResult): string | undefined => field(resul
 
 /** Facts that are true for workers and reviewers. How they should behave is for the loop's prompts to say. */
 export const SHARED_RULES = [
-  "To ask a person something, stop and put it in `question`, with what they need to know to answer.",
+  "To ask a person something, stop there and finish with it in `question`, also partway through the task: once they answer, you go on from where you were. It's all they see, so put everything in it that they need to know to answer, such as a plan it's about.",
   "What a person says during the goal wins over the task, and the latest wins over what they said before.",
 ];
 /** In the form of both: when to ask is up to the loop, so this mustn't say. */
-export const QUESTION_FIELD = { type: "string", description: "What you want to ask a person. Empty if nothing." };
+export const QUESTION_FIELD = { type: "string", description: "What you want to ask a person, with everything they need to know to answer, such as the plan it's about: it's all they see. Empty if nothing." };
 
 /**
  * The instructions agents of every vendor get, in order: what people wrote, then what

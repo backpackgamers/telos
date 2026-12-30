@@ -256,7 +256,10 @@ in the same round.
   `needs_input`. Resuming it asks first.
 - **How to ask is always told, and when is for the loop's prompts to say:** a loop can have
   agents ask a lot, or hardly ever. The starter loops say to ask only when a wrong guess would
-  waste the work. If a prompt says nothing, the agent uses its own judgment.
+  waste the work. If a prompt says nothing, the agent uses its own judgment. In small real goals
+  (Sonnet, and GPT-6 Luna on Copilot, 2026-12-30), agents with those lines asked in all 12 that
+  needed a person and in none of the 12 that didn't. Told to show their plan and ask first, they
+  did in 9 of 10, once each. Few and small, so it's a sign, not proof.
 
 ### Limits
 

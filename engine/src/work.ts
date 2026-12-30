@@ -7,7 +7,7 @@ import type { History } from "./state.ts";
 export const WORK_FORM = {
   type: "object",
   properties: {
-    reply: { type: "string", description: "Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on." },
+    reply: { type: "string", description: "Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on. Empty if you ask a question: it isn't shown with one." },
     question: QUESTION_FIELD,
   },
   required: ["reply", "question"],

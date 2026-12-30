@@ -302,6 +302,17 @@ matching its schema. 12 were on 1.0.129 and 6 on 1.0.126; 15 with `claude-sonnet
   examples and fixes included, for $0.029 to $0.032.
 - **Not tried:** writing a long document, a session of many turns, and other models.
 
+Telos's prompts as they are now, in whole goals (2026-12-30, `gpt-6-luna`, beside Sonnet on Claude Code):
+
+- **Say in full how asking works.** A loop said to show a plan and ask before changing
+  anything. Told only to "stop and put it in `question`", Luna asked in 0 of 3. Told that it
+  can ask partway and goes on after the answer, 2 of 3. With the reply form also saying that the
+  question is all the person sees, 4 of 5, and 1 of 5 only in its second round. Sonnet always
+  asked, but until then sometimes about a "plan above" that nobody could see.
+- **It asked once and went on,** though the loop said to ask whenever there was more than one way.
+- **It asks no more than it should** with the starter loops' lines: in 6 of 6 goals
+  that needed a fact from a person, and 0 of 6 that didn't. It never committed.
+
 From another orchestrator built on Copilot CLI (1.0.119 to 1.0.129, Windows), as
 its own agent described it on 2026-12-22:
 

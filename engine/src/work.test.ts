@@ -21,7 +21,7 @@ it("gives it the facts about its role as instructions, and not how to behave", (
 
 Your changes are committed for you when you finish: don't commit them or switch branches.
 
-To ask a person something, stop and put it in \`question\`, with what they need to know to answer.
+To ask a person something, stop there and finish with it in \`question\`, also partway through the task: once they answer, you go on from where you were. It's all they see, so put everything in it that they need to know to answer, such as a plan it's about.
 
 What a person says during the goal wins over the task, and the latest wins over what they said before.`);
   expect(workRules({ committed: false })).not.toContain("commit");

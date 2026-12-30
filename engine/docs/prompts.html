@@ -173,14 +173,14 @@ These skills may help with this task. When one applies, read its SKILL.md first 
 
 Your changes are committed for you when you finish: don't commit them or switch branches.
 
-To ask a person something, stop and put it in `question`, with what they need to know to answer.
+To ask a person something, stop there and finish with it in `question`, also partway through the task: once they answer, you go on from where you were. It's all they see, so put everything in it that they need to know to answer, such as a plan it's about.
 
 What a person says during the goal wins over the task, and the latest wins over what they said before.</pre><p><span class="new">Changed</span> <b>Role, if it does the work.</b> Only facts: how to ask, not when, and whose word counts. When is in the loop's prompt. This was at the end of its prompt. The first line is only for a worktree.</p></div>
     <div class="part"><pre># Reviewing for this goal
 
 Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your findings are all the worker will see.
 
-To ask a person something, stop and put it in `question`, with what they need to know to answer.
+To ask a person something, stop there and finish with it in `question`, also partway through the task: once they answer, you go on from where you were. It's all they see, so put everything in it that they need to know to answer, such as a plan it's about.
 
 What a person says during the goal wins over the task, and the latest wins over what they said before.</pre><p><span class="new">Changed</span> <b>Role, if it reviews.</b> Likewise. It says who “the worker” is, as the reviewer's prompt calls it.</p></div>
     <div class="part"><pre># The scratch folder
@@ -343,11 +343,11 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
   <div class="scroll"><table>
     <thead><tr><th>Who</th><th>Field</th><th>What the agent is told about it</th></tr></thead>
     <tbody>
-      <tr><td rowspan="2">Doing the work</td><td><code>reply</code></td><td>Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on.</td></tr>
-      <tr><td><code>question</code></td><td>What you want to ask a person. Empty if nothing. <span class="new">Changed</span></td></tr>
+      <tr><td rowspan="2">Doing the work</td><td><code>reply</code></td><td>Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on. Empty if you ask a question: it isn't shown with one. <span class="new">Changed</span></td></tr>
+      <tr><td><code>question</code></td><td>What you want to ask a person, with everything they need to know to answer, such as the plan it's about: it's all they see. Empty if nothing. <span class="new">Changed</span></td></tr>
       <tr><td rowspan="3">Reviewing</td><td><code>passed</code></td><td>(true or false)</td></tr>
       <tr><td><code>findings</code></td><td>What has to change, each with its file, line and problem, worst first. Empty if it passed.</td></tr>
-      <tr><td><code>question</code></td><td>What you want to ask a person. Empty if nothing. <span class="new">Changed</span></td></tr>
+      <tr><td><code>question</code></td><td>What you want to ask a person, with everything they need to know to answer, such as the plan it's about: it's all they see. Empty if nothing. <span class="new">Changed</span></td></tr>
     </tbody>
   </table></div>
   <p class="note">Before, <code>question</code> said “Empty, unless you need a person to go on”, which argued with a loop that wants more questions.</p>
@@ -391,11 +391,14 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
     </tbody>
   </table></div>
   <p class="note"><b>Thought about, and not done:</b> a reply at an approval going on in the same session, with only the reply. Approvals stay as they are: a new session each time, which uses up a round. To talk with an agent, have the loop's prompt tell it to ask: answers do go on in the same session.</p>
-  <h3>To try for 2 and 3, on Claude Code and Copilot</h3>
+  <h3>Tried on Claude Code and Copilot</h3>
+  <p>Small real goals on 2026-12-30, with Sonnet and GPT-6 Luna. Half of each were on each vendor.</p>
   <ul>
-    <li><b>The same lines, from the loop:</b> agents ask when they need a person, and don't when they don't, as well as today. They don't commit. Reviewers aren't confused by the step's lines.</li>
-    <li><b>Without the lines:</b> how much agents ask when the loop says nothing.</li>
-    <li><b>A loop that asks more:</b> whether they really do, all the way through.</li>
+    <li><b>The starter loops' lines:</b> agents asked in 12 of 12 goals that needed a person, and 0 of 12 that didn't. The engine from before did the same in 6 of 6 and 0 of 6. None made commits of their own.</li>
+    <li><b>Without the lines:</b> 0 of 6 asked when nothing was needed. With slightly earlier wording, 6 of 6 asked when it was.</li>
+    <li><b>A loop that asks more:</b> told to show a plan and ask before changing anything, 9 of 10 did. The tenth, on Copilot, asked only in its second round. Before the instructions and form said more on how to ask, Copilot did in 0 of 3. Each asked once, with everything in one question, and didn't come back with more.</li>
+    <li><b>Sent back at an approval:</b> “let's do more” got another problem, and a changed name and behavior were kept and passed review.</li>
+    <li><b>Not seen:</b> a reviewer asking a question. None of these goals needed it.</li>
   </ul>
   <p class="note"><b>Loops you already have</b> don't have the lines, and telos never rewrites your files. They need them added, with your OK.</p>
 </section>
@@ -440,7 +443,7 @@ Verdict: { passed, findings }</pre></div>
   <p class="note"><b>Tests:</b> each prompt is compared whole, without running a goal. The tests that run goals stay, and check that nothing else changed.</p>
 </section>
 
-<footer>engine/docs/prompts.html · 2026-12-29 · the caller's side: <a href="engine-api.html">engine-api.html</a> · how vendors plug in: <a href="vendor-api.html">vendor-api.html</a></footer>
+<footer>engine/docs/prompts.html · 2026-12-30 · the caller's side: <a href="engine-api.html">engine-api.html</a> · how vendors plug in: <a href="vendor-api.html">vendor-api.html</a></footer>
 
 </main>
 </body>
