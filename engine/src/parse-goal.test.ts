@@ -95,10 +95,10 @@ describe("a valid goal", () => {
         {
           id: "build",
           agent: "coder",
-          prompt: "Implement docs/plan.md, with tests.",
+          prompt: "Implement docs/plan.md, with tests.\n\nAsk a person only for a decision or information that only they have, when a wrong guess\nwould waste the work. First find out yourself what you can. Don't ask for permission, or\nwhether the work is good: others check that.",
           gates: [
             { type: "check", command: "pnpm test" },
-            { type: "review", agent: "reviewer", prompt: "Review the changes for bugs and missing tests." },
+            { type: "review", agent: "reviewer", prompt: "Review the changes for bugs and missing tests. Where the worker says it did something,\ncheck that it did.\n\nIf you can't judge it without something only a person has, ask them instead of failing\nthe work for it." },
           ],
         },
       ],

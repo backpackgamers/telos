@@ -20,7 +20,7 @@ const agent: ResolvedAgent = {
   offeredSkills: [],
 };
 const scratchDir = path.join(tmpdir(), "telos-scratch-x");
-const run = (prompt: string, extra: Partial<RunRequest> = {}) => runner.run({ agent, instructions: [], prompt, cwd: import.meta.dirname, scratchDir, ...extra });
+const run = (prompt: string, extra: Partial<RunRequest> = {}) => runner.run({ agent, instructions: [], rules: "", prompt, cwd: import.meta.dirname, scratchDir, ...extra });
 
 describe("claudeRunner", () => {
   it("gives the CLI the agent's tools, and locks down the rest", async () => {
@@ -56,7 +56,7 @@ describe("claudeRunner", () => {
       { name: "d", description: "Does D.", files: { "SKILL.md": Buffer.from("Do D."), "ref.md": Buffer.from("More.") } },
     ];
     const skillsDir = path.join(tmpdir(), "telos-skills-x");
-    const { args, instructions } = JSON.parse((await run("echo", { agent: { ...agent, skills, offeredSkills }, instructions: ["House rules."], skillsDir })).text);
+    const { args, instructions } = JSON.parse((await run("echo", { agent: { ...agent, skills, offeredSkills }, instructions: ["House rules."], rules: "# Its role", skillsDir })).text);
     expect(instructions).toBe(
       [
         "You code.",
@@ -73,6 +73,8 @@ describe("claudeRunner", () => {
         "# Skills you can use",
         "These skills may help with this task. When one applies, read its SKILL.md first and follow it. A skill's other files are in the same folder.",
         `- a: Does A. Use when A.\n  ${path.join(skillsDir, "a", "SKILL.md")}\n- backend:b: Does B.\n  ${path.join(skillsDir, "backend", "b", "SKILL.md")}`,
+        // Then what telos adds.
+        "# Its role",
         scratchSection(scratchDir),
       ].join("\n\n"),
     );
@@ -177,7 +179,7 @@ describe("claudeRunner", () => {
   it("says why a run failed", async () => {
     expect(await run("api error")).toMatchObject({ status: "failed", error: "overloaded" });
     expect(await run("crash")).toMatchObject({ status: "failed", error: "Claude Code ended without a result (exit code 3): bad flag" });
-    const missing = claudeRunner({ command: ["no-such-program"] }).run({ agent, instructions: [], prompt: "", cwd: import.meta.dirname, scratchDir });
+    const missing = claudeRunner({ command: ["no-such-program"] }).run({ agent, instructions: [], rules: "", prompt: "", cwd: import.meta.dirname, scratchDir });
     expect(await missing).toMatchObject({ status: "failed", error: expect.stringContaining("couldn't start no-such-program") });
   });
 

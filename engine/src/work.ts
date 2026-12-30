@@ -1,5 +1,5 @@
 // What the agent doing a step's work is told, and the form it replies in.
-import { answersSection, field, quote } from "./prompt-parts.ts";
+import { answersSection, field, QUESTION_FIELD, quote, SHARED_RULES } from "./prompt-parts.ts";
 import type { RunResult } from "./runner.ts";
 import type { StepState } from "./state.ts";
 
@@ -8,7 +8,7 @@ export const WORK_FORM = {
   type: "object",
   properties: {
     reply: { type: "string", description: "Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on." },
-    question: { type: "string", description: "Empty, unless you need a person to go on." },
+    question: QUESTION_FIELD,
   },
   required: ["reply", "question"],
   additionalProperties: false,
@@ -16,6 +16,14 @@ export const WORK_FORM = {
 
 /** An agent that didn't answer in the form asked for still said something. */
 export const replyIn = (result: RunResult): string => field(result, "reply") || result.text;
+
+/** `committed`: the engine commits its work. */
+export const workRules = ({ committed }: { committed: boolean }): string =>
+  [
+    "# Working on this goal",
+    ...(committed ? ["Your changes are committed for you when you finish: don't commit them or switch branches."] : []),
+    ...SHARED_RULES,
+  ].join("\n\n");
 
 export interface WorkFacts {
   objective: string;
@@ -28,11 +36,9 @@ export interface WorkFacts {
   answers: StepState["answers"];
   /** This round's work was started, and cut off. */
   partway: boolean;
-  /** The engine commits the work. */
-  committed: boolean;
 }
 
-export function workPrompt({ objective, task, whatToDo, lastReply, answers, partway, committed }: WorkFacts): string {
+export function workPrompt({ objective, task, whatToDo, lastReply, answers, partway }: WorkFacts): string {
   return [
     `# The goal\n\n${objective}`,
     `# Your task\n\n${task}`,
@@ -45,7 +51,5 @@ export function workPrompt({ objective, task, whatToDo, lastReply, answers, part
       : []),
     ...answersSection(answers),
     ...(partway ? ["An earlier run on this stopped partway. Anything it changed is in this folder: check it, and go on from there."] : []),
-    ...(committed ? ["Your changes are committed for you when you finish: don't commit them or switch branches."] : []),
-    "If you can't go on without a decision or information that only a person has, and a wrong guess would waste the work, stop and put it in `question`, with what they need to know to answer. First find out yourself what you can. Don't ask for permission, or whether the work is good: others check that.",
   ].join("\n\n");
 }

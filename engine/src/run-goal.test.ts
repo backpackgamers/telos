@@ -81,6 +81,14 @@ async function run(g: ResolvedGoal, acts: Record<string, Act>, options: Options 
   return { result, requests, events };
 }
 
+it("gives each role its own rules, and only a worker with a worktree the one about commits", async () => {
+  const { requests } = await run(goal([{ gates: [review] }]), { reviewer: () => pass });
+  expect(requests.map((r) => r.request.rules.split("\n")[0])).toEqual(["# Working on this goal", "# Reviewing for this goal"]);
+  expect(requests[0]?.request.rules).toContain("don't commit");
+  const plain = await run(goal([{}], { workspace: { path: app(), isolation: "none" } }), {});
+  expect(plain.requests[0]?.request.rules).not.toContain("commit");
+});
+
 describe("one worktree for the whole goal", () => {
   it("is used by every step, round and gate, and kept at the end", async () => {
     const steps = [{ gates: [check("require('fs').accessSync('1.txt')"), review] }, { gates: [review] }];

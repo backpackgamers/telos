@@ -64,6 +64,18 @@ export function editGate(text: string, step: number, gate: number, change: { com
   });
 }
 
+/** What new steps and reviews start with, as the starter loops have it. Telos says only how to ask a person something, so when is here. */
+const STEP_PROMPT = `Do what the objective says.
+
+Ask a person only for a decision or information that only they have, when a wrong guess
+would waste the work. First find out yourself what you can. Don't ask for permission, or
+whether the work is good: others check that.`;
+const REVIEW_PROMPT = `Review the changes for bugs and missing tests. Where the worker says it did something,
+check that it did.
+
+If you can't judge it without something only a person has, ask them instead of failing
+the work for it.`;
+
 /** The text with another step at the end, for the role of the one before it. */
 export function addStep(text: string): string {
   const read = loopSteps(text);
@@ -71,13 +83,13 @@ export function addStep(text: string): string {
   const { steps } = read;
   let n = steps.length + 1;
   while (steps.some((s) => s.id === `step-${n}`)) n++;
-  return edit(text, (doc) => add(doc, "steps", { id: `step-${n}`, agent: steps.at(-1)?.agent || "coder", prompt: "" }));
+  return edit(text, (doc) => add(doc, "steps", { id: `step-${n}`, agent: steps.at(-1)?.agent || "coder", prompt: STEP_PROMPT }));
 }
 
 /** The text with another gate at the end of a step's. */
 export function addGate(text: string, step: number, type: LoopGate["type"]): string {
   const gate: LoopGate =
-    type === "check" ? { type, command: "${test}" } : type === "review" ? { type, agent: "reviewer", prompt: "Review the changes for bugs and missing tests." } : { type };
+    type === "check" ? { type, command: "${test}" } : type === "review" ? { type, agent: "reviewer", prompt: REVIEW_PROMPT } : { type };
   return edit(text, (doc) => add(doc, { gatesOf: step }, gate));
 }
 

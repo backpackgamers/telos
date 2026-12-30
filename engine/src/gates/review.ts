@@ -1,6 +1,6 @@
 import { End } from "../end.ts";
 import type { Gate } from "../goal.ts";
-import { answersSection, questionIn, quote } from "../prompt-parts.ts";
+import { answersSection, QUESTION_FIELD, questionIn, quote, SHARED_RULES } from "../prompt-parts.ts";
 import type { StepState } from "../state.ts";
 import type { GateKind, Verdict } from "./gate.ts";
 
@@ -13,7 +13,7 @@ export const review: GateKind<Extract<Gate, { type: "review" }>> = {
     const prompt = reviewPrompt({ task: gate.prompt, objective, workTask: step.prompt, reply, changes, answers });
 
     const head = await worktree?.head();
-    const { result, session } = await run.runAgent(gate.agent, { prompt, answerSchema: REVIEW_FORM }, `${step.prompt}\n${gate.prompt}`);
+    const { result, session } = await run.runAgent(gate.agent, { prompt, rules: REVIEW_RULES, answerSchema: REVIEW_FORM }, `${step.prompt}\n${gate.prompt}`);
     if (worktree && head) {
       const changed = await worktree.changedSince(head);
       await worktree.resetTo(head);
@@ -41,11 +41,17 @@ const REVIEW_FORM = {
   properties: {
     passed: { type: "boolean" },
     findings: { type: "string", description: "What has to change, each with its file, line and problem, worst first. Empty if it passed." },
-    question: { type: "string", description: "Empty, unless you need a person to be able to judge." },
+    question: QUESTION_FIELD,
   },
   required: ["passed", "findings", "question"],
   additionalProperties: false,
 };
+
+export const REVIEW_RULES = [
+  "# Reviewing for this goal",
+  "Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your findings are all the worker will see.",
+  ...SHARED_RULES,
+].join("\n\n");
 
 const MAX_FILES = 200;
 
@@ -67,11 +73,9 @@ export function reviewPrompt({ task, objective, workTask, reply, changes, answer
     `# Your task\n\n${task}`,
     `# The goal the work is for\n\n${objective}`,
     `# What the work was asked to do\n\n${workTask}`,
-    `# The work to judge\n\nThe agent doing the work replied as below. Where it says it did something, check that it did.\n\n${quote(reply)}`,
+    `# The work to judge\n\nThe worker replied as below.\n\n${quote(reply)}`,
     ...(changes ? [filesSection(changes.files, changes.since)] : []),
     ...answersSection(answers),
-    "Judge the work, and don't change it: a review that changes files doesn't count. Your findings are all the agent doing the work will see.",
-    "If you can't judge it without something only a person has, put that in `question` instead of failing the work for it.",
   ].join("\n\n");
 }
 

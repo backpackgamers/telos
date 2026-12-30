@@ -49,7 +49,7 @@ it("changes only what's asked, and keeps comments", () => {
 
 it("adds, removes and moves steps and gates", () => {
   const more = addStep(LOOP);
-  expect(more).toBe(`${LOOP}  - id: step-3\n    agent: writer\n    prompt: ""\n`);
+  expect(more.startsWith(`${LOOP}  - id: step-3\n    agent: writer\n    prompt: |-\n      Do what the objective says.\n\n      Ask a person only for`)).toBe(true);
   expect(steps(removeFrom(more, "steps", 0)).map((s) => s.id)).toEqual(["docs", "step-3"]);
   expect(steps(addStep(removeFrom(more, "steps", 0))).map((s) => s.id)).toEqual(["docs", "step-3", "step-4"]);
 
@@ -63,7 +63,21 @@ it("adds, removes and moves steps and gates", () => {
   expect(swapped).toContain("command: ${test} # the project's");
   expect(steps(moveIn(LOOP, "steps", 1, 0)).map((s) => s.id)).toEqual(["docs", "build"]);
   expect(moveIn(LOOP, "steps", 1, 2)).toBe(LOOP);
-  expect(steps(addStep("kind: Loop\n"))).toEqual([{ id: "step-1", agent: "coder", prompt: "", gates: [] }]);
+  expect(steps(addStep("kind: Loop\n"))).toMatchObject([{ id: "step-1", agent: "coder", gates: [] }]);
+});
+
+it("starts new steps and reviews with when to ask a person, as the starter loops do", () => {
+  const added = steps(addGate(addStep("kind: Loop\n"), 0, "review"))[0]!;
+  const [, whenToAsk = ""] = added.prompt.split("\n\n");
+  const [reviewing = "", whenToAskInstead = ""] = (added.gates[0] as { prompt: string }).prompt.split("\n\n");
+  const checking = reviewing.slice(reviewing.indexOf(". ") + 2);
+  const words = (text: string) => text.replace(/\s+/g, " ").trim();
+  for (const text of [libraryTemplates("claude-code").loops, ...Object.values(starterSet("copilot").loops)]) {
+    for (const step of steps(text)) {
+      expect(words(step.prompt)).toContain(words(whenToAsk));
+      for (const gate of step.gates) if (gate.type === "review") for (const line of [checking, whenToAskInstead]) expect(words(gate.prompt)).toContain(words(line));
+    }
+  }
 });
 
 it("changes only its line in the files telos starts you with, and with Windows line endings", () => {

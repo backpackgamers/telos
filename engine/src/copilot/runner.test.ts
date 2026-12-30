@@ -24,7 +24,7 @@ afterEach(() => {
 const runner = (options: CopilotOptions = {}) =>
   copilotRunner({ command: [process.execPath, path.join(import.meta.dirname, "fake-copilot.mjs")], configDir: path.join(root, "config"), ...options });
 const run = (todo: string, extra: Partial<RunRequest> = {}, options?: CopilotOptions) =>
-  runner(options).run({ agent, instructions: [], prompt: `DO ${todo}`, cwd: import.meta.dirname, scratchDir: path.join(root, "scratch"), filesDir: root, ...extra });
+  runner(options).run({ agent, instructions: [], rules: "", prompt: `DO ${todo}`, cwd: import.meta.dirname, scratchDir: path.join(root, "scratch"), filesDir: root, ...extra });
 const echo = async (extra: Partial<RunRequest> = {}) => JSON.parse((await run("echo", extra)).text);
 
 const TOKENS = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
@@ -168,7 +168,7 @@ describe("copilotRunner", () => {
   });
 
   it("leaves nothing behind without a folder for its files", async () => {
-    const request = { agent, instructions: [], prompt: "DO work", cwd: import.meta.dirname, scratchDir: path.join(root, "scratch") };
+    const request = { agent, instructions: [], rules: "", prompt: "DO work", cwd: import.meta.dirname, scratchDir: path.join(root, "scratch") };
     const { session } = await runner().run({ ...request, keepSession: true });
     const { home } = session as { home: string };
     expect(existsSync(home)).toBe(true);

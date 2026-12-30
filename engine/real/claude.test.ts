@@ -45,7 +45,7 @@ async function run(allow: Partial<Tools>, tasks: string[], extra: Partial<RunReq
       skills: [],
       offeredSkills: [],
     },
-    instructions: [],
+    instructions: [], rules: "",
     prompt: `Do each task with its own tool call:\n${tasks.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
     cwd: at("app"),
     scratchDir: at("runs/1/scratch"),
@@ -203,7 +203,7 @@ it("keeps a reopened session's first instructions, so its skills must stay where
     offeredSkills: [{ name: "style", description: "Our code style.", files: {} }],
   };
   const turn = async (skillsDir: string, prompt: string, session?: unknown) => {
-    const result = await runner.run({ agent, instructions: [], prompt, cwd: at("app"), scratchDir: at("runs/1/scratch"), skillsDir, keepSession: true, ...(session !== undefined && { session }) });
+    const result = await runner.run({ agent, instructions: [], rules: "", prompt, cwd: at("app"), scratchDir: at("runs/1/scratch"), skillsDir, keepSession: true, ...(session !== undefined && { session }) });
     expect(result.status, JSON.stringify(result)).toBe("done");
     return result;
   };

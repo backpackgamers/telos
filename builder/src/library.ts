@@ -210,7 +210,12 @@ kind: Loop
 steps:
   - id: build
     agent: coder
-    prompt: Do what the objective says.
+    prompt: |
+      Do what the objective says.
+
+      Ask a person only for a decision or information that only they have, when a wrong guess
+      would waste the work. First find out yourself what you can. Don't ask for permission, or
+      whether the work is good: others check that.
     gates:
       - type: approval
 `,

@@ -32,6 +32,8 @@ export interface RunRequest {
   agent: ResolvedAgent;
   /** Added to the agent's own: the repo's, then the goal's. */
   instructions: string[];
+  /** The facts about its role in the goal, such as how to ask a person something. They go after its skills. */
+  rules: string;
   prompt: string;
   /** The folder to work in. Absolute. */
   cwd: string;
@@ -68,7 +70,7 @@ export interface RunRequest {
 
 /** What the agent is doing, for showing to a person. */
 export type RunEvent =
-  /** What it's told besides the prompt: its own instructions, the repo's, the goal's, and its skills. Once, when its session starts. */
+  /** What it's told besides the prompt: see `commonInstructions`. Once, when its session starts. */
   | { type: "instructions"; text: string }
   | { type: "text"; text: string }
   /** `detail` is what it's used on, for showing: a file, from `cwd` if it's in there, a command or a search. Missing if there's nothing to say. */

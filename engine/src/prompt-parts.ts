@@ -13,7 +13,7 @@ export const quote = (text: string): string => (text.trim() || "(It said nothing
 export function answersSection(answers: StepState["answers"]): string[] {
   if (answers.length === 0) return [];
   const each = answers.map((a) => `"${a.agent}" asked:\n\n${quote(a.question)}\n\nThe answer: ${a.answer}`);
-  return [`# Decided by a person\n\nWhere these differ from the task, they win.\n\n${each.join("\n\n")}`];
+  return [`# Decided by a person\n\n${each.join("\n\n")}`];
 }
 
 /** For an agent that goes on in the session where it asked. */
@@ -32,12 +32,21 @@ export const field = (result: RunResult, name: string): string | undefined => {
 };
 export const questionIn = (result: RunResult): string | undefined => field(result, "question") || undefined;
 
+/** Facts that are true for workers and reviewers. How they should behave is for the loop's prompts to say. */
+export const SHARED_RULES = [
+  "To ask a person something, stop and put it in `question`, with what they need to know to answer.",
+  "What a person says during the goal wins over the task, and the latest wins over what they said before.",
+];
+/** In the form of both: when to ask is up to the loop, so this mustn't say. */
+export const QUESTION_FIELD = { type: "string", description: "What you want to ask a person. Empty if nothing." };
+
 /**
- * The instructions agents of every vendor get, in order. A runner adds what's true only
+ * The instructions agents of every vendor get, in order: what people wrote, then what
+ * telos adds about its role and where it works. A runner adds what's true only
  * for its own, such as what its shell runs, and gives them to the agent when its session starts.
  */
-export function commonInstructions({ agent, instructions, skillsDir, scratchDir }: RunRequest): string[] {
-  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), scratchSection(scratchDir)].filter(Boolean);
+export function commonInstructions({ agent, instructions, skillsDir, rules, scratchDir }: RunRequest): string[] {
+  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), rules, scratchSection(scratchDir)].filter(Boolean);
 }
 
 export function scratchSection(scratchDir: string): string {

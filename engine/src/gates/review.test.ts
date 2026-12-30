@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { reviewPrompt, type ReviewFacts } from "./review.ts";
+import { REVIEW_RULES, reviewPrompt, type ReviewFacts } from "./review.ts";
 
 const facts: ReviewFacts = { task: "Review it.", objective: "Export the report.", workTask: "Do what the objective says.", reply: "Done.", changes: { files: ["A\ta.ts"], since: "abc" }, answers: [] };
 
@@ -18,7 +18,7 @@ Do what the objective says.
 
 # The work to judge
 
-The agent doing the work replied as below. Where it says it did something, check that it did.
+The worker replied as below.
 
 > Done.
 
@@ -26,11 +26,17 @@ The agent doing the work replied as below. Where it says it did something, check
 
 A	a.ts
 
-If you can run git, \`git diff abc..HEAD\` shows the changes.
+If you can run git, \`git diff abc..HEAD\` shows the changes.`);
+});
 
-Judge the work, and don't change it: a review that changes files doesn't count. Your findings are all the agent doing the work will see.
+it("gives it the facts about its role as instructions", () => {
+  expect(REVIEW_RULES).toBe(`# Reviewing for this goal
 
-If you can't judge it without something only a person has, put that in \`question\` instead of failing the work for it.`);
+Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your findings are all the worker will see.
+
+To ask a person something, stop and put it in \`question\`, with what they need to know to answer.
+
+What a person says during the goal wins over the task, and the latest wins over what they said before.`);
 });
 
 it("lists only so many files, and none without a worktree", () => {

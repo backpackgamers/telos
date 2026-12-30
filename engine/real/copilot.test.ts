@@ -52,7 +52,7 @@ async function run(allow: Partial<Tools>, tasks: string[], extra: Partial<RunReq
   const events: RunEvent[] = [];
   const result = await copilotRunner().run({
     agent: agentWith(allow),
-    instructions: [],
+    instructions: [], rules: "",
     prompt: `Do each task with its own tool call:\n${tasks.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
     cwd: at("app"),
     scratchDir: at("runs/1/scratch"),
@@ -225,7 +225,7 @@ describe.concurrent("copilotRunner, with the real CLI", { timeout: 120_000 }, ()
     const turn = (prompt: string, session?: unknown) =>
       runner.run({
         agent: { ...agentWith({}), instructions: "Your code word is persimmon." },
-        instructions: [],
+        instructions: [], rules: "",
         prompt,
         cwd: at("app"),
         scratchDir: at("runs/1/scratch"),

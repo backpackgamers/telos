@@ -10,10 +10,22 @@ steps:
   - id: build
     # A role: the team the goal is built with must have an agent for it.
     agent: coder
-    prompt: Do what the objective says, with tests.
+    # What it does, and how. When to ask you something is up to the loop: telos only says
+    # how. For an agent that asks more, say so here, such as "Show me your plan first".
+    prompt: |
+      Do what the objective says, with tests.
+
+      Ask a person only for a decision or information that only they have, when a wrong guess
+      would waste the work. First find out yourself what you can. Don't ask for permission, or
+      whether the work is good: others check that.
     gates:
       - type: check
         command: ${test} # from the project's vars. For a plain ${test}, write $${test}
       - type: review
         agent: reviewer
-        prompt: Review the changes for bugs and missing tests.
+        prompt: |
+          Review the changes for bugs and missing tests. Where the worker says it did something,
+          check that it did.
+
+          If you can't judge it without something only a person has, ask them instead of failing
+          the work for it.

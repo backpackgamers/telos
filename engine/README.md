@@ -253,9 +253,9 @@ in the same round.
   the goal's `objective`, or in a file.
 - **Nobody there:** without `answer` (or `approve`, for an approval), the goal ends as
   `needs_input`. Resuming it asks first.
-- **Asking is always on.** In 30 small real goals (Haiku and Sonnet, 2026-12-14), agents
-  asked in all 12 that needed a person, and in none of the 18 that didn't.
-  It adds about 345 tokens to each working run (measured with Sonnet).
+- **How to ask is always told, and when is for the loop's prompts to say:** a loop can have
+  agents ask a lot, or hardly ever. The starter loops say to ask only when a wrong guess would
+  waste the work. If a prompt says nothing, the agent uses its own judgment.
 
 ### Limits
 

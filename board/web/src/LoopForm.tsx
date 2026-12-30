@@ -58,7 +58,7 @@ function Step({ text, onChange, step, index, count }: { text: string; onChange: 
               <span>Who works</span>
               <input className="input mono" value={step.agent} onChange={(e) => edit({ agent: e.target.value })} placeholder="coder" spellCheck={false} />
             </label>
-            <Prompt value={step.prompt} onChange={(prompt) => edit({ prompt })} hint="What this step does about the objective, which every agent gets too." />
+            <Prompt value={step.prompt} onChange={(prompt) => edit({ prompt })} hint="What this step does about the objective, which every agent gets too, and how. When it should ask you something is only said here." />
           </div>
           {step.gates.map((gate, g) => (
             <div className={`flow-part does ${GATES[gate.type][0]}`} key={g}>

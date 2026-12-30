@@ -17,7 +17,7 @@ import { skillFolder, type Runner, type RunRequest, type RunResult, type Tokens 
 import { countedTokens } from "./tokens.ts";
 import { builtInRunners, checkStart } from "./setup.ts";
 import { type GoalState, type SentBack, type Session, type StepState } from "./state.ts";
-import { replyIn, WORK_FORM, workPrompt } from "./work.ts";
+import { replyIn, WORK_FORM, workPrompt, workRules } from "./work.ts";
 import { Worktree } from "@telos/git";
 
 export interface RunGoalOptions {
@@ -368,9 +368,9 @@ class GoalRun {
       lastReply: current.summary,
       answers: current.answers,
       partway,
-      committed: this.#worktree !== undefined,
     });
-    const { result, session } = await this.#agent(current, "work", step.agent, { prompt, answerSchema: WORK_FORM }, step.prompt);
+    const rules = workRules({ committed: this.#worktree !== undefined });
+    const { result, session } = await this.#agent(current, "work", step.agent, { prompt, rules, answerSchema: WORK_FORM }, step.prompt);
     const question = questionIn(result);
     const reply = replyIn(result);
     this.#summary = reply;
@@ -468,7 +468,7 @@ class GoalRun {
     current: StepState,
     role: "work" | "review",
     name: string,
-    request: Pick<RunRequest, "prompt" | "answerSchema">,
+    request: Pick<RunRequest, "prompt" | "rules" | "answerSchema">,
     task: string,
   ): Promise<{ result: RunResult; session?: Session }> {
     const agent = this.#goal.agents[name];
@@ -507,7 +507,7 @@ class GoalRun {
     role: "work" | "review",
     name: string,
     agent: ResolvedAgent,
-    request: Pick<RunRequest, "prompt" | "answerSchema">,
+    request: Pick<RunRequest, "prompt" | "rules" | "answerSchema">,
     earlier?: Session,
   ): Promise<AgentEnd> {
     const { maxTokens = Infinity, maxCostUsd } = this.#goal.guardrails;

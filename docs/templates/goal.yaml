@@ -86,13 +86,24 @@ steps:
 
   - id: build
     agent: coder
-    prompt: Implement docs/plan.md, with tests.
+    # Also says when to ask you something: telos only says how.
+    prompt: |
+      Implement docs/plan.md, with tests.
+
+      Ask a person only for a decision or information that only they have, when a wrong guess
+      would waste the work. First find out yourself what you can. Don't ask for permission, or
+      whether the work is good: others check that.
     gates:
       - type: check # passes when the command exits 0
         command: pnpm test
       - type: review # another agent gives a pass or fail; no verdict is never a pass
         agent: reviewer
-        prompt: Review the changes for bugs and missing tests.
+        prompt: |
+          Review the changes for bugs and missing tests. Where the worker says it did something,
+          check that it did.
+
+          If you can't judge it without something only a person has, ask them instead of failing
+          the work for it.
 
 # When a limit is reached, the engine stops and reports which one. Each is optional: without it, there's no limit.
 guardrails:
