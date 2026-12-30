@@ -442,6 +442,7 @@ describe("settings", () => {
     expect(await run(["config"])).toEqual({ code: 0, output: `Settings in ${at("config/config.yaml")}\n  library: ${at("config")}` });
     expect(await run(["config", "library", "lib"])).toEqual({ code: 0, output: `Library: ${at("lib")}, saved in ${at("config/config.yaml")}` });
     expect(readFileSync(at("config/config.yaml"), "utf8")).toBe(`library: ${at("lib")}\n`);
+    expect(await run(["config", "library", "config/config.yaml"])).toEqual({ code: 2, output: `that's a file, not a folder: ${at("config/config.yaml")}` });
     expect(await run(["config", "colour", "red"])).toEqual({ code: 2, output: 'unknown setting "colour"; there\'s library' });
     // Earlier versions saved a default runner: it's no longer used, and drops out when settings are saved.
     write("config/config.yaml", "defaultRunner: claude-code\n");

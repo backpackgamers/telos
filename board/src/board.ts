@@ -29,9 +29,10 @@ import {
   type RepoParts,
   readConfig,
   readLibrary,
-  saveConfig,
   saveLibraryFile,
+  folderProblem,
   limitProblems,
+  setLibrary,
   setLimits,
   starterFor,
   moveToBranch,
@@ -363,15 +364,8 @@ export class Board {
     const { store, configDir } = this.#options;
     if (shownDays != null && !(Number.isInteger(shownDays) && shownDays >= 1 && shownDays <= MOST_DAYS)) return { ok: false, errors: [`days must be a whole number from 1 to ${MOST_DAYS}`] };
     if (library !== undefined) {
-      const wrong = await notAFolder(library);
-      if (wrong) return { ok: false, errors: [wrong] };
-      try {
-        const { library: _, ...config } = await readConfig(configDir);
-        const dir = path.resolve(library);
-        await saveConfig(configDir, { ...config, ...(path.relative(configDir, dir) !== "" && { library: dir }) });
-      } catch (err) {
-        return { ok: false, errors: [messageOf(err)] };
-      }
+      const set = await setLibrary(configDir, library);
+      if (!set.ok) return set;
     }
     if (shownDays !== undefined) {
       const before = this.#oldBefore();
@@ -386,7 +380,7 @@ export class Board {
   /** Copies the database into a folder, which is where the next one goes too. */
   async backUp(dir: string): Promise<{ ok: true; backup: Backup } | { ok: false; errors: string[] }> {
     const { store } = this.#options;
-    const wrong = await notAFolder(dir);
+    const wrong = await folderProblem(dir);
     if (wrong) return { ok: false, errors: [wrong] };
     try {
       const backupDir = path.resolve(dir);
@@ -1293,13 +1287,6 @@ function readPlan(goalText: string): Plan | undefined {
 
 function projectSummary(row: ProjectRow): ProjectSummary {
   return { id: row.id, name: row.name, folder: row.folder, yaml: row.yaml, problems: checkProject(row.yaml) };
-}
-
-/** Why a path can't be a folder to use. One that isn't there yet can: it's made when it's needed. */
-async function notAFolder(dir: string): Promise<string | undefined> {
-  if (!path.isAbsolute(dir)) return `give the folder's absolute path: ${dir}`;
-  const there = await stat(dir).catch(() => undefined);
-  return there && !there.isDirectory() ? `that's a file, not a folder: ${dir}` : undefined;
 }
 
 function problemText(problem: Problem): string {

@@ -1,6 +1,6 @@
 // The user's settings, in ~/.telos/config.yaml, shared by the telos command and the board.
 // Only where the agents and loops are, the library: the goals built say everything, so they run the same anywhere.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 
@@ -46,7 +46,31 @@ export async function readConfig(dir: string): Promise<Config> {
   return library !== undefined ? { library } : {};
 }
 
-export async function saveConfig(dir: string, config: Config): Promise<void> {
+/**
+ * Makes `library` the library's folder, or gives what's wrong. Nothing is moved: its agents and
+ * loops are the ones there. `dir`'s own is what it is with no setting, so that isn't saved.
+ */
+export async function setLibrary(dir: string, library: string): Promise<{ ok: true } | { ok: false; errors: string[] }> {
+  const wrong = await folderProblem(library);
+  if (wrong) return { ok: false, errors: [wrong] };
+  try {
+    const { library: _, ...config } = await readConfig(dir);
+    const folder = path.resolve(library);
+    await saveConfig(dir, { ...config, ...(path.relative(dir, folder) !== "" && { library: folder }) });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+  }
+}
+
+/** Why a path can't be a folder to use. One that isn't there yet can: it's made when it's needed. */
+export async function folderProblem(folder: string): Promise<string | undefined> {
+  if (!path.isAbsolute(folder)) return `give the folder's absolute path: ${folder}`;
+  const there = await stat(folder).catch(() => undefined);
+  return there && !there.isDirectory() ? `that's a file, not a folder: ${folder}` : undefined;
+}
+
+async function saveConfig(dir: string, config: Config): Promise<void> {
   await mkdir(dir, { recursive: true });
   await writeFile(configFile(dir), stringify(config));
 }

@@ -5,7 +5,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { checkSetup, checkStart, costText, expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner, type Setup } from "@telos/engine";
 import { build } from "./build.ts";
-import { buildErrorText, configFile, libraryDir, readConfig, saveConfig, type Config } from "@telos/builder";
+import { buildErrorText, configFile, libraryDir, readConfig, setLibrary, type Config } from "@telos/builder";
 import { startBoard } from "./board.ts";
 import { branchOf, changesText, merge, push } from "./branch.ts";
 import { archiveRun, deleteRun, isRunning, loadRun, runFolder, saveEvent, saveRun, type Run } from "./runs.ts";
@@ -445,7 +445,8 @@ async function configure(setting: string | undefined, rest: string[], terminal: 
   const [folder, ...more] = rest;
   if (folder === undefined || more.length > 0) return mistake("give one folder: telos config library <folder>");
   const library = path.resolve(terminal.cwd, expandHome(folder));
-  await saveConfig(terminal.configDir, { ...config, library });
+  const set = await setLibrary(terminal.configDir, library);
+  if (!set.ok) return mistake(set.errors.join("\n"));
   terminal.print(`Library: ${library}, saved in ${file}`);
   return PASSED;
 }
