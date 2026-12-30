@@ -7,7 +7,8 @@ import type { GoalEvent } from "./events.ts";
 import type { Gate, Step } from "./goal.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { summarize } from "./summarize.ts";
-import { forgetGoal, runGoal, type ApprovalRequest, type RunGoalOptions } from "./run-goal.ts";
+import type { ApprovalRequest } from "./gates/approval.ts";
+import { forgetGoal, runGoal, type RunGoalOptions } from "./run-goal.ts";
 
 /** Every test gives its own options, except where its agent runs go. */
 type Options = Partial<RunGoalOptions>;

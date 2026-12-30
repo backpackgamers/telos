@@ -1,8 +1,6 @@
 // What every vendor's runner does: run one agent once, and say how it went.
 // Steps, gates and limits are runGoal's job, so a runner knows nothing of them.
-import path from "node:path";
-import type { ResolvedAgent, ResolvedSkill } from "./resolve-goal.ts";
-import { FRONTMATTER } from "./agent-file.ts";
+import type { ResolvedAgent } from "./resolve-goal.ts";
 
 export interface Runner {
   run(request: RunRequest): Promise<RunResult>;
@@ -116,38 +114,4 @@ export interface Tokens {
 /** Where a skill's copy is in `RunRequest.skillsDir`: `backend:api-style` is in backend/api-style. */
 export function skillFolder(name: string): string {
   return name.replaceAll(":", "/");
-}
-
-/** What every runner tells an agent about the scratch folder. */
-export function scratchSection(scratchDir: string): string {
-  return `# The scratch folder\n\nDo your work in the project, the folder you start in. Only for what isn't part of the work, such as notes or a clone of another repo, there's a folder outside it:\n\n${scratchDir}\n\nWhat you can do there depends on your tools. Every agent on this goal shares it, so what's there may be from earlier, and out of date. It's deleted later: what has to last goes in the project.`;
-}
-
-/**
- * What every runner tells an agent about its skills. The ones it lists are given in
- * full; of the ones it's offered, what each is for and where its SKILL.md is, to read
- * when one applies. Empty when it has none.
- */
-export function skillsSection({ skills, offeredSkills }: Pick<ResolvedAgent, "skills" | "offeredSkills">, skillsDir: string | undefined): string {
-  if (!skillsDir) return "";
-  const folder = (s: ResolvedSkill) => path.join(skillsDir, skillFolder(s.name));
-  const sections: string[] = [];
-  if (skills.length > 0) {
-    const given = skills.map((s) => {
-      const content = s.files["SKILL.md"]!.toString("utf8");
-      const body = (FRONTMATTER.exec(content)?.[2] ?? content).trim();
-      const others = Object.keys(s.files).some((file) => file !== "SKILL.md") ? `\n\nIts other files are in ${folder(s)}.` : "";
-      return `## ${s.name}\n\n${body}${others}`;
-    });
-    sections.push("# Your skills", "Follow these skills where they apply.", ...given);
-  }
-  if (offeredSkills.length > 0) {
-    const list = offeredSkills.map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, " ")}\n  ${path.join(folder(s), "SKILL.md")}`);
-    sections.push(
-      "# Skills you can use",
-      "These skills may help with this task. When one applies, read its SKILL.md first and follow it. A skill's other files are in the same folder.",
-      list.join("\n"),
-    );
-  }
-  return sections.join("\n\n");
 }

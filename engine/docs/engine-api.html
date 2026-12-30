@@ -418,7 +418,7 @@ guardrails:
       <ol>
         <li><b>Picks its runner</b> by the agent's <code>runner</code>, from <code>options.runners</code>, or the built-in ones, <code>claudeRunner()</code> and <code>copilotRunner()</code>, when that isn't given.</li>
         <li><b>Gives it a folder</b> in <code>agentRunsDir</code>, such as <code>001-build-1-work</code>, and copies its skills there, each in <code>skillFolder(name)</code>.</li>
-        <li><b>Sends a <code>RunRequest</code>:</b> the agent, the instructions, the prompt, the worktree, and a form for its reply or verdict. The runner tells the agent its skills with <code>skillsSection</code>.</li>
+        <li><b>Sends a <code>RunRequest</code>:</b> the agent, the instructions, the prompt, the worktree, and a form for its reply or verdict. The runner starts the instructions with <code>commonInstructions</code>.</li>
         <li><b>Passes the runner's events on,</b> wrapped as <code>agent</code> events, and gets a <code>RunResult</code> back.</li>
         <li><b>An agent can ask a person:</b> its session is kept, <code>answer</code> is called, and the same session is reopened with the answer.</li>
       </ol>
@@ -734,7 +734,7 @@ const result = await runGoal(resolved.goal, {
     "step": "build", "startCommit": "e4f5a6b",     <i class="n">4</i>
     "round": 1, "extraRounds": 0,
     "stage": "work", "started": true,              <i class="n">5</i>
-    "feedback": "", "summary": "",                 <i class="n">6</i>
+    "summary": "",                                 <i class="n">6</i>
     "question": {                                  <i class="n">7</i>
       "agent": "builder",
       "text": "Should a login last 30 or 60 minutes?",
@@ -763,7 +763,7 @@ const result = await runGoal(resolved.goal, {
       <li><b>Passed steps</b> stay passed, even if the goal file changes them.</li>
       <li><b>The step it's in.</b> Its <code>startCommit</code> is what reviews compare against. <code>extraRounds</code>: rounds a person added by sending work back on the last one.</li>
       <li><b>Saved as the work starts.</b> <code>started</code> with stage <code>work</code>: the builder's run began and isn't done.</li>
-      <li><b>Feedback</b>, from the gate that failed last round; <b>summary</b>, the builder's last reply, for the gates.</li>
+      <li><b>Summary</b>, the builder's last reply, for the gates. From round 2 there is also <code>feedback</code>: which gate sent the work back, and what it found.</li>
       <li><b>Saved before asking.</b> Resuming asks this again.</li>
       <li><b>The runner's own</b> session data, opaque to the engine: such as Claude Code's session id. After the answer, the same session is reopened.</li>
       <li><b>Checks before reopening:</b> if what the agent would be told has changed, or its folder is gone, it starts a new session instead.</li>
@@ -799,7 +799,7 @@ const result = await runGoal(resolved.goal, {
       <tr><th>claudeRunner</th><td class="sig2">(options?: ClaudeOptions) → Runner</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>copilotRunner</th><td class="sig2">(options?: CopilotOptions) → Runner</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>skillFolder</th><td class="sig2">(name) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
-      <tr><th>skillsSection</th><td class="sig2">(agent, skillsDir?) → string</td><td class="st">4 Run, <i>inside</i></td></tr>
+      <tr><th>commonInstructions</th><td class="sig2">(request) → string[]</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>summarize</th><td class="sig2">(events) → GoalStats | undefined</td><td class="st">6 Show it</td></tr>
       <tr><th>countedTokens</th><td class="sig2">(tokens) → number. Also at <code>@telos/engine/tokens</code>, which a page can import</td><td class="st">4 Run, <i>inside</i></td></tr>
       <tr><th>roundCommits</th><td class="sig2">(events, startCommit) → RoundCommits[]: the commits each round's work is between</td><td class="st">6 Show it</td></tr>

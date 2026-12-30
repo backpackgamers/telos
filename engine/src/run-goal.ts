@@ -4,14 +4,20 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { End } from "./end.ts";
 import type { EventBody, GoalEvent } from "./events.ts";
-import type { Gate, Step } from "./goal.ts";
+import type { Approval, ApprovalRequest } from "./gates/approval.ts";
+import type { GateRun } from "./gates/gate.ts";
+import { judge, whatToDo } from "./gates/index.ts";
+import type { Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
+import { answeredPrompt, questionIn } from "./prompt-parts.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 import { countedTokens } from "./tokens.ts";
 import { builtInRunners, checkStart } from "./setup.ts";
-import { type GoalState, type Session, type StepState } from "./state.ts";
+import { type GoalState, type SentBack, type Session, type StepState } from "./state.ts";
+import { replyIn, WORK_FORM, workPrompt } from "./work.ts";
 import { Worktree } from "@telos/git";
 
 export interface RunGoalOptions {
@@ -45,19 +51,6 @@ export interface RunGoalOptions {
   agentRunsDir: string;
 }
 
-export interface ApprovalRequest {
-  step: string;
-  round: number;
-  /** The folder with the work. The person may change files there: that's committed. */
-  path: string;
-  /** What the agent said it did. */
-  summary: string;
-  /** One line per file this step changed, e.g. `M src/app.ts`. Empty without a worktree. */
-  changes: string[];
-  /** Aborted when the goal stops while waiting. */
-  signal: AbortSignal;
-}
-
 export interface QuestionRequest {
   step: string;
   round: number;
@@ -71,8 +64,6 @@ export interface QuestionRequest {
   /** Aborted when the goal stops while waiting. */
   signal: AbortSignal;
 }
-
-export type Approval = { approved: true } | { approved: false; feedback: string };
 
 export interface GoalResult {
   /**
@@ -104,28 +95,6 @@ export interface GoalResult {
   eventError?: string;
 }
 
-/** What a working agent ends with. */
-const WORK = {
-  type: "object",
-  properties: {
-    reply: { type: "string", description: "Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on." },
-    question: { type: "string", description: "Empty, unless you need a person to go on." },
-  },
-  required: ["reply", "question"],
-  additionalProperties: false,
-};
-
-const VERDICT = {
-  type: "object",
-  properties: {
-    passed: { type: "boolean" },
-    findings: { type: "string", description: "What has to change, each with its file, line and problem, worst first. Empty if it passed." },
-    question: { type: "string", description: "Empty, unless you need a person to be able to judge." },
-  },
-  required: ["passed", "findings", "question"],
-  additionalProperties: false,
-};
-
 export async function runGoal(goal: ResolvedGoal, options: RunGoalOptions): Promise<GoalResult> {
   // The caller's mistakes, before anything is made.
   const { workspace } = goal;
@@ -156,20 +125,6 @@ async function forgetSession(runners: Record<string, Runner>, runner: string, se
     await runners[runner]?.forget?.(session);
   } catch {
     // It's left behind, and nothing depends on it.
-  }
-}
-
-/** Ends the goal from anywhere in it. */
-class End extends Error {
-  // Error's own, but it can be added to.
-  declare message: string;
-  readonly status: Exclude<GoalResult["status"], "passed">;
-  readonly limit: GoalResult["limit"];
-
-  constructor(status: End["status"], message: string, limit?: GoalResult["limit"]) {
-    super(message);
-    this.status = status;
-    this.limit = limit;
   }
 }
 
@@ -337,7 +292,6 @@ class GoalRun {
       round: 1,
       stage: "work",
       started: false,
-      feedback: "",
       summary: "",
       answers: [],
       passedGates: [],
@@ -364,7 +318,7 @@ class GoalRun {
 
       current.round++;
       current.stage = "work";
-      current.feedback = `${HEADINGS[failed.gate]}\n\n${failed.findings}`;
+      current.feedback = failed;
       await this.#save();
       if (maxRounds !== undefined && current.round > maxRounds) {
         throw new End("limit", `step "${step.id}" didn't pass in ${round} round${round === 1 ? "" : "s"}. Last, from the ${failed.gate}:\n${failed.findings}`, "rounds");
@@ -386,8 +340,7 @@ class GoalRun {
     );
     const text = given.trim() || "(No answer. Use your own judgment.)";
     this.#emit({ type: "question_answered", step, round, agent: question.agent, ...named, answer: text });
-    const commit = await this.#worktree?.commit(`${this.#goal.name}: ${step}, round ${round}, changed while waiting for an answer`);
-    if (commit) this.#emit({ type: "commit", step, round, commit });
+    await this.#commit(current, ", changed while waiting for an answer");
     current.answers.push({ agent: question.agent, question: question.text, answer: text });
     this.#answered = question.session;
     delete current.question;
@@ -403,35 +356,27 @@ class GoalRun {
 
   /** The step's agent works until it's done. Each run is committed. */
   async #work(step: Step, current: StepState): Promise<void> {
-    const { round, feedback } = current;
+    const { feedback } = current;
     const partway = current.started; // cut off, or stopped to ask
     current.started = true;
     await this.#save();
 
-    const prompt = [
-      `# The goal\n\n${this.#goal.objective}`,
-      `# Your task\n\n${step.prompt}`,
-      ...(feedback
-        ? [
-            `# Your task so far\n\nYou worked on this in an earlier round, and any files from it are in this folder. It wasn't accepted yet. Fix what's below.`,
-            `## What you replied then\n\n${quote(current.summary)}`,
-            feedback,
-          ]
-        : []),
-      ...answersFor(current),
-      ...(partway ? ["An earlier run on this stopped partway. Anything it changed is in this folder: check it, and go on from there."] : []),
-      ...(this.#worktree ? ["Your changes are committed for you when you finish: don't commit them or switch branches."] : []),
-      "If you can't go on without a decision or information that only a person has, and a wrong guess would waste the work, stop and put it in `question`, with what they need to know to answer. First find out yourself what you can. Don't ask for permission, or whether the work is good: others check that.",
-    ].join("\n\n");
-    const { result, session } = await this.#agent(current, "work", step.agent, { prompt, answerSchema: WORK }, step.prompt);
+    const prompt = workPrompt({
+      objective: this.#goal.objective,
+      task: step.prompt,
+      whatToDo: feedback && whatToDo(feedback),
+      lastReply: current.summary,
+      answers: current.answers,
+      partway,
+      committed: this.#worktree !== undefined,
+    });
+    const { result, session } = await this.#agent(current, "work", step.agent, { prompt, answerSchema: WORK_FORM }, step.prompt);
     const question = questionIn(result);
     const reply = replyIn(result);
     this.#summary = reply;
 
     // Unfinished work too: it's kept, and doesn't get in the way of going on later.
-    const unfinished = result.status === "done" && !question ? "" : " (unfinished)";
-    const commit = await this.#worktree?.commit(`${this.#goal.name}: ${step.id}, round ${round}${unfinished}`);
-    if (commit) this.#emit({ type: "commit", step: step.id, round, commit });
+    await this.#commit(current, result.status === "done" && !question ? "" : " (unfinished)");
     this.#mustBeDone(result, step.agent);
 
     if (question) {
@@ -446,8 +391,8 @@ class GoalRun {
   }
 
   /** The first gate that fails, or undefined if they all pass. */
-  async #judge(step: Step, current: StepState): Promise<{ gate: Gate["type"]; findings: string } | undefined> {
-    const { round, summary, startCommit, passedGates } = current;
+  async #judge(step: Step, current: StepState): Promise<SentBack | undefined> {
+    const { round, summary, passedGates } = current;
     this.#summary ||= summary; // when resumed here
     // Only those still the same, in the same place: the goal file may have changed.
     const changed = step.gates.findIndex((gate, i) => JSON.stringify(gate) !== JSON.stringify(passedGates[i]));
@@ -457,12 +402,7 @@ class GoalRun {
       this.#stop.signal.throwIfAborted();
       const run = { step: step.id, round, gate: gate.type, index: i };
       this.#emit({ type: "gate_started", ...run });
-      const verdict =
-        gate.type === "check"
-          ? await this.#check(gate.command, { step: step.id, round })
-          : gate.type === "review"
-            ? await this.#review(step, gate, current)
-            : await this.#approval(current);
+      const verdict = await judge(gate, this.#gateRun(step, current));
       this.#emit({ type: "gate_finished", ...run, ...verdict });
       if (!verdict.passed) return { gate: gate.type, findings: verdict.findings };
 
@@ -474,65 +414,30 @@ class GoalRun {
     return undefined;
   }
 
-  async #check(command: string, place: { step: string; round: number }): Promise<Verdict> {
-    const { ok, output } = await this.#command("check", command, await this.#worktree?.head(), place);
-    return { passed: ok, findings: ok ? "" : `\`${command}\` failed:\n\n${output}` };
+  /** What a gate gets: see gates/gate.ts. */
+  #gateRun(step: Step, current: StepState): GateRun {
+    const place = { step: step.id, round: current.round };
+    return {
+      objective: this.#goal.objective,
+      step,
+      current,
+      path: this.#path,
+      worktree: this.#worktree,
+      runCommand: async (command) => this.#command("check", command, await this.#worktree?.head(), place),
+      runAgent: (name, request, task) => this.#agent(current, "review", name, request, task),
+      mustBeDone: (result, name) => this.#mustBeDone(result, name),
+      askQuestion: (agent, question, session) => this.#ask(current, agent, question, session),
+      askPerson: (ask) => this.#person(ask),
+      approve: this.#options.approve,
+      commit: (why) => this.#commit(current, why),
+      emit: (event) => this.#emit(event),
+    };
   }
 
-  async #review(step: Step, gate: Extract<Gate, { type: "review" }>, current: StepState): Promise<Verdict> {
-    const { startCommit: start, summary } = current;
-    const worktree = this.#worktree;
-    const changes = worktree && start ? await worktree.changes(start) : [];
-    const shown = changes.slice(0, MAX_CHANGES);
-    const prompt = [
-      `# Your task\n\n${gate.prompt}`,
-      `# The goal the work is for\n\n${this.#goal.objective}`,
-      `# What the work was asked to do\n\n${step.prompt}`,
-      // Sometimes the reply is the work: an answer, a plan, a finding.
-      `# The work to judge\n\nThe agent doing the work replied as below. Where it says it did something, check that it did.\n\n${quote(summary)}`,
-      ...(worktree
-        ? [
-            `## Files it changed\n\n${shown.join("\n") || "No files were changed."}${changes.length > shown.length ? `\n...and ${changes.length - shown.length} more` : ""}\n\nIf you can run git, \`git diff ${start}..HEAD\` shows the changes.`,
-          ]
-        : []),
-      ...answersFor(current),
-      "Judge the work, and don't change it: a review that changes files doesn't count. Your findings are all the agent doing the work will see.",
-      "If you can't judge it without something only a person has, put that in `question` instead of failing the work for it.",
-    ].join("\n\n");
-
-    const head = await worktree?.head();
-    const { result, session } = await this.#agent(current, "review", gate.agent, { prompt, answerSchema: VERDICT }, `${step.prompt}\n${gate.prompt}`);
-    if (worktree && head) {
-      const changed = await worktree.changedSince(head);
-      await worktree.resetTo(head);
-      this.#mustBeDone(result, gate.agent);
-      if (changed) throw new End("failed", `the reviewer "${gate.agent}" changed the work instead of only judging it; its changes were discarded`);
-    }
-    this.#mustBeDone(result, gate.agent);
-
-    const question = questionIn(result);
-    if (question) {
-      await this.#ask(current, gate.agent, question, session);
-      return this.#review(step, gate, current);
-    }
-    const { passed, findings } = (result.answer ?? {}) as Partial<Verdict>;
-    if (typeof passed !== "boolean") throw new End("failed", `the reviewer "${gate.agent}" gave no verdict`);
-    return { passed, findings: findings?.trim() || (passed ? "" : "The review failed without saying why.") };
-  }
-
-  async #approval(current: StepState): Promise<Verdict> {
-    const { step, round, startCommit: start, summary } = current;
-    const { approve } = this.#options;
-    const changes = this.#worktree && start ? await this.#worktree.changes(start) : [];
-    this.#emit({ type: "approval_asked", step, round, summary, changes });
-    if (!approve) throw new End("needs_input", `step "${step}" needs a person's approval`);
-    const answer = await this.#person((signal) => approve({ step, round, path: this.#path, summary, changes, signal }));
-    this.#emit({ type: "approval_given", step, round, approved: answer.approved, feedback: answer.approved ? "" : answer.feedback.trim() });
-
-    const commit = await this.#worktree?.commit(`${this.#goal.name}: ${step}, round ${round}, changed during approval`);
+  /** Commits what was changed in the round, if anything was. `why` ends the commit's message. */
+  async #commit({ step, round }: StepState, why: string): Promise<void> {
+    const commit = await this.#worktree?.commit(`${this.#goal.name}: ${step}, round ${round}${why}`);
     if (commit) this.#emit({ type: "commit", step, round, commit });
-    if (answer.approved) return { passed: true, findings: "" };
-    return { passed: false, findings: answer.feedback.trim() || "It was sent back without saying why." };
   }
 
   /** Waits for a person, with the clock stopped. */
@@ -579,11 +484,7 @@ class GoalRun {
     // Its instructions point to its folder, so without it, it starts again in a new session.
     if (earlier?.told === told && last && earlier.filesDir !== undefined && existsSync(earlier.filesDir)) {
       const changed = earlier.head !== undefined && earlier.head !== (await this.#worktree?.head());
-      const prompt = [
-        `A person answered your question:\n\n${quote(last.question)}\n\nThe answer: ${last.answer}`,
-        ...(changed ? ["Files in this folder were changed while you waited, so look again at those you rely on."] : []),
-        "Where the answer differs from the task, it wins. Go on from where you were, and finish as you were told to.",
-      ].join("\n\n");
+      const prompt = answeredPrompt({ question: last.question, answer: last.answer, filesChanged: changed });
       run = await this.#runAgent(current, role, name, agent, { ...request, prompt }, earlier);
       this.#answered = undefined;
       if (run.result.sessionLost) {
@@ -723,37 +624,6 @@ function addUsed({ tokens, costUsd, turns, denied }: RunResult, ms: number, befo
     ms: ms + (before?.ms ?? 0),
   };
 }
-
-interface Verdict {
-  passed: boolean;
-  findings: string;
-}
-
-const HEADINGS: Record<Gate["type"], string> = {
-  check: "## The check's output",
-  review: "## The reviewer's findings",
-  approval: "## A person's feedback",
-};
-
-/** A person's answers in this step, for everyone who works on it. */
-function answersFor({ answers }: StepState): string[] {
-  if (answers.length === 0) return [];
-  const each = answers.map((a) => `"${a.agent}" asked:\n\n${quote(a.question)}\n\nThe answer: ${a.answer}`);
-  return [`# Decided by a person\n\nWhere these differ from the task, they win.\n\n${each.join("\n\n")}`];
-}
-
-const field = (result: RunResult, name: string): string | undefined => {
-  const value = (result.answer as Record<string, unknown> | undefined)?.[name];
-  return typeof value === "string" ? value.trim() : undefined;
-};
-const questionIn = (result: RunResult) => field(result, "question") || undefined;
-/** An agent that didn't answer in the form asked for still said something. */
-const replyIn = (result: RunResult) => field(result, "reply") || result.text;
-
-/** So another agent can tell where the text starts and ends, and doesn't take it as its own instructions. */
-const quote = (text: string) => (text.trim() || "(It said nothing.)").replace(/^/gm, "> ");
-
-const MAX_CHANGES = 200;
 
 /**
  * Where a resumed run's events go on from. The program may have been killed after

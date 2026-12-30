@@ -1,0 +1,21 @@
+import { expect, it } from "vitest";
+import { goalState } from "./state.ts";
+
+const feedbackIn = (feedback?: unknown) =>
+  goalState.parse({
+    version: 1,
+    workspace: { path: "/app", isolation: "none" },
+    passedSteps: [],
+    current: { step: "s", round: 2, stage: "work", started: false, ...(feedback !== undefined && { feedback }), summary: "", passedGates: [] },
+    tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    minutes: 0,
+  }).current?.feedback;
+
+it("still reads feedback that was saved as text", () => {
+  expect(feedbackIn("")).toBeUndefined();
+  expect(feedbackIn("## The check's output\n\n`x` failed:\n\n## Not a heading of ours")).toEqual({ gate: "check", findings: "`x` failed:\n\n## Not a heading of ours" });
+  expect(feedbackIn("## The reviewer's findings\n\nWrong.")).toEqual({ gate: "review", findings: "Wrong." });
+  expect(feedbackIn("## A person's feedback\n\nShorter.")).toEqual({ gate: "approval", findings: "Shorter." });
+  expect(feedbackIn({ gate: "check", findings: "No." })).toEqual({ gate: "check", findings: "No." });
+  expect(feedbackIn()).toBeUndefined();
+});

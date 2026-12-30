@@ -5,6 +5,18 @@ import { z } from "zod";
 
 const count = z.number().min(0);
 
+/** Which gate sent the work back, and what it said. */
+const sentBack = z.object({ gate: z.enum(["check", "review", "approval"]), findings: z.string() });
+export type SentBack = z.output<typeof sentBack>;
+
+/** It was saved as text at first: a heading for the gate, then what it said. Empty in round 1. */
+function oldFeedback(text: string): SentBack | undefined {
+  if (!text) return undefined;
+  const [, heading = "", findings = text] = /^## (.*)\n\n([^]*)$/.exec(text) ?? [];
+  const gate = heading === "The check's output" ? "check" : heading === "The reviewer's findings" ? "review" : "approval";
+  return { gate, findings };
+}
+
 export const goalState = z.object({
   version: z.literal(1),
   /** On every event. These two have defaults for progress saved before there were any. */
@@ -33,8 +45,8 @@ export const goalState = z.object({
       stage: z.enum(["work", "gates"]),
       /** The round's work was started, and isn't done: it's going, was cut off, or stopped to ask. */
       started: z.boolean(),
-      /** Why the last round's work wasn't accepted. Empty in round 1. */
-      feedback: z.string(),
+      /** Why the last round's work wasn't accepted. Missing in round 1. */
+      feedback: z.union([sentBack, z.string().transform(oldFeedback)]).optional(),
       /** What the agent replied when it last finished. */
       summary: z.string(),
       /** Asked, and not answered yet. */

@@ -14,7 +14,8 @@ import { CLOSED, copilotTools, SEARCH, SHELL, type CopilotTools } from "./tools.
 import { minus, NOTHING, plus, readUsageFile, UsageLog, type Used } from "./usage.ts";
 import { killTree, OWN_GROUP } from "../process.ts";
 import { toolDetail } from "../tool-detail.ts";
-import { scratchSection, skillsSection, type RunEvent, type Runner, type RunRequest, type RunResult, type Tokens } from "../runner.ts";
+import { commonInstructions } from "../prompt-parts.ts";
+import type { RunEvent, Runner, RunRequest, RunResult, Tokens } from "../runner.ts";
 
 export interface CopilotOptions {
   /** The program and any first arguments. Default: `copilot` on the PATH. Tests give a fake CLI. */
@@ -183,7 +184,7 @@ function environment(home: string): NodeJS.ProcessEnv {
 }
 
 /** Copilot has no flag for these, so they start the session's first prompt, which it remembers. */
-function instructionsFor({ agent, instructions, skillsDir, scratchDir }: RunRequest, { commands, files }: CopilotTools): string {
+function instructionsFor(request: RunRequest, { commands, files }: CopilotTools): string {
   const shell =
     commands &&
     commands.length > 0 &&
@@ -191,7 +192,7 @@ function instructionsFor({ agent, instructions, skillsDir, scratchDir }: RunRequ
       `# Your shell\n\nIt runs only these commands, where \`*\` is anything:\n\n${commands.map((c) => `- \`${c}\``).join("\n")}`,
       ...(process.platform === "win32" ? ["If PowerShell won't run one because scripts are disabled, add `.cmd` to the program's name, such as `pnpm.cmd`."] : []),
     ].join("\n\n");
-  return [agent.instructions, ...instructions, skillsSection(agent, skillsDir), scratchSection(scratchDir), shell, files && fileCommandsSection(SHELL, commands?.length === 0)].filter(Boolean).join("\n\n");
+  return [...commonInstructions(request), shell, files && fileCommandsSection(SHELL, commands?.length === 0)].filter(Boolean).join("\n\n");
 }
 
 function promptFor(request: RunRequest, tools: CopilotTools, reopen: boolean): string {

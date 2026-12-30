@@ -38,8 +38,8 @@ Its code goes in a folder of its own, as in `src/claude/` and `src/copilot/`. On
 4. **Real tests** like `real/claude.test.ts`. They found a site limit the Claude CLI
    doesn't enforce, which its docs wouldn't have shown.
 
-Skills need nothing else: `skillsSection` (in `src/runner.ts`) gives an agent's own in
-full and lists the ones it's offered, in its instructions, and their files are in
+Skills need nothing else: `commonInstructions` (in `src/prompt-parts.ts`) has an agent's own in
+full and lists the ones it's offered, and their files are in
 `skillsDir`, for any vendor. The `skills` tool is telos's, not the CLI's: a runner
 translates it to nothing, and must keep the vendor's own skill loading off.
 

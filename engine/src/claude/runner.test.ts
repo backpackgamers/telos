@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import { claudeRunner } from "./runner.ts";
 import { claudeTools } from "./tools.ts";
 import type { ResolvedAgent, ResolvedSkill } from "../resolve-goal.ts";
-import { scratchSection, type RunEvent, type RunRequest } from "../runner.ts";
+import { scratchSection } from "../prompt-parts.ts";
+import type { RunEvent, RunRequest } from "../runner.ts";
 
 const runner = claudeRunner({ command: [process.execPath, path.join(import.meta.dirname, "fake-claude.mjs")] });
 const agent: ResolvedAgent = {
