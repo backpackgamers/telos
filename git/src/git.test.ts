@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { compareLink } from "./remote.ts";
-import { branchChanges, changesBetween, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, moveCommits, pushBranch, pushSquashed, readAt, switchBranch, unmergedInto, Worktree } from "./index.ts";
+import { branchChanges, branchStates, changesBetween, branchesOf, commitOf, commitsOnlyOn, deleteBranch, filesAt, hasBranch, inspectFolder, isMerged, isRepoRoot, mergeBranch, moveCommits, pushBranch, pushSquashed, readAt, switchBranch, unmergedInto, Worktree } from "./index.ts";
 
 let dir: string;
 let repo: string;
@@ -311,4 +311,20 @@ test("a branch that was squashed into its base is merged, though the base doesn'
   expect(await unmergedInto(repo, "main", ["squashed"])).toEqual([]);
   expect(await isMerged(repo, "squashed", "main")).toBe(true);
   expect(await branchChanges(repo, "squashed", "main")).toMatchObject({ ok: true, changes: { merged: true, files: [{ path: "a.txt" }] } });
+});
+
+test("says of many branches which are there, and which have work their base doesn't", async () => {
+  await worked();
+  git("branch", "same");
+  const ask = (branch: string, base = "main", folder = repo) => ({ folder, branch, base });
+  expect(await branchStates([ask("goals/g"), ask("nope"), ask("same"), ask("same", "gone"), ask("goals/g", "same"), ask("main", "main", dir), ask("main", "main", path.join(dir, "none"))])).toEqual([
+    { unmerged: true, commits: 1 },
+    undefined,
+    { unmerged: false, commits: 0 },
+    { unmerged: false },
+    { unmerged: true, commits: 1 },
+    undefined,
+    undefined,
+  ]);
+  expect(await branchStates([])).toEqual([]);
 });

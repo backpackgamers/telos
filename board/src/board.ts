@@ -64,7 +64,7 @@ import {
   type Runner,
   type Setup,
 } from "@telos/engine";
-import { branchChanges, branchesOf, changesBetween, commitsAhead, firstCommit, hasBranch, inspectFolder, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange, type FirstCommit } from "@telos/git";
+import { branchChanges, branchStates, changesBetween, firstCommit, hasBranch, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange, type FirstCommit } from "@telos/git";
 
 export type { PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
@@ -460,24 +460,24 @@ export class Board {
     if (!project) return { ok: false, errors: ["there's no such project"] };
     const found = await projectBranches({ text: project.yaml, dir: project.folder });
     if (!found.ok) return found;
-    const there = new Set([...found.branches, ...found.inWorktrees]);
-    const goals = this.#goalBranches(project).filter((g) => there.has(g.branch));
-    const bases = [...new Set(goals.map((g) => g.base))].map((base) => goals.filter((g) => g.base === base));
-    const unmerged = new Set((await Promise.all(bases.map((its) => unmergedInto(its[0]!.folder, its[0]!.base, its.map((g) => g.branch))))).flat());
+    const goals = this.#goalBranches(project);
+    const states = await branchStates(goals);
     return {
       ...found,
-      goals: await Promise.all(
-        goals.map(async ({ row, folder, branch, base }) => ({
+      goals: goals.flatMap(({ row, branch, base }, i) => {
+        const state = states[i];
+        if (!state) return [];
+        return {
           id: row.id,
           projectId: row.projectId,
           title: row.title,
           branch,
           base,
-          ...(there.has(base) && { commits: unmerged.has(branch) ? await commitsAhead(folder, branch, base) : 0 }),
-          canMerge: isComplete(row) && !this.#active.has(row.id) && unmerged.has(branch) && base === found.current,
+          ...(state.commits !== undefined && { commits: state.commits }),
+          canMerge: isComplete(row) && !this.#active.has(row.id) && state.unmerged && base === found.current,
           canDelete: this.#canDeleteBranch(row),
-        })),
-      ),
+        };
+      }),
     };
   }
 
@@ -923,33 +923,16 @@ export class Board {
     const { store } = this.#options;
     const rows = store.goals(projectId).filter((row) => isComplete(row) && !this.#active.has(row.id));
     const goals = rows.map((row) => ({ row, its: this.#branchOf(row.id) }));
-    // Those with the same base are one question.
-    const groups = new Map<string, { folder: string; base: string; branches: string[] }>();
-    for (const { its } of goals) {
-      if (!its.ok) continue;
-      const key = JSON.stringify([its.folder, its.base]);
-      const group = groups.get(key) ?? { folder: its.folder, base: its.base, branches: [] };
-      group.branches.push(its.branch);
-      groups.set(key, group);
-    }
-    /** By folder and branch. */
-    const found = new Map<string, { unmerged: boolean }>();
-    for (const { folder, base, branches } of groups.values()) {
-      if ((await inspectFolder(folder)).kind !== "repo") continue;
-      const there = await branchesOf(folder);
-      const unmerged = await unmergedInto(folder, base, branches);
-      for (const branch of [...there.branches, ...there.inWorktrees]) {
-        if (branches.includes(branch)) found.set(JSON.stringify([folder, base, branch]), { unmerged: unmerged.includes(branch) });
-      }
-    }
+    const branches = goals.flatMap(({ its }) => (its.ok ? [its] : []));
+    const states = await branchStates(branches);
     return goals.map(({ row, its }) => {
-      const branch = its.ok ? found.get(JSON.stringify([its.folder, its.base, its.branch])) : undefined;
+      const state = its.ok ? states[branches.indexOf(its)] : undefined;
       return {
         id: row.id,
         title: row.title,
         passed: row.outcome?.status === "passed",
         ...(row.lastAt < this.#oldBefore() && { old: true }),
-        ...(its.ok && branch && { branch: { name: its.branch, base: its.base, ...branch } }),
+        ...(its.ok && state && { branch: { name: its.branch, base: its.base, unmerged: state.unmerged } }),
       };
     });
   }

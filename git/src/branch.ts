@@ -1,5 +1,5 @@
 // A goal's branch once its work is done: what it changed, and merging it into its base.
-import { commitOf, hasBranch } from "./repo.ts";
+import { branchesOf, commitOf, hasBranch, inspectFolder } from "./repo.ts";
 import { gitOrThrow, runGit } from "./run.ts";
 
 /** One file a branch changed, with its diff. `added` and `deleted` are missing for a binary file. */
@@ -86,6 +86,49 @@ export async function unmergedInto(folder: string, into: string, branches: strin
   // Together, since a repo can have many and each takes git a while.
   const nothing = await Promise.all(ahead.map((branch) => addsNothing(folder, `refs/heads/${branch}`, `refs/heads/${into}`)));
   return ahead.filter((_, i) => !nothing[i]);
+}
+
+/** A branch, and the one it's to be merged into, in the repo at `folder`. */
+export interface BranchToMerge {
+  folder: string;
+  branch: string;
+  base: string;
+}
+
+/**
+ * For each, in the same order, whether it has work that its `base` doesn't, and in how many
+ * commits, which are missing if the repo has no such base. Undefined if the repo doesn't have
+ * the branch, or isn't there.
+ */
+export async function branchStates(asked: BranchToMerge[]): Promise<({ unmerged: boolean; commits?: number } | undefined)[]> {
+  const repos = new Map<string, Set<string>>();
+  for (const folder of new Set(asked.map((a) => a.folder))) {
+    if ((await inspectFolder(folder)).kind !== "repo") continue;
+    const { branches, inWorktrees } = await branchesOf(folder);
+    repos.set(folder, new Set([...branches, ...inWorktrees]));
+  }
+  // Those with the same base are one question.
+  const groups = new Map<string, BranchToMerge[]>();
+  for (const a of asked) {
+    if (!repos.get(a.folder)?.has(a.branch)) continue;
+    const key = JSON.stringify([a.folder, a.base]);
+    groups.set(key, [...(groups.get(key) ?? []), a]);
+  }
+  const unmerged = new Set<BranchToMerge>();
+  await Promise.all(
+    [...groups.values()].map(async (its) => {
+      const ahead = await unmergedInto(its[0]!.folder, its[0]!.base, its.map((a) => a.branch));
+      for (const a of its) if (ahead.includes(a.branch)) unmerged.add(a);
+    }),
+  );
+  return Promise.all(
+    asked.map(async (a) => {
+      const has = repos.get(a.folder);
+      if (!has?.has(a.branch)) return undefined;
+      if (!has.has(a.base)) return { unmerged: false };
+      return { unmerged: unmerged.has(a), commits: unmerged.has(a) ? await commitsAhead(a.folder, a.branch, a.base) : 0 };
+    }),
+  );
 }
 
 /** Whether merging `commit` would change nothing in `into`: it has its commits, or the same changes, as after a squash. */

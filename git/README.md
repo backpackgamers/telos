@@ -17,7 +17,8 @@ use it; neither runs git itself.
   changed, with diffs, from where the goal started; `mergeBranch` merges it into its
   base in the repo's own folder, refusing if that isn't on the base or has uncommitted
   changes, and aborting a conflict. Nothing is pushed. `deleteBranch` deletes one here, and
-  `commitsOnlyOn` says what that would lose.
+  `commitsOnlyOn` says what that would lose. `branchStates` says which of many branches are
+  still there, and which have work their base doesn't: a squashed one's is in it.
 - **`remote.ts`, `pushBranch`:** pushes a branch, never forcing, and links to GitHub's page
   to open a pull request, or to what another host's reply says. `pushSquashed` pushes it as one commit, and leaves
   the branch here as it is.
