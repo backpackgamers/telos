@@ -206,8 +206,9 @@ outside the workspace.
 Each step is a loop: its agent works, then the gates judge in order. The first that
 fails ends the round, and its findings go to the next round's work. When all pass, the
 next step starts. Each run is a new session: it gets the objective, its prompt and, in
-a later round, its last reply and the findings. Reviewers get the agent's reply too, so
-work can be just an answer. **A later step gets only the files**, not earlier steps'
+a later round, its last reply, the findings, and everything a person said in the step. Reviewers get
+the agent's reply too, so work can be just an answer, and what a person said, so they don't fail work
+for it. [docs/prompts.html](docs/prompts.html) shows every prompt. **A later step gets only the files**, not earlier steps'
 replies: have an agent write down what the next step needs.
 
 ### One worktree

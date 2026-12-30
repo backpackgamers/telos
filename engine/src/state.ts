@@ -17,6 +17,25 @@ function oldFeedback(text: string): SentBack | undefined {
   return { gate, findings };
 }
 
+/** A question an agent asked, and what a person answered. */
+const answered = z.object({ agent: z.string(), question: z.string(), answer: z.string() });
+
+/**
+ * What agents are told of the step so far, in order: every question and its answer, what a
+ * person said when they sent work back (`sentBack`), and the worker's replies, but only those a
+ * person sent back and the last. For this step only: later steps get just the files.
+ */
+export type History = (z.output<typeof answered> | { reply: string } | { sentBack: string })[];
+
+/** At first, only the answers were saved, beside the last reply and what the last gate said. */
+function withHistory<T extends { history?: History | undefined; answers?: z.output<typeof answered>[] | undefined; round: number; stage: string; summary: string; feedback?: SentBack | undefined }>({ answers, history, ...current }: T) {
+  if (history) return { ...current, history };
+  const { round, stage, summary, feedback } = current;
+  const finished = round > 1 || stage === "gates";
+  const old: History = [...(answers ?? []), ...(finished ? [{ reply: summary }] : []), ...(feedback?.gate === "approval" ? [{ sentBack: feedback.findings }] : [])];
+  return { ...current, history: old };
+}
+
 export const goalState = z.object({
   version: z.literal(1),
   /** On every event. These two have defaults for progress saved before there were any. */
@@ -79,13 +98,15 @@ export const goalState = z.object({
             .optional(),
         })
         .optional(),
-      /** For this step only: like everything else an agent is told, they don't reach later steps. */
-      answers: z.array(z.object({ agent: z.string(), question: z.string(), answer: z.string() })).default([]),
+      /** Progress saved before there was one has `answers` instead: see `withHistory`. */
+      history: z.array(z.union([answered, z.object({ reply: z.string() }), z.object({ sentBack: z.string() })])).optional(),
+      answers: z.array(answered).optional(),
       /** This round's gates that passed, as they were then. */
       passedGates: z.array(z.unknown()),
       /** The commit they passed. */
       judged: z.string().optional(),
     })
+    .transform(withHistory)
     .optional(),
   tokens: z.object({ input: count, output: count, cacheRead: count, cacheWrite: count }),
   /** Not in progress saved before it was counted. */

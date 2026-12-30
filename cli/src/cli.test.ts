@@ -203,7 +203,7 @@ it("pauses when nobody can answer, and asks on resuming", async () => {
   expect(approving.code, approving.output).toBe(0);
   expect(approving.output).toContain("which has a question for you");
   expect(approving.output).toContain("coder needs your input:\n\n  Dash or underscore?\n\nYour answer: \nYour answer: underscore");
-  expect(readFileSync(at("worktrees/app-goals-demo/made.txt"), "utf8")).toContain("The answer: underscore");
+  expect(readFileSync(at("worktrees/app-goals-demo/made.txt"), "utf8")).toContain("A person answered: underscore");
 });
 
 it("pauses at an approval when nobody can give it", async () => {

@@ -106,7 +106,7 @@ it("goes on in the step it stopped in, without the ones that passed", async () =
   const second = await run(g, {}, first.state);
   expect(second.result).toMatchObject({ status: "passed", tokens: { input: 50 } }); // both runs' 3 + 2
   expect(second.requests).toHaveLength(2);
-  expect(second.requests[0]?.prompt).toContain("An earlier run on this stopped partway");
+  expect(second.requests[0]?.prompt).toContain("You stopped partway");
   expect(second.requests[1]?.prompt).not.toContain("stopped partway");
   expect(commits()).toEqual(["g: s1, round 1", "g: s2, round 1 (unfinished)", "g: s2, round 1", "g: s3, round 1"]);
   expect(second.state).toMatchObject({ passedSteps: ["s1", "s2", "s3"], workspace: { base: "main" } });

@@ -11,4 +11,5 @@ export function judge(gate: Gate, run: GateRun): Promise<Verdict> {
   return (gates[gate.type] as GateKind<Gate>).judge(gate, run);
 }
 
+export const fromPerson = (gate: Gate["type"]): boolean => gates[gate].fromPerson === true;
 export const whatToDo = ({ gate, findings }: { gate: Gate["type"]; findings: string }): string => gates[gate].whatToDo(findings);

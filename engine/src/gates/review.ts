@@ -1,16 +1,16 @@
 import { End } from "../end.ts";
 import type { Gate } from "../goal.ts";
-import { answersSection, QUESTION_FIELD, questionIn, quote, SHARED_RULES } from "../prompt-parts.ts";
-import type { StepState } from "../state.ts";
+import { historyText, QUESTION_FIELD, questionIn, quote, SHARED_RULES } from "../prompt-parts.ts";
+import type { History } from "../state.ts";
 import type { GateKind, Verdict } from "./gate.ts";
 
 /** An agent that judges the work. */
 export const review: GateKind<Extract<Gate, { type: "review" }>> = {
   async judge(gate, run) {
     const { objective, step, current, worktree } = run;
-    const { startCommit: start, summary: reply, answers } = current;
+    const { startCommit: start, history } = current;
     const changes = worktree && start ? { files: await worktree.changes(start), since: start } : undefined;
-    const prompt = reviewPrompt({ task: gate.prompt, objective, workTask: step.prompt, reply, changes, answers });
+    const prompt = reviewPrompt({ objective, workTask: step.prompt, history, reviewer: gate.agent, worker: step.agent, changes, task: gate.prompt });
 
     const head = await worktree?.head();
     const { result, session } = await run.runAgent(gate.agent, { prompt, rules: REVIEW_RULES, answerSchema: REVIEW_FORM }, `${step.prompt}\n${gate.prompt}`);
@@ -32,7 +32,7 @@ export const review: GateKind<Extract<Gate, { type: "review" }>> = {
     return { passed, findings: findings?.trim() || (passed ? "" : "The review failed without saying why.") };
   },
 
-  whatToDo: (findings) => `## The reviewer's findings\n\n${findings}`,
+  whatToDo: (findings) => `A reviewer didn't accept the work. Fix this:\n\n${findings}`,
 };
 
 /** What a reviewer ends with. */
@@ -56,26 +56,28 @@ export const REVIEW_RULES = [
 const MAX_FILES = 200;
 
 export interface ReviewFacts {
-  /** What the gate asks of the reviewer. */
-  task: string;
   objective: string;
   /** What the step asked of the worker. */
   workTask: string;
-  /** The worker's. Sometimes it's the work: an answer, a plan, a finding. */
-  reply: string;
+  /** Ends with the worker's reply. Sometimes that's all of the work: an answer, a plan, a finding. */
+  history: History;
+  /** The agents' keys in the goal. */
+  reviewer: string;
+  worker: string;
   /** One line per file the step changed, and the commit it started from. Missing without a worktree. */
   changes: { files: string[]; since: string } | undefined;
-  answers: StepState["answers"];
+  /** What the gate asks of the reviewer. */
+  task: string;
 }
 
-export function reviewPrompt({ task, objective, workTask, reply, changes, answers }: ReviewFacts): string {
+/** What was asked and done, only to read, and last, what the reviewer has to do. */
+export function reviewPrompt({ objective, workTask, history, reviewer, worker, changes, task }: ReviewFacts): string {
   return [
-    `# Your task\n\n${task}`,
-    `# The goal the work is for\n\n${objective}`,
-    `# What the work was asked to do\n\n${workTask}`,
-    `# The work to judge\n\nThe worker replied as below.\n\n${quote(reply)}`,
+    `# The goal\n\n${objective}`,
+    `# The worker's task\n\n${quote(workTask)}`,
+    `# The worker's work\n\n${historyText(history, "reviewer", { you: reviewer, worker })}`,
     ...(changes ? [filesSection(changes.files, changes.since)] : []),
-    ...answersSection(answers),
+    `# Your task\n\n${task}`,
   ].join("\n\n");
 }
 

@@ -8,5 +8,5 @@ export const check: GateKind<Extract<Gate, { type: "check" }>> = {
     return { passed: ok, findings: ok ? "" : `\`${command}\` failed:\n\n${output}` };
   },
 
-  whatToDo: (findings) => `## The check's output\n\n${findings}`,
+  whatToDo: (findings) => `A check failed. Fix this:\n\n${findings}`,
 };

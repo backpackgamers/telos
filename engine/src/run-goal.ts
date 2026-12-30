@@ -8,10 +8,10 @@ import { End } from "./end.ts";
 import type { EventBody, GoalEvent } from "./events.ts";
 import type { Approval, ApprovalRequest } from "./gates/approval.ts";
 import type { GateRun } from "./gates/gate.ts";
-import { judge, whatToDo } from "./gates/index.ts";
+import { fromPerson, judge, whatToDo } from "./gates/index.ts";
 import type { Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
-import { answeredPrompt, questionIn } from "./prompt-parts.ts";
+import { answeredPrompt, questionIn, withReply } from "./prompt-parts.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 import { countedTokens } from "./tokens.ts";
@@ -293,7 +293,7 @@ class GoalRun {
       stage: "work",
       started: false,
       summary: "",
-      answers: [],
+      history: [],
       passedGates: [],
     };
     this.#state.current = fresh;
@@ -319,6 +319,7 @@ class GoalRun {
       current.round++;
       current.stage = "work";
       current.feedback = failed;
+      if (fromPerson(failed.gate)) current.history.push({ sentBack: failed.findings });
       await this.#save();
       if (maxRounds !== undefined && current.round > maxRounds) {
         throw new End("limit", `step "${step.id}" didn't pass in ${round} round${round === 1 ? "" : "s"}. Last, from the ${failed.gate}:\n${failed.findings}`, "rounds");
@@ -341,7 +342,7 @@ class GoalRun {
     const text = given.trim() || "(No answer. Use your own judgment.)";
     this.#emit({ type: "question_answered", step, round, agent: question.agent, ...named, answer: text });
     await this.#commit(current, ", changed while waiting for an answer");
-    current.answers.push({ agent: question.agent, question: question.text, answer: text });
+    current.history.push({ agent: question.agent, question: question.text, answer: text });
     this.#answered = question.session;
     delete current.question;
     await this.#save();
@@ -364,9 +365,9 @@ class GoalRun {
     const prompt = workPrompt({
       objective: this.#goal.objective,
       task: step.prompt,
+      agent: step.agent,
+      history: current.history,
       whatToDo: feedback && whatToDo(feedback),
-      lastReply: current.summary,
-      answers: current.answers,
       partway,
     });
     const rules = workRules({ committed: this.#worktree !== undefined });
@@ -384,6 +385,7 @@ class GoalRun {
       return this.#work(step, current);
     }
     current.summary = reply;
+    current.history = withReply(current.history, reply);
     current.started = false;
     current.stage = "gates";
     current.passedGates = [];
@@ -473,16 +475,16 @@ class GoalRun {
   ): Promise<{ result: RunResult; session?: Session }> {
     const agent = this.#goal.agents[name];
     if (!agent) throw new Error(`there's no agent "${name}"`);
-    const { step, round, answers } = current;
+    const { step, round, history } = current;
     const told = createHash("sha256")
       .update(JSON.stringify([step, round, role, name, task, this.#goal.objective, this.#goal.instructions, agent]))
       .digest("hex");
 
     const earlier = this.#answered;
-    const last = answers.at(-1);
+    const last = history.at(-1);
     let run: AgentEnd | undefined;
     // Its instructions point to its folder, so without it, it starts again in a new session.
-    if (earlier?.told === told && last && earlier.filesDir !== undefined && existsSync(earlier.filesDir)) {
+    if (earlier?.told === told && last && "question" in last && earlier.filesDir !== undefined && existsSync(earlier.filesDir)) {
       const changed = earlier.head !== undefined && earlier.head !== (await this.#worktree?.head());
       const prompt = answeredPrompt({ question: last.question, answer: last.answer, filesChanged: changed });
       run = await this.#runAgent(current, role, name, agent, { ...request, prompt }, earlier);

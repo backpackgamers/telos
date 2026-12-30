@@ -1,32 +1,66 @@
 import { expect, it } from "vitest";
 import { REVIEW_RULES, reviewPrompt, type ReviewFacts } from "./review.ts";
 
-const facts: ReviewFacts = { task: "Review it.", objective: "Export the report.", workTask: "Do what the objective says.", reply: "Done.", changes: { files: ["A\ta.ts"], since: "abc" }, answers: [] };
+const facts: ReviewFacts = {
+  objective: "Export the report.",
+  workTask: "Do what the objective says.\n\nAsk a person only when you must.",
+  history: [
+    { agent: "coder", question: "Commas?", answer: "Semicolons." },
+    { reply: "Done." },
+    { agent: "reviewer", question: "Is it urgent?", answer: "No." },
+    { sentBack: "Next to Print." },
+    { reply: "Moved it." },
+  ],
+  reviewer: "reviewer",
+  worker: "coder",
+  changes: { files: ["A\ta.ts"], since: "abc" },
+  task: "Review it.",
+};
 
-it("tells a reviewer what was asked, what was done, and what to do", () => {
-  expect(reviewPrompt(facts)).toBe(`# Your task
-
-Review it.
-
-# The goal the work is for
+it("tells a reviewer what was asked and done, and last what to do", () => {
+  expect(reviewPrompt(facts)).toBe(`# The goal
 
 Export the report.
 
-# What the work was asked to do
+# The worker's task
 
-Do what the objective says.
+> Do what the objective says.
+> 
+> Ask a person only when you must.
 
-# The work to judge
+# The worker's work
 
-The worker replied as below.
+The worker asked:
+
+> Commas?
+
+A person answered: Semicolons.
+
+The worker finished, and said:
 
 > Done.
+
+You asked:
+
+> Is it urgent?
+
+A person answered: No.
+
+A person replied: Next to Print.
+
+The worker finished, and said:
+
+> Moved it.
 
 ## Files it changed
 
 A	a.ts
 
-If you can run git, \`git diff abc..HEAD\` shows the changes.`);
+If you can run git, \`git diff abc..HEAD\` shows the changes.
+
+# Your task
+
+Review it.`);
 });
 
 it("gives it the facts about its role as instructions", () => {

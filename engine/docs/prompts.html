@@ -89,9 +89,8 @@
   Everything telos says to an agent: when it starts, when its work is sent back, when it reviews,
   and when a person answers its question. The examples are all from one small goal.
 </p>
-<p class="banner">
-  <b>This is the design, not what's built.</b> Parts marked <span class="new">Changed</span> differ from what telos says today.
-  <a href="#changes">Section 10</a> lists every change.
+<p class="lede">
+  Parts marked <span class="new">Changed</span> are new since v0.2.0. <a href="#changes">Section 10</a> lists them.
 </p>
 <p class="lede">
   <b>Not here:</b> how a goal runs is in the <a href="../README.md">engine's README</a>, what a caller
@@ -109,7 +108,7 @@
   <li><a href="#form">7. The form of its reply</a></li>
   <li><a href="#vendors">8. How it gets there</a></li>
   <li><a href="#not">9. What it isn't told</a></li>
-  <li><a href="#changes">10. What changes</a></li>
+  <li><a href="#changes">10. What changed</a></li>
   <li><a href="#code">11. The code</a></li>
 </ol></nav>
 
@@ -258,7 +257,7 @@ A person replied: <mark>Put the button next to Print.</mark>
 
 You finished, and said:
 
-> Moved the button next to Print.</pre><p><span class="new">Changed</span> <b>One history, in order.</b> Everything a person said in this step, each with what it was about, then the agent's last reply. Today it's in two places, with the newest part first.</p></div>
+> Moved the button next to Print.</pre><p><span class="new">Changed</span> <b>One history, in order.</b> Everything a person said in this step, each with what it was about, then the agent's last reply. It was in two places, with the newest part first.</p></div>
     <div class="part agent"><pre># What to do now
 
 A reviewer didn't accept the work. Fix this:
@@ -272,8 +271,7 @@ A reviewer didn't accept the work. Fix this:
       <tr><td>A reviewer sent it back</td><td>A reviewer didn't accept the work. Fix this: (the findings)</td></tr>
       <tr><td>A check failed</td><td>A check failed. Fix this: (the command, and the last 4,000 characters it printed)</td></tr>
       <tr><td>A person sent it back</td><td>Go on from the last thing the person said. (It's the last of the work so far, so it isn't given twice)</td></tr>
-      <tr><td>A person answered a question, but the session is gone</td><td>The same</td></tr>
-      <tr><td>It was cut off</td><td>You were cut off partway. Anything you changed is in this folder: check it, and go on from there. (After what it was doing, if it was fixing something)</td></tr>
+      <tr><td>It was cut off, or its session was lost after a question</td><td>You stopped partway. Anything you changed is in this folder: check it, and go on from there. (After what it was fixing, if anything)</td></tr>
     </tbody>
   </table></div>
   <p class="note"><b>What's kept, and for how long:</b> what a person said, for the whole step, since nobody will say it again. What a check or reviewer found, only for the next round, since they look again each time.</p>
@@ -318,7 +316,7 @@ If you can run git, `git diff b33f49e..HEAD` shows the changes.</pre><p><b>Only 
 
 <mark>Review the changes for bugs and missing tests. Where the worker says it did something, check that it did.</mark>
 
-<mark>If you can't judge it without something only a person has, ask them instead of failing the work for it.</mark></pre><p><span class="new">Changed</span> <b>Always last.</b> The gate's <code>prompt</code>, all of it from the loop. Today it's first, with everything else after it. “Where the worker says…” and the second paragraph are new in the starter loops. Telos said them before.</p></div>
+<mark>If you can't judge it without something only a person has, ask them instead of failing the work for it.</mark></pre><p><span class="new">Changed</span> <b>Always last.</b> The gate's <code>prompt</code>, all of it from the loop. It was first, with everything else after it. “Where the worker says…” and the second paragraph are new in the starter loops. Telos said them before.</p></div>
   </div>
 </section>
 
@@ -335,7 +333,7 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
     <div class="part"><pre>Where the answer differs from the task, it wins. Go on from where you were, and finish as you were told to.</pre><p><b>Always.</b> It stopped partway, so it's told to go on.</p></div>
   </div>
   <h3>If the session can't be reopened <span class="new">Changed</span></h3>
-  <p>A new one starts, with the prompt for <a href="#again">working again</a> or <a href="#review">reviewing</a>. The question and its answer come last in the work so far, and for a working agent, what to do now is “Go on from the last thing the person said.”</p>
+  <p>A new one starts, with the prompt for <a href="#again">working again</a> or <a href="#review">reviewing</a>. The question and its answer come last in the work so far, and a working agent is told that it stopped partway.</p>
   <p class="note">The same happens if the goal file changed what the agent is told while it waited, since its session has it wrong.</p>
 </section>
 
@@ -352,7 +350,7 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
       <tr><td><code>question</code></td><td>What you want to ask a person. Empty if nothing. <span class="new">Changed</span></td></tr>
     </tbody>
   </table></div>
-  <p class="note">Today, <code>question</code> says “Empty, unless you need a person to go on”, which would argue with a loop that wants more questions.</p>
+  <p class="note">Before, <code>question</code> said “Empty, unless you need a person to go on”, which argued with a loop that wants more questions.</p>
 </section>
 
 <section id="vendors">
@@ -381,16 +379,15 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
 </section>
 
 <section id="changes">
-  <h2><span class="stage">10</span>What changes from today</h2>
-  <p class="sub">Each can be built and tried on its own, in this order. Those that change what agents see are tried on Claude Code and Copilot.</p>
-  <div class="scroll"><table>
-    <thead><tr><th></th><th>Today</th><th>Designed</th><th>Why</th><th></th></tr></thead>
+  <h2><span class="stage">10</span>What changed since v0.2.0</h2>
+    <div class="scroll"><table>
+    <thead><tr><th></th><th>Before</th><th>Now</th><th>Why</th><th></th></tr></thead>
     <tbody>
       <tr><td>1</td><td>How each gate runs, and all the wording, is spread through <code>run-goal.ts</code></td><td>Each step and gate has its own file, with both: see <a href="#code">section 11</a>. Word for word the same</td><td>What belongs together is together. The other changes, and new gates, are then small</td><td><span class="new">Built</span></td></tr>
       <tr><td>2</td><td>Facts about the role are in the prompt: changes are committed, how to ask, a person's word wins, a review that changes files doesn't count</td><td>In the instructions, after the skills, with the rest of what telos adds</td><td>They're the same every time</td><td><span class="new">Built</span></td></tr>
       <tr><td>3</td><td>Telos says when to ask a person, in every prompt and in the form's <code>question</code>, and tells reviewers to check what the agent says it did</td><td>The loop's prompts say it. The starter loops have today's wording, and new steps and reviews in the board's loop form start with it</td><td>They're choices, and differ by loop. Hard-coded, the first argues with a loop that wants more questions</td><td><span class="new">Built</span></td></tr>
-      <tr><td>4</td><td>What happened is in two places, with a person's answers after newer findings, and what to fix in the middle. A reviewer's task comes first, and the work is in two places</td><td>For both: the background, one history in order, then what to do</td><td>The order was confusing</td><td><span class="new">Agreed</span></td></tr>
-      <tr><td>5</td><td>What a person says at an approval is given once, to the working agent</td><td>Kept for the whole step, for reviewers too</td><td>A later round could undo it, or a reviewer fail the work for it</td><td><span class="new">Agreed</span></td></tr>
+      <tr><td>4</td><td>What happened is in two places, with a person's answers after newer findings, and what to fix in the middle. A reviewer's task comes first, and the work is in two places</td><td>For both: the background, one history in order, then what to do</td><td>The order was confusing</td><td><span class="new">Built</span></td></tr>
+      <tr><td>5</td><td>What a person says at an approval is given once, to the working agent</td><td>Kept for the whole step, for reviewers too</td><td>A later round could undo it, or a reviewer fail the work for it</td><td><span class="new">Built</span></td></tr>
     </tbody>
   </table></div>
   <p class="note"><b>Thought about, and not done:</b> a reply at an approval going on in the same session, with only the reply. Approvals stay as they are: a new session each time, which uses up a round. To talk with an agent, have the loop's prompt tell it to ask: answers do go on in the same session.</p>
@@ -407,7 +404,7 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
   <h2><span class="stage">11</span>The code</h2>
   <p class="sub">What belongs to a step or a gate is in its own file: how it runs, and what it says.</p>
   <div class="scroll"><table>
-    <thead><tr><th>In engine/src</th><th>What it has</th><th>Today</th></tr></thead>
+    <thead><tr><th>In engine/src</th><th>What it has</th><th>Before</th></tr></thead>
     <tbody>
       <tr><th><code>work.ts</code></th><td>The worker's prompts, the facts about its role, and its reply form</td><td><code>run-goal.ts</code></td></tr>
       <tr><th><code>gates/check.ts</code></th><td>Runs the command. Says what to do now when it fails</td><td><code>run-goal.ts</code></td></tr>
@@ -419,21 +416,21 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
   </table></div>
   <div class="two" style="margin-top:18px">
     <div class="card"><h3>A gate</h3>
-<pre>// each gate's file has these two
-judge(gate, step, engine): Promise&lt;Verdict>
+<pre>// each gate's file has these: GateKind
+judge(gate, run): Promise&lt;Verdict>
 whatToDo(findings): string
+fromPerson?: true
 
-// what the engine lets a gate do
-engine: { runCommand, runAgent, askPerson,
-          changes, resetTo, commit, emit }
+// what the engine does for it: GateRun
+run: { objective, step, current, path, worktree,
+       runCommand, runAgent, askQuestion,
+       askPerson, approve, commit, emit }
 
-// what a gate gives back
-Verdict: { passed: true }
-       | { passed: false, from: "gate" | "person",
-           findings }</pre></div>
+// what it gives back
+Verdict: { passed, findings }</pre></div>
     <div class="card"><h3>How they fit</h3><ul>
       <li><b>A gate gives only “What to do now”.</b> The step puts the worker's prompt together, so its layout is in one place.</li>
-      <li><b>From a person or not:</b> a person's words are kept for the whole step, for the worker and reviewers. What a check or reviewer found is only for the next round.</li>
+      <li><b><code>fromPerson</code>:</b> a person's words are kept for the whole step, for the worker and reviewers. What a check or reviewer found is only for the next round.</li>
       <li><b>A new gate</b> is a file here, its fields in the goal format, and its part of the board's form. <code>run-goal.ts</code> only gets it added to a list.</li>
       <li><b>Saved as facts, not text:</b> which gate sent the work back, and what it found. Progress saved the old way is still read.</li>
       <li><b>Plain functions:</b> no classes, templates or plugins. There's one kind of step, so nothing is made for others yet.</li>

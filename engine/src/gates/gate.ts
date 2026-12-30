@@ -9,7 +9,9 @@ import type { Approval, ApprovalRequest } from "./approval.ts";
 
 export interface GateKind<G extends Gate> {
   judge(gate: G, run: GateRun): Promise<Verdict>;
-  /** What the worker is told in the next round, when this gate sent the work back. */
+  /** Its findings are a person's words, so agents are told them for the rest of the step. Others' are only for the next round: they look again. */
+  fromPerson?: true;
+  /** What the worker is told to do in the next round, when this gate sent the work back. */
   whatToDo(findings: string): string;
 }
 

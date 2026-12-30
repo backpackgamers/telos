@@ -31,5 +31,6 @@ export const approval: GateKind<Extract<Gate, { type: "approval" }>> = {
     return { passed: answer.approved, findings: answer.approved ? "" : feedback || "It was sent back without saying why." };
   },
 
-  whatToDo: (findings) => `## A person's feedback\n\n${findings}`,
+  fromPerson: true,
+  whatToDo: () => "Go on from the last thing the person said.", // it's the last of the history
 };

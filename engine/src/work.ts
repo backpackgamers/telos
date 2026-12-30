@@ -1,7 +1,7 @@
 // What the agent doing a step's work is told, and the form it replies in.
-import { answersSection, field, QUESTION_FIELD, quote, SHARED_RULES } from "./prompt-parts.ts";
+import { field, historyText, QUESTION_FIELD, SHARED_RULES } from "./prompt-parts.ts";
 import type { RunResult } from "./runner.ts";
-import type { StepState } from "./state.ts";
+import type { History } from "./state.ts";
 
 /** What a worker ends with. */
 export const WORK_FORM = {
@@ -29,27 +29,27 @@ export interface WorkFacts {
   objective: string;
   /** What the step asks. */
   task: string;
+  /** The agent's key in the goal. */
+  agent: string;
+  history: History;
   /** From the gate that sent the last round's work back. Missing in the first round. */
   whatToDo: string | undefined;
-  /** What the worker replied in the last round. */
-  lastReply: string;
-  answers: StepState["answers"];
-  /** This round's work was started, and cut off. */
+  /** This round's work was started, and stopped: it was cut off, or its session was lost after a question. */
   partway: boolean;
 }
 
-export function workPrompt({ objective, task, whatToDo, lastReply, answers, partway }: WorkFacts): string {
+/** What it's for, what happened, and last, what to do now. */
+export function workPrompt({ objective, task, agent, history, whatToDo, partway }: WorkFacts): string {
+  const now = [
+    ...(whatToDo ? [whatToDo] : []),
+    ...(partway ? ["You stopped partway. Anything you changed is in this folder: check it, and go on from there."] : []),
+  ];
   return [
     `# The goal\n\n${objective}`,
     `# Your task\n\n${task}`,
-    ...(whatToDo
-      ? [
-          `# Your task so far\n\nYou worked on this in an earlier round, and any files from it are in this folder. It wasn't accepted yet. Fix what's below.`,
-          `## What you replied then\n\n${quote(lastReply)}`,
-          whatToDo,
-        ]
+    ...(history.length > 0
+      ? [`# Your work so far\n\nYou've worked on this before, and any files from it are in this folder.\n\n${historyText(history, "worker", { you: agent, worker: agent })}`]
       : []),
-    ...answersSection(answers),
-    ...(partway ? ["An earlier run on this stopped partway. Anything it changed is in this folder: check it, and go on from there."] : []),
+    ...(now.length > 0 ? ["# What to do now", ...now] : []),
   ].join("\n\n");
 }

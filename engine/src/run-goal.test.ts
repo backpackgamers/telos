@@ -260,7 +260,7 @@ describe("gates", () => {
     expect(result.status).toBe("passed");
     expect(requests.map((r) => r.name)).toEqual(["coder", "coder", "reviewer"]);
     expect(requests[0]?.request.prompt).not.toContain("so far");
-    expect(requests[1]?.request.prompt).toMatch(/The objective\.[^]*Do it\.[^]*The check's output[^]*a is wrong\n\(exit code 1\)/);
+    expect(requests[1]?.request.prompt).toMatch(/The objective\.[^]*Do it\.[^]*What to do now\n\nA check failed\. Fix this:[^]*a is wrong\n\(exit code 1\)/);
   });
 
   it("throw away what a check writes, but not what git ignores", async () => {
@@ -290,7 +290,7 @@ describe("gates", () => {
     });
     expect(result.status).toBe("passed");
     expect(requests[1]?.request.prompt).toContain("> 8 x 9 = 71\n> \n> Done.");
-    expect(requests[2]?.request.prompt).toMatch(/What you replied then\n\n> 8 x 9 = 71[^]*Count again\./);
+    expect(requests[2]?.request.prompt).toMatch(/You finished, and said:\n\n> 8 x 9 = 71[^]*Count again\./);
   });
 
   it("don't count a review that changed the work, and undo it", async () => {
@@ -336,9 +336,24 @@ describe("gates", () => {
       { round: 1, summary: "coder 1", changes: ["A\t1.txt"] },
       { round: 2, summary: "coder 2", changes: ["A\t1.txt", "A\t2.txt"] },
     ]);
-    expect(requests[1]?.request.prompt).toContain("## A person's feedback\n\nShorter.");
+    expect(requests[1]?.request.prompt).toMatch(/> coder 1\n\nA person replied: Shorter\.\n\n# What to do now\n\nGo on from the last thing/);
     expect(log().at(-1)).toBe("g: s1, round 2, changed during approval");
   });
+});
+
+it("tells reviewers and later rounds what a person said at an approval, but only the next round what a reviewer found", async () => {
+  const { result, requests } = await run(
+    goal([{ gates: [approval, review] }], { guardrails: { maxRounds: 5, maxTokens: 1000, maxMinutes: 5 } }),
+    { reviewer: (_, n) => (n < 3 ? fail(`Finding ${n}.`) : pass) },
+    { approve: async ({ round }) => (round === 1 ? { approved: false, feedback: "Shorter." } : { approved: true }) },
+  );
+  expect(result.status).toBe("passed");
+  const prompts = requests.map((r) => r.request.prompt);
+  expect(requests.map((r) => r.name)).toEqual(["coder", "coder", "reviewer", "coder", "reviewer", "coder", "reviewer"]);
+  for (const prompt of prompts.slice(1)) expect(prompt).toMatch(/> coder 1\n\nA person replied: Shorter\./);
+  expect(prompts[5]).toContain("Finding 2.");
+  expect(prompts[5]).not.toContain("Finding 1.");
+  expect(prompts[5]).not.toContain("> coder 2"); // only its last reply, besides the one sent back by a person
 });
 
 describe("questions", () => {
@@ -361,9 +376,9 @@ describe("questions", () => {
     expect(log()).toEqual(["g: s1, round 1 (unfinished)", "g: s1, round 1", "g: s2, round 1"]);
 
     const [first, second, reviewer, nextStep] = requests.map((r) => r.request.prompt);
-    expect(first).not.toContain("Decided by a person");
-    expect(second).toMatch(/> Dash or underscore\?\n\nThe answer: Underscore\.[^]*stopped partway/);
-    expect(reviewer).toContain("The answer: Underscore."); // or it might reject it
+    expect(first).not.toContain("so far");
+    expect(second).toMatch(/> Dash or underscore\?\n\nA person answered: Underscore\.[^]*stopped partway/);
+    expect(reviewer).toContain("A person answered: Underscore."); // or it might reject it
     expect(reviewer).toContain("> Done.");
     expect(nextStep).not.toContain("Underscore"); // steps don't share context
   });
@@ -375,7 +390,7 @@ describe("questions", () => {
       { answer: async () => "This." },
     );
     expect(requests.map((r) => r.name)).toEqual(["coder", "coder", "reviewer", "coder", "reviewer"]);
-    expect(requests[3]?.request.prompt).toContain("The answer: This.");
+    expect(requests[3]?.request.prompt).toContain("A person answered: This.");
     expect(requests[3]?.request.prompt).not.toContain("stopped partway");
   });
 
@@ -387,7 +402,7 @@ describe("questions", () => {
     );
     expect(result.status).toBe("passed");
     expect(requests.map((r) => r.name)).toEqual(["coder", "reviewer", "reviewer"]);
-    expect(requests[2]?.request.prompt).toContain("The answer: (No answer. Use your own judgment.)");
+    expect(requests[2]?.request.prompt).toContain("A person answered: (No answer. Use your own judgment.)");
   });
 
   describe("with a vendor that can reopen sessions", () => {
@@ -473,7 +488,7 @@ describe("questions", () => {
       );
       expect(result.status).toBe("passed");
       expect(sessions).toEqual([undefined, 1, undefined]);
-      expect(prompts[2]).toMatch(/# The goal[^]*The answer: This\.[^]*stopped partway/);
+      expect(prompts[2]).toMatch(/# The goal[^]*A person answered: This\.[^]*stopped partway/);
       expect(kept).toEqual([]);
       expect(events.flatMap((e) => (e.type === "agent_finished" ? [e.sessionLost] : []))).toEqual([true, undefined]);
       expect(lives).toEqual(["started paused resumed finished", "started finished"]);

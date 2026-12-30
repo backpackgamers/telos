@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import { whatToDo } from "./gates/index.ts";
+import { withReply } from "./prompt-parts.ts";
+import type { History } from "./state.ts";
 import { workPrompt, workRules, type WorkFacts } from "./work.ts";
 
-const first: WorkFacts = { objective: "Export the report.", task: "Do what the objective says.", whatToDo: undefined, lastReply: "", answers: [], partway: false };
+const first: WorkFacts = { objective: "Export the report.", task: "Do what the objective says.", agent: "coder", history: [], whatToDo: undefined, partway: false };
 
 it("tells a worker its goal and task", () => {
   expect(workPrompt(first)).toBe(`# The goal
@@ -25,29 +27,65 @@ What a person says during the goal wins over the task, and the latest wins over 
   expect(workRules({ committed: false })).not.toContain("commit");
 });
 
-it("tells it what happened, and what to do now, when its work was sent back", () => {
-  const answers = [{ agent: "coder", question: "Commas?", answer: "Semicolons." }];
-  const prompt = workPrompt({ ...first, whatToDo: whatToDo({ gate: "review", findings: "Quote them." }), lastReply: "Done.\nTested.", answers, partway: true });
-  expect(prompt.slice(prompt.indexOf("# Your task so far"))).toBe(`# Your task so far
+it("tells it what happened in order, and last what to do now, when its work was sent back", () => {
+  const history: History = [
+    { agent: "coder", question: "Commas?", answer: "Semicolons." },
+    { reply: "Done.\nTested." },
+    { sentBack: "Next to Print." },
+    { reply: "Moved it." },
+    { agent: "reviewer", question: "Is it urgent?", answer: "No." },
+  ];
+  const prompt = workPrompt({ ...first, history, whatToDo: whatToDo({ gate: "review", findings: "Quote them." }) });
+  expect(prompt.slice(prompt.indexOf("# Your work so far"))).toBe(`# Your work so far
 
-You worked on this in an earlier round, and any files from it are in this folder. It wasn't accepted yet. Fix what's below.
+You've worked on this before, and any files from it are in this folder.
 
-## What you replied then
+You asked:
+
+> Commas?
+
+A person answered: Semicolons.
+
+You finished, and said:
 
 > Done.
 > Tested.
 
-## The reviewer's findings
+A person replied: Next to Print.
 
-Quote them.
+You finished, and said:
 
-# Decided by a person
+> Moved it.
 
-"coder" asked:
+A reviewer asked:
 
-> Commas?
+> Is it urgent?
 
-The answer: Semicolons.
+A person answered: No.
 
-An earlier run on this stopped partway. Anything it changed is in this folder: check it, and go on from there.`);
+# What to do now
+
+A reviewer didn't accept the work. Fix this:
+
+Quote them.`);
+});
+
+it("says what to do now for each way the work can come back", () => {
+  const now = (facts: Partial<WorkFacts>) => workPrompt({ ...first, history: [{ reply: "Done." }], ...facts }).split("# What to do now\n\n")[1];
+  expect(now({ whatToDo: whatToDo({ gate: "check", findings: "`x` failed:\n\nno" }) })).toBe("A check failed. Fix this:\n\n`x` failed:\n\nno");
+  expect(now({ whatToDo: whatToDo({ gate: "approval", findings: "Let's do more." }) })).toBe("Go on from the last thing the person said.");
+  const stopped = "You stopped partway. Anything you changed is in this folder: check it, and go on from there.";
+  expect(now({ partway: true })).toBe(stopped);
+  expect(now({ whatToDo: "Fix this.", partway: true })).toBe(`Fix this.\n\n${stopped}`);
+});
+
+it("keeps the replies a person sent back, and the last", () => {
+  const first = withReply([], "1");
+  expect(first).toEqual([{ reply: "1" }]);
+  expect(withReply(first, "2")).toEqual([{ reply: "2" }]); // a check or reviewer sent it back
+  const asked = { agent: "reviewer", question: "?", answer: "!" };
+  const sentBack = [...first, asked, { sentBack: "No." }];
+  expect(withReply(sentBack, "2")).toEqual([...sentBack, { reply: "2" }]);
+  expect(withReply([...first, asked], "2")).toEqual([asked, { reply: "2" }]);
+  expect(withReply(withReply(sentBack, "2"), "3")).toEqual([...sentBack, { reply: "3" }]);
 });

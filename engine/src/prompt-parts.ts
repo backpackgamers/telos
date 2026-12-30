@@ -4,16 +4,28 @@ import path from "node:path";
 import { FRONTMATTER } from "./agent-file.ts";
 import type { ResolvedAgent, ResolvedSkill } from "./resolve-goal.ts";
 import { skillFolder, type RunRequest, type RunResult } from "./runner.ts";
-import type { StepState } from "./state.ts";
+import type { History } from "./state.ts";
 
 /** So another agent can tell where the text starts and ends, and doesn't take it as its own instructions. */
 export const quote = (text: string): string => (text.trim() || "(It said nothing.)").replace(/^/gm, "> ");
 
-/** A person's answers in this step, for everyone who works on it. */
-export function answersSection(answers: StepState["answers"]): string[] {
-  if (answers.length === 0) return [];
-  const each = answers.map((a) => `"${a.agent}" asked:\n\n${quote(a.question)}\n\nThe answer: ${a.answer}`);
-  return [`# Decided by a person\n\n${each.join("\n\n")}`];
+/** The step so far, as a worker or a reviewer is told it. `you` and `worker` are agents' keys in the goal. */
+export function historyText(history: History, role: "worker" | "reviewer", { you, worker }: { you: string; worker: string }): string {
+  const asker = (agent: string) => (agent === you ? "You" : agent === worker ? "The worker" : "A reviewer");
+  return history
+    .map((entry) => {
+      if ("question" in entry) return `${asker(entry.agent)} asked:\n\n${quote(entry.question)}\n\nA person answered: ${entry.answer}`;
+      if ("reply" in entry) return `${role === "worker" ? "You" : "The worker"} finished, and said:\n\n${quote(entry.reply)}`;
+      return `A person replied: ${entry.sentBack}`;
+    })
+    .join("\n\n");
+}
+
+/** The history once the worker finished again. Its last reply goes, unless a person sent that back: what they said is about it. */
+export function withReply(history: History, reply: string): History {
+  const last = history.findLastIndex((entry) => "reply" in entry);
+  const answered = history.slice(last + 1).some((entry) => "sentBack" in entry);
+  return [...history.filter((_, i) => i !== last || answered), { reply }];
 }
 
 /** For an agent that goes on in the session where it asked. */

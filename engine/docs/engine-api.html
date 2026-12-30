@@ -749,7 +749,7 @@ const result = await runGoal(resolved.goal, {
       <span class="hl save">  "filesDir": "…/agent-runs/build-1-work"</span>
       <span class="hl save">}</span>
     },
-    "answers": [],                                 <i class="n">10</i>
+    "history": [],                                 <i class="n">10</i>
     "passedGates": [],                             <i class="n">11</i>
   },
   "tokens": { "input": …, "output": …,             <i class="n">12</i>
@@ -767,7 +767,7 @@ const result = await runGoal(resolved.goal, {
       <li><b>Saved before asking.</b> Resuming asks this again.</li>
       <li><b>The runner's own</b> session data, opaque to the engine: such as Claude Code's session id. After the answer, the same session is reopened.</li>
       <li><b>Checks before reopening:</b> if what the agent would be told has changed, or its folder is gone, it starts a new session instead.</li>
-      <li><b>Answers</b> so far in this step, given to later agents in the step.</li>
+      <li><b>What happened so far</b> in this step, for the agents that come later in it: what a person answered or sent back, and the builder's replies that this was about.</li>
       <li><b>Gates that passed</b> this round, and <code>judged</code>, the commit they passed, once there is one: resuming skips them only if the work is still that commit.</li>
       <li><b>What's been used,</b> so limits count it after resuming. <code>minutes</code> leaves out time spent waiting for a person.</li>
     </ol>
