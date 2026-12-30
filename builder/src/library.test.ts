@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { parseGoal } from "@telos/engine";
+import { parseGoal, type RunnerStatus } from "@telos/engine";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   addStarterSet,
@@ -16,7 +16,7 @@ import {
   newTeam,
   readLibrary,
   saveLibraryFile,
-  starterRunners,
+  starterFor,
   starterSet,
 } from "./index.ts";
 
@@ -43,7 +43,6 @@ it("is empty when it isn't there", async () => {
 });
 
 it("has a starter set that builds a goal", async () => {
-  expect(starterRunners).toContain("claude-code");
   expect(await addStarterSet(dir, "claude-code")).toEqual(["agents/coder", "agents/reviewer", "loops/approve-only", "loops/build-and-approve", "loops/build-and-review", "loops/reproduce-and-fix"]);
   const library = await readLibrary(dir);
   expect(library.agents.map((a) => [a.name, a.problems])).toEqual([["coder", []], ["reviewer", []]]);
@@ -73,6 +72,19 @@ it("has models that the plan has, in the starter set and for new agents", () => 
   expect(models(["auto", "something-else"])).toEqual(["auto", "auto"]);
   expect(models()).toEqual(["claude-sonnet-5.5", "claude-opus-5.5"]);
   expect(libraryTemplates("copilot", ["claude-sonnet-5"]).agents).toContain("model: claude-sonnet-5\n");
+});
+
+it("starts new agents on the first vendor that's ready, or else the first there is", () => {
+  const git = { state: "ready" as const, version: "2", name: "t", email: "t@example.com" };
+  const setup = (copilot: RunnerStatus) => ({ git, ok: true, runners: { "claude-code": { state: "signed_out" as const }, copilot } });
+  const both = ["claude-code", "copilot"];
+  expect(starterFor(both, undefined)).toEqual(["claude-code"]);
+  expect(starterFor(both, setup({ state: "ready", models: ["auto"] }))).toEqual(["copilot", ["auto"]]);
+  // It may have others, so none is ruled out.
+  expect(starterFor(both, setup({ state: "ready", models: ["auto"], moreModels: true }))).toEqual(["copilot"]);
+  expect(starterFor(both, setup({ state: "signed_out" }))).toEqual(["claude-code"]);
+  expect(starterFor(["new-vendor", "copilot"], undefined)).toEqual(["copilot"]);
+  expect(starterFor(["new-vendor"], undefined)).toEqual(["new-vendor"]);
 });
 
 it("keeps what's there when the starter set is added again", async () => {

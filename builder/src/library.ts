@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parseFile, type FileResult } from "@telos/engine";
+import { parseFile, type FileResult, type Setup } from "@telos/engine";
 import { stringify } from "yaml";
 import { parseAgentFile } from "./agent-file.ts";
 import { LOOP, PROJECT, type AgentFile, type LoopFile } from "./sources.ts";
@@ -159,7 +159,18 @@ const STARTER_MODELS: Record<string, { coder: string[]; reviewer: string[] }> = 
 const pick = (models: string[], has: string[] | undefined) => (has ? (models.find((m) => has.includes(m)) ?? models.at(-1)!) : models[0]!);
 
 /** Runners the starter set has models for. */
-export const starterRunners = Object.keys(STARTER_MODELS);
+const starterRunners = Object.keys(STARTER_MODELS);
+
+/**
+ * What new agents start with, for `starterSet` and `libraryTemplates`: the first of `runners`
+ * that's ready, as far as `setup` says, and every model it has here, if that's known.
+ */
+export function starterFor(runners: string[], setup: Setup | undefined): [runner: string, has?: string[]] {
+  const known = runners.filter((r) => starterRunners.includes(r));
+  const runner = known.find((r) => setup?.runners[r]?.state === "ready") ?? known[0] ?? runners[0]!;
+  const { models, moreModels } = setup?.runners[runner] ?? {};
+  return models && !moreModels ? [runner, models] : [runner];
+}
 
 const STARTER = path.join(import.meta.dirname, "../starter");
 

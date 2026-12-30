@@ -69,7 +69,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   agent files and loops that the board keeps. Building looks nothing up in it: the board
   writes a team with `newTeam`, naming each agent's file from `libraryAgent`, and gives the
   loop's from `libraryLoop`. `libraryTemplates(runner)` is what a new agent or loop starts
-  as. The starter set is the files in `starter/`: add one there and it's in the set. Its
+  as. `starterFor` picks the runner, and says which models it has here.
+  The starter set is the files in `starter/`: add one there and it's in the set. Its
   agents get the runner's name and a model of its when they're added.
 - **New projects:** `inspectProjectFolder` says what's at a folder, with the test and setup
   commands its files are sure about. `prepareProject({ folder, git?, create?, test?, setup? })`

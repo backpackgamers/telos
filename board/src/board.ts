@@ -33,7 +33,7 @@ import {
   saveLibraryFile,
   limitProblems,
   setLimits,
-  starterRunners,
+  starterFor,
   moveToBranch,
   switchProject,
   type Library,
@@ -339,17 +339,9 @@ export class Board {
     return (this.#checked = await checkSetup(this.#options.runners));
   }
 
-  /** The runner for new agents, the first that's ready, and every model it has here, if it says. */
+  /** What new agents start with: see `starterFor`. */
   #starter(setup: Setup | undefined): [runner: string, models?: string[]] {
-    const runners = this.#runners().filter((r) => starterRunners.includes(r));
-    const runner = runners.find((r) => setup?.runners[r]?.state === "ready") ?? runners[0] ?? this.#runners()[0]!;
-    const { models, moreModels } = setup?.runners[runner] ?? {};
-    return models && !moreModels ? [runner, models] : [runner];
-  }
-
-  /** The runners agents can name here. */
-  #runners(): string[] {
-    return this.#options.runners ? Object.keys(this.#options.runners) : supportedRunners();
+    return starterFor(this.#options.runners ? Object.keys(this.#options.runners) : supportedRunners(), setup);
   }
 
   async #libraryDir(): Promise<string> {
