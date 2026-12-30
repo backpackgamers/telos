@@ -638,10 +638,5 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
     To decide: whether a change that isn't allowed is sent back as a finding, which is suggested,
     is undone, or fails the goal, as a reviewer's does.
 
-**What agents are told** ([prompts.html](../engine/docs/prompts.html) is the design, and lists every change from today):
-3. **Loops people already have** need the lines on when to ask a person, and for reviewers to
-   check what the worker says it did, which telos used to say itself. Ask first, since telos
-   doesn't rewrite them. [prompts.html](../engine/docs/prompts.html) has what changed and why.
-
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.
