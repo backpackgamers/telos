@@ -4,11 +4,11 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
-import type { LibraryKind, LimitChanges } from "@telos/builder";
+import type { Choice, LibraryKind, LimitChanges } from "@telos/builder";
 import type { Approval } from "@telos/engine";
 import type { Board, Choices, Done, GoalDetail, Update } from "./board.ts";
 import { foldersIn } from "./folders.ts";
-import type { Place, Choice } from "./store.ts";
+import type { Place } from "./store.ts";
 
 export interface ServerOptions {
   /** The page, as Vite builds it. Absolute. */

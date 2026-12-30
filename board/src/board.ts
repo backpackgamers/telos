@@ -8,19 +8,14 @@ import path from "node:path";
 import {
   addStarterSet,
   buildErrorText,
-  buildGoal,
+  buildChosen,
   checkPlugins,
   checkProject,
   deleteLibraryFile,
   deleteProjectBranch,
-  goalName,
   inspectProjectFolder,
-  isAgentName,
-  libraryAgent,
   libraryDir,
-  libraryLoop,
   libraryTemplates,
-  newTeam,
   prepareProject,
   projectBranches,
   projectChanges,
@@ -37,6 +32,7 @@ import {
   starterFor,
   moveToBranch,
   switchProject,
+  type Choice,
   type Library,
   type LibraryKind,
   type LimitChanges,
@@ -53,7 +49,6 @@ import {
   resolveGoal,
   runGoal,
   checkStart,
-
   countedTokens,
   summarize,
   supportedRunners,
@@ -67,12 +62,12 @@ import {
 } from "@telos/engine";
 import { branchChanges, branchStates, changesBetween, firstCommit, hasBranch, isMerged, mergeBranch, pushBranch, unmergedInto, Worktree, type BranchChanges, type FileChange, type FirstCommit } from "@telos/git";
 
-export type { PluginInfo, ProjectBranches } from "@telos/builder";
+export type { Choice, PluginInfo, ProjectBranches } from "@telos/builder";
 export type { BranchChanges, FileChange } from "@telos/git";
 import { HAS_TERMINAL, openFolder, type OpenIn } from "./open.ts";
-import type { Backup, FoundRow, GoalRow, Outcome, Place, ProjectRow, Choice, Settings, Store } from "./store.ts";
+import type { Backup, FoundRow, GoalRow, Outcome, Place, ProjectRow, Settings, Store } from "./store.ts";
 
-export type { Backup, FoundText, Place, Choice } from "./store.ts";
+export type { Backup, FoundText, Place } from "./store.ts";
 
 export interface BoardOptions {
   store: Store;
@@ -1048,41 +1043,17 @@ export class Board {
     const project = store.project(row.projectId)!;
     const problems = this.#problems(row);
     if (problems.length > 0) return { ok: false, errors: problems };
-    const name = await goalName(row.title, { text: project.yaml, dir: project.folder }, store.goalNames(project.id));
-    // The loop and the library's agents go in by path.
-    const library = await this.#libraryDir();
-    // Each role's agent by its path: the builder reads them, and copies them in.
-    const roles: Record<string, string> = {};
-    let loop: string;
-    try {
-      if ("repo" in row.loop!) {
-        const { repo } = row.loop;
-        const parts = await this.repoParts(project.id);
-        if (!parts.ok) return parts;
-        const there = parts.loops.find((l) => l.name === repo);
-        if (!there) throw new Error(`there's no loop "${repo}" in the repo's .telos/loops`);
-        loop = there.file;
-      } else loop = libraryLoop(library, row.loop!.library);
-      for (const [role, choice] of Object.entries(row.roles)) {
-        // A repo agent goes in by its name, so it mustn't read as a path.
-        if ("repo" in choice && !isAgentName(choice.repo)) throw new Error(`"${choice.repo}" isn't a repo agent's name`);
-        roles[role] = "library" in choice ? libraryAgent(library, choice.library) : choice.repo;
-      }
-    } catch (error) {
-      return { ok: false, errors: [(error as Error).message] };
-    }
-    const built = await buildGoal({
+    const built = await buildChosen({
       project: { text: project.yaml, dir: project.folder, name: `the project "${project.name}"` },
-      team: { text: newTeam(roles), name: "the goal's team" },
-      loop: { file: loop },
-      name,
-      objective: { text: row.objective },
-      goalDir: project.folder,
+      library: await this.#libraryDir(),
+      title: row.title,
+      used: store.goalNames(project.id),
+      objective: row.objective,
+      loop: row.loop!,
+      roles: row.roles,
+      limits: row.limits,
     });
-    if (!built.ok) return { ok: false, errors: built.errors.map((e) => buildErrorText(e, path.basename)) };
-    const limited = setLimits(built.text, row.limits ?? {});
-    if (!limited.ok) return limited;
-    return { ok: true, text: limited.text, name, goalDir: project.folder };
+    return built.ok ? { ...built, goalDir: project.folder } : built;
   }
 
   async #resolve(text: string, goalDir: string, resume: ReturnType<Store["progress"]>) {

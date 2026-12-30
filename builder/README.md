@@ -66,12 +66,14 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
   import them, from `@telos/builder/agent-edit`. `loopSteps`, `editStep`, `editGate` and the
   others in `@telos/builder/loop-edit` do the same for a loop.
 - **The library** (`readLibrary`, `saveLibraryFile`, `addStarterSet`) is a folder of
-  agent files and loops that the board keeps. Building looks nothing up in it: the board
-  writes a team with `newTeam`, naming each agent's file from `libraryAgent`, and gives the
-  loop's from `libraryLoop`. `libraryTemplates(runner)` is what a new agent or loop starts
+  agent files and loops that the board keeps. `buildGoal` looks nothing up in it.
+  `libraryTemplates(runner)` is what a new agent or loop starts
   as. `starterFor` picks the runner, and says which models it has here.
   The starter set is the files in `starter/`: add one there and it's in the set. Its
   agents get the runner's name and a model of its when they're added.
+- **From what a person chose:** `buildChosen` takes a title, a loop, an agent for each role
+  and any limits, as the board has them. Each loop and agent is `{ library: name }` or
+  `{ repo: name }`. It finds them, writes the team, and gives the goal file and its name.
 - **New projects:** `inspectProjectFolder` says what's at a folder, with the test and setup
   commands its files are sure about. `prepareProject({ folder, git?, create?, test?, setup? })`
   gets it ready and gives the project's YAML: with git, each goal gets a worktree, so a folder
@@ -94,8 +96,8 @@ The files' fields are in [`project.yaml`](../docs/templates/project.yaml),
 - **Paths** start from the folder of the file they're in, and are rewritten to start from
   `goalDir`. Absolute ones stay as they are.
 - **The branch** is `goals/<name>`. To use another, change it in the built goal.
-  `goalName(title, project, used)` makes a name from a title, such as `limit-logins`, with
-  a number on the end if `used` has it, or the project's repo has its branch.
+  `buildChosen` makes the name from a title, such as `limit-logins`, with a number on the
+  end if another goal has it, or the project's repo has its branch.
 - **Errors** have a file, a line and a path where they're known. `buildErrorText` says
   one on a line, the same way for the board and the `telos` command.
 - **Comments** in the shared files aren't copied.

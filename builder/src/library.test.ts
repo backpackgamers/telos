@@ -9,16 +9,14 @@ import {
   checkLibraryFile,
   checkProject,
   deleteLibraryFile,
-  libraryAgent,
-  libraryLoop,
   libraryTemplates,
   newProject,
-  newTeam,
   readLibrary,
   saveLibraryFile,
   starterFor,
   starterSet,
 } from "./index.ts";
+import { libraryAgent, libraryLoop, newTeam } from "./library.ts";
 
 let dir: string;
 const at = (...parts: string[]) => path.join(dir, ...parts);

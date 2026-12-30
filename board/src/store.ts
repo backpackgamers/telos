@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { GoalEvent, GoalResult, GoalState } from "@telos/engine";
-import type { LimitChanges } from "@telos/builder";
+import type { Choice, LimitChanges } from "@telos/builder";
 
 /** How a goal ended: the engine's result, or why it couldn't start. */
 export type Outcome = Pick<GoalResult, "status"> & Partial<Omit<GoalResult, "status">>;
@@ -25,9 +25,6 @@ export interface ProjectRow {
  * one that has come to rest. Without one, its column follows from what it does.
  */
 export type Place = "backlog" | "ready" | "stopped" | "complete";
-
-/** An agent or a loop: one of the library's, by its file's name, or one of the project repo's. */
-export type Choice = { library: string } | { repo: string };
 
 export interface GoalRow {
   id: string;
