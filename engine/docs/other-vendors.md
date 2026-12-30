@@ -51,7 +51,7 @@ would follow the same rules as Claude Code's.
 ## Where things are
 
 | | Claude Code | Codex | Copilot CLI |
-|---|---|---|---|---|
+|---|---|---|---|
 | Agents (read when a goal is built) | `.claude/agents/*.md` | `.codex/agents/*.toml` | `.github/agents/` (seen loaded), and `.claude/agents/` (its `copilot help config`, 1.0.129) |
 | Skills | `.claude/skills/` | `.agents/skills/` | `.github/skills/`, `.claude/skills/` or `.agents/skills/` |
 
@@ -131,7 +131,7 @@ Different where people see it:
    in `AGENTS.md`. (Copilot on its own reads `CLAUDE.md` too, and follows its imports:
    see "From another account's log". Its row could do the same.)
 4. **The repo's skills and agents.** Copilot's skills are in `.github/skills`, with
-   `.agents/skills` shared. Its agent files aren't read (optional); agents from the
+   `.agents/skills` shared. Its agent files are read from `.github/agents`; agents from the
    library work for both.
 5. **The shell.** On Windows, Copilot's is PowerShell, where Claude Code's is Git
    Bash, so instructions and skills that assume bash (`grep`, `cat`, `&&`) may not
@@ -742,7 +742,7 @@ sites), because two of the three vendors split them that way. From search summar
 2026-12-17, not yet checked against the vendors' docs:
 
 | | `search` | `fetch` | Limit to sites |
-|---|---|---|---|---|
+|---|---|---|---|
 | Claude Code | `WebSearch` | `WebFetch` | Fetching only (`WebFetch(domain:…)`) |
 | Copilot CLI | `web_search` (in its GitHub server: see above) | `web_fetch` | Fetching (`--allow-url`, which also covers `curl` and `wget`; `web_fetch` tried) |
 | Codex | `web_search` | The same tool (`open_page`) | None: `tools.web_search.allowed_domains` filters search results only (tried) |
@@ -794,7 +794,8 @@ reviews. Two things to know:
   2026-12-20 with real runs: under the Claude runner's flags, Claude Code loads no
   `CLAUDE.md` or `AGENTS.md`, at the repo or user level, and lists no skills.
   `--restricted` leaves out `CLAUDE.md` as well as settings, and the runner never
-  enables the `Skill` tool: an agent's skills are listed in its instructions by telos.
+  enables the `Skill` tool: telos gives an agent's own skills in full in its
+  instructions, and lists the ones it's offered.
   So telos gives them itself: every agent gets `AGENTS.md` and its vendor's
   `instructionsFile`, and, with the `skills` tool, the repo's skills. Codex loads
   `AGENTS.md` by itself: its runner must stop that, or its agents would get it twice.
@@ -819,10 +820,12 @@ answers through `runGoal`'s `answer` and `approve`. A runner therefore needs:
 - **Answers in a JSON schema** (`RunRequest.answerSchema`). Claude Code has
   `--json-schema`, Codex `--output-schema`. Copilot CLI 1.0.129 has none.
 - **No MCP servers.** The Claude runner passes `--strict-mcp-config`, so the user's
-  servers, a repo's `.mcp.json` and claude.ai connectors never load. Codex loads
-  `mcp_servers` from its config, and Copilot reportedly has GitHub's server built in.
-  Each runner must keep them out, or an agent gets tools its goal never granted.
-  Not confirmed how.
+  servers, a repo's `.mcp.json` and claude.ai connectors never load. The Copilot
+  runner passes `--disable-builtin-mcps`, unless the agent has `search`, which is in that
+  server: then `--available-tools` hides the rest. Its own `COPILOT_HOME` keeps the person's
+  servers out, and the repo's aren't trusted. Codex loads `mcp_servers` from its config:
+  see "Codex by its app-server". Each runner must keep them out, or an agent gets tools
+  its goal never granted.
 
 Servers that goals choose, such as a browser, aren't supported yet. When they are,
 every runner must limit an agent to the tools it was given on each server, or refuse.

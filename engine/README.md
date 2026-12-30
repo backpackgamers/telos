@@ -37,8 +37,8 @@ result.status; // passed | limit | stopped | needs_input | failed
 
 Run `pnpm check` in this folder for the type check and tests. `pnpm test:real` checks
 that the real Claude Code and Copilot CLIs enforce an agent's tools, and runs small goals
-from their file to a finished branch on each. It takes a minute or two and uses some Haiku and
-GPT-6 Luna tokens, so run it when `claude-*.ts`, `copilot-*.ts` or a CLI's version changes.
+from their file to a finished branch on each. It takes about three minutes and uses some Haiku
+and GPT-6 Luna tokens, so run it when `src/claude/`, `src/copilot/` or a CLI's version changes.
 
 ## `parseGoal`
 
@@ -208,7 +208,8 @@ fails ends the round, and its findings go to the next round's work. When all pas
 next step starts. Each run is a new session: it gets the objective, its prompt and, in
 a later round, its last reply, the findings, and everything a person said in the step. Reviewers get
 the agent's reply too, so work can be just an answer, and what a person said, so they don't fail work
-for it. [docs/prompts.html](docs/prompts.html) shows every prompt. **A later step gets only the files**, not earlier steps'
+for it. A review that passes has findings too, which say what the reviewer checked: they're for
+people, and no agent is given them. [docs/prompts.html](docs/prompts.html) shows every prompt. **A later step gets only the files**, not earlier steps'
 replies: have an agent write down what the next step needs.
 
 ### One worktree
