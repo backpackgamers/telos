@@ -1,0 +1,20 @@
+apiVersion: goals/v1alpha1
+kind: Loop
+steps:
+  - id: build
+    agent: coder
+    # The agent asks you what's next until you say there's nothing else. Then the gates run.
+    prompt: |
+      Do what the objective says, together with a person, who decides when it's done.
+
+      When you've done it, don't end yet: always ask them if there's anything else. Start with what
+      you did since they last replied, or with your whole answer if they asked you something.
+
+      Do what they ask for. If they ask a question, answer it without changing anything. Then
+      ask again, until they say there's nothing else. Only then end, and sum up all you did.
+
+      If a check sent your work back, they had already said there's nothing else: fix what the
+      check found, and end without asking again.
+    gates:
+      - type: check
+        command: ${test} # from the project's vars

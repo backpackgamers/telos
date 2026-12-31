@@ -41,7 +41,7 @@ it("is empty when it isn't there", async () => {
 });
 
 it("has a starter set that builds a goal", async () => {
-  expect(await addStarterSet(dir, "claude-code")).toEqual(["agents/coder", "agents/reviewer", "loops/approve-only", "loops/build-and-approve", "loops/build-and-review", "loops/reproduce-and-fix"]);
+  expect(await addStarterSet(dir, "claude-code")).toEqual(["agents/coder", "agents/reviewer", "loops/approve-only", "loops/build-and-approve", "loops/build-and-review", "loops/reproduce-and-fix", "loops/work-together"]);
   const library = await readLibrary(dir);
   expect(library.agents.map((a) => [a.name, a.problems])).toEqual([["coder", []], ["reviewer", []]]);
   expect(library.loops).toMatchObject([
@@ -49,6 +49,7 @@ it("has a starter set that builds a goal", async () => {
     { name: "build-and-approve", problems: [], roles: ["coder"] },
     { name: "build-and-review", problems: [], roles: ["coder", "reviewer"] },
     { name: "reproduce-and-fix", problems: [], roles: ["coder", "reviewer"] },
+    { name: "work-together", problems: [], roles: ["coder"] },
   ]);
 
   const built = await buildGoal({
@@ -87,7 +88,7 @@ it("starts new agents on the first vendor that's ready, or else the first there 
 
 it("keeps what's there when the starter set is added again", async () => {
   write("agents/coder.md", "mine");
-  expect(await addStarterSet(dir, "claude-code")).toEqual(["agents/reviewer", "loops/approve-only", "loops/build-and-approve", "loops/build-and-review", "loops/reproduce-and-fix"]);
+  expect(await addStarterSet(dir, "claude-code")).toEqual(["agents/reviewer", "loops/approve-only", "loops/build-and-approve", "loops/build-and-review", "loops/reproduce-and-fix", "loops/work-together"]);
   expect(readFileSync(at("agents/coder.md"), "utf8")).toBe("mine");
   expect(await addStarterSet(dir, "claude-code")).toEqual([]);
   expect(() => starterSet("other")).toThrow('there\'s no starter set for the runner "other"');

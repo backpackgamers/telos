@@ -72,7 +72,8 @@ it("starts new steps and reviews with when to ask a person, as the starter loops
   const [reviewing = "", whenToAskInstead = ""] = (added.gates[0] as { prompt: string }).prompt.split("\n\n");
   const checking = reviewing.slice(reviewing.indexOf(". ") + 2);
   const words = (text: string) => text.replace(/\s+/g, " ").trim();
-  for (const text of [libraryTemplates("claude-code").loops, ...Object.values(starterSet("copilot").loops)]) {
+  const { "work-together": _, ...loops } = starterSet("copilot").loops; // its agent always asks
+  for (const text of [libraryTemplates("claude-code").loops, ...Object.values(loops)]) {
     for (const step of steps(text)) {
       expect(words(step.prompt)).toContain(words(whenToAsk));
       for (const gate of step.gates) if (gate.type === "review") for (const line of [checking, whenToAskInstead]) expect(words(gate.prompt)).toContain(words(line));

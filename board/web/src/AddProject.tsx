@@ -226,7 +226,7 @@ export function StarterSet({ library, reload }: { library: Library; reload: () =
         <button className="btn small" onClick={add}>
           Add the starter set
         </button>
-        <span className="hint">A coder, a reviewer, and three loops, to change as you like: the reviewer judges the work in one, and you do in the others.</span>
+        <span className="hint">A coder, a reviewer, and loops to change as you like: in some the reviewer judges the work, in some you do, and in one you and the agent work on it together.</span>
       </div>
       <Errors errors={errors} />
     </div>
