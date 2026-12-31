@@ -58,8 +58,8 @@ function goal(steps: Partial<Step>[], changes: Partial<Goal> = {}): Goal {
 }
 
 type Act = (request: RunRequest, n: number) => Partial<RunResult> | void;
-const pass = { answer: { passed: true, findings: "" } };
-const fail = { answer: { passed: false, findings: "Wrong." } };
+const pass = { answer: { reply: "", outcome: "passed" } };
+const fail = { answer: { reply: "Wrong.", outcome: "failed" } };
 const cutOff: Partial<RunResult> = { status: "failed", error: "crashed" };
 
 /** Runs a goal, from `resume` if given. Saved states go through JSON, as they would in a file. */
@@ -131,7 +131,7 @@ it("goes back to waiting for a person, without redoing the work or the gates bef
 });
 
 it("asks an open question first, then goes on where it was asked", async () => {
-  const ask = (question: string) => ({ answer: { reply: "", question, passed: false, findings: "" } });
+  const ask = (question: string) => ({ answer: { reply: question, outcome: "question" } });
   const g = goal([{ gates: [countingCheck(), review] }]);
   const first = await run(g, { coder: () => ask("Which?") });
   expect(first.result.status).toBe("needs_input");

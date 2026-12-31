@@ -330,7 +330,7 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
   <div class="fns">
     <div class="fn wide" id="run"><div class="fsig"><span>run(request: RunRequest): Promise&lt;RunResult&gt;</span><span class="pill need">required</span></div><p class="what">Runs one agent once, from start to finish: one step's work, or one review. The request says which agent, what it's told, where to work, and the form its final answer must take. The result says how it ended and what it answered.</p><dl><dt>Called by</dt><dd><code>runGoal</code>: once for each step's work and each review, and again to go on after a person answers a question</dd><dt>Gets</dt><dd>A <a href="#t-request"><code>RunRequest</code></a></dd><dt>Calls back</dt><dd><code>request.onEvent(<a href="#t-event">RunEvent</a>)</code> while the agent works: what it says, the tools it uses, and its tokens</dd><dt>Returns</dt><dd>A <a href="#t-result"><code>RunResult</code></a> when the agent finishes, fails or is stopped. <b>Returns, doesn't throw:</b> a thrown error fails the whole goal</dd><dt>Example</dt><dd><pre class="ex">run({ agent: reviewer, instructions: […], prompt: "Judge the work…", cwd: "/work/tree",
       answerSchema: verdict, keepSession: true, onEvent, signal })
-  → { status: "done", text: "…", answer: { passed: true, findings: "Ran the tests…", question: "" },
+  → { status: "done", text: "…", answer: { reply: "Ran the tests…", outcome: "passed" },
       session: { id: "abc" }, tokens: { … }, denied: [] }</pre></dd><dt class="must">Runner must</dt><dd>Start the agent in <code>cwd</code> with only its tools, and nothing the vendor loads by itself; give it <a href="#helpers"><code>commonInstructions</code></a>; get its answer in <code>answerSchema</code>'s form; stop on <code>signal</code>, with everything it started</dd></dl></div>
     <div class="fn wide" id="status"><div class="fsig"><span>status?(): Promise&lt;RunnerStatus&gt;</span><span class="pill opt">optional</span></div><p class="what">Whether the vendor can run agents on this computer: is it installed, signed in, and on a plan that can? In that order: <code>state</code> is the first that's wrong.</p><dl><dt>Called by</dt><dd><code>checkSetup</code>, for the board and <code>telos doctor</code>, and <code>checkStart</code>, before a goal's first step</dd><dt>Returns</dt><dd><code>state</code>: <code>not_installed</code>, <code>signed_out</code>, <code>no_plan</code>, <code>unknown</code> or <code>ready</code>. Then what it knows: <code>problem</code> (what to do about it), <code>version</code>, <code>account</code>, <code>plan</code>, <code>models</code></dd><dt>Engine then</dt><dd>Refuses to start a goal that uses it, unless it's <code>ready</code> or <code>unknown</code>. With <code>models</code>, also one whose agent names another model. If <code>moreModels</code> says the list isn't complete, that's only a warning</dd><dt class="must">Vendor must</dt><dd>Use no tokens, take seconds at most, and say <code>unknown</code> when it can't tell</dd></dl></div>
     <div class="fn wide" id="limitsCost"><div class="fsig"><span>limitsCost?: true</span><span class="pill opt">optional</span></div><p class="what">Says the runner stops a run once it has cost <code>maxCostUsd</code>. A goal can set a limit in dollars, and not every vendor says what a run costs.</p><dl><dt>Read by</dt><dd><code>checkStart</code>, before a goal's first step</dd><dt>Engine then</dt><dd>Without it, refuses to start a goal that sets <code>maxCostUsd</code> and uses this vendor. With it, gives each run what's left as <code>RunRequest.maxCostUsd</code></dd><dt class="must">Vendor must</dt><dd>Leave it out if it can't keep to the limit. <code>maxTokens</code> works with every vendor</dd></dl></div>
@@ -406,16 +406,16 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
 <pre class="json">{
   "type": "object",
   "properties": {
-    "reply":    { "type": "string" },
-    "question": { "type": "string" }
+    "reply":   { "type": "string" },
+    "outcome": { "type": "string", "enum": ["done", "question"] }
   },
-  "required": ["reply", "question"],
+  "required": ["reply", "outcome"],
   "additionalProperties": false
 }</pre>
       <p>An answer</p>
 <pre class="json">{
-  "reply":    "Added the endpoint and its tests.",
-  "question": ""   <span class="c">// empty, unless it needs a person to go on</span>
+  "reply":   "Added the endpoint and its tests.",
+  "outcome": "done"   <span class="c">// or question: the reply asks a person something</span>
 }</pre>
       <ul><li>Without an <code>answer</code>, the engine takes <code>text</code> as the reply.</li></ul>
     </div>
@@ -425,20 +425,18 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
 <pre class="json">{
   "type": "object",
   "properties": {
-    "passed":   { "type": "boolean" },
-    "findings": { "type": "string" },
-    "question": { "type": "string" }
+    "reply":   { "type": "string" },
+    "outcome": { "type": "string", "enum": ["passed", "failed", "question"] }
   },
-  "required": ["passed", "findings", "question"],
+  "required": ["reply", "outcome"],
   "additionalProperties": false
 }</pre>
       <p>An answer</p>
 <pre class="json">{
-  "passed":   false,
-  "findings": "src/api.ts:12 doesn't check the id",   // if it passed: what it checked
-  "question": ""
+  "reply":   "src/api.ts:12 doesn't check the id",   // if it passed: what it checked
+  "outcome": "failed"
 }</pre>
-      <ul><li>Without <code>passed</code>, the goal fails: <i>the reviewer "reviewer" gave no verdict</i>.</li></ul>
+      <ul><li>If <code>outcome</code> is missing or something else, the goal fails: <i>the reviewer "reviewer" gave no verdict</i>.</li></ul>
     </div>
   </div>
 </section>
@@ -495,8 +493,8 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
       <tr><th><code>status: "failed"</code> · <code>error</code></th><td>Ends the goal, unless <code>sessionLost</code></td><td><code>GoalResult</code>: <code>failed</code>, message <i>the agent "builder" failed: &lt;error&gt;</i></td></tr>
       <tr><th><code>status: "stopped"</code></th><td>Ends the goal as its <code>signal</code> said</td><td><code>GoalResult</code>: <code>stopped</code>, or <code>limit</code></td></tr>
       <tr><th><code>answer.reply</code>, or <code>text</code></th><td>The work's reply: given to the reviewers, and to the next round with their findings</td><td><code>agent_finished.reply</code>; the approval's summary; <code>GoalResult.summary</code></td></tr>
-      <tr><th><code>answer.question</code></th><td>Keeps the session, and asks a person</td><td><code>agent_paused</code> (<code>agent_finished</code> without a session), <code>question_asked</code>, and <code>answer(QuestionRequest)</code></td></tr>
-      <tr><th><code>answer.passed</code> · <code>findings</code></th><td>The review's verdict. If it didn't pass, findings go to the next round; if it did, they say what the reviewer checked, for people</td><td><code>gate_finished</code></td></tr>
+      <tr><th><code>answer.outcome</code>: question</th><td>Keeps the session, and asks a person what <code>reply</code> says</td><td><code>agent_paused</code> (<code>agent_finished</code> without a session), <code>question_asked</code>, and <code>answer(QuestionRequest)</code></td></tr>
+      <tr><th><code>answer.outcome</code>: passed or failed</th><td>The review's verdict, with <code>reply</code> as its findings. If it failed, they go to the next round; if it passed, they say what the reviewer checked, for people</td><td><code>gate_finished</code></td></tr>
       <tr><th><code>session</code></th><td>With a question: kept, until it's answered, or the caller says with <code>forgetGoal</code> that the goal won't be resumed. Otherwise: <code>forget</code> at once</td><td>The GoalState's <code>current.question.session.data</code></td></tr>
       <tr><th><code>costLimit</code></th><td>Ends the goal: its <code>maxCostUsd</code> is reached</td><td><code>agent_finished.costLimit</code>; <code>GoalResult</code>: <code>limit</code>, with <code>limit: "cost"</code></td></tr>
       <tr><th><code>sessionLost</code></th><td>Forgets it, and runs the agent again in a new session</td><td><code>agent_finished.sessionLost</code>, then a new <code>agent_started</code>. The goal goes on</td></tr>
@@ -546,15 +544,15 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
     <div class="tl-ev"><span class="rev">text</span><span class="rev">tool</span><span class="rev">tool_result</span><span class="rev">tokens</span><span class="ev agent many">agent</span></div>
     <div class="tl-why">Each one passed on as an <code>agent</code> event; the token limit checked on each <code>tokens</code></div>
     <div class="tl-where">it asks</div>
-    <div class="tl-ev"><span class="res"><b>RunResult</b> { status: "done", answer.question, session }</span><span class="ev agent">agent_paused</span></div>
+    <div class="tl-ev"><span class="res"><b>RunResult</b> { status: "done", outcome: "question", session }</span><span class="ev agent">agent_paused</span></div>
     <div class="tl-why">Its <code>RunResult</code> has a question and a session: the session is kept, saved with the goal, and a person is asked</div>
     <div class="tl-where">it goes on</div>
-    <div class="tl-ev"><span class="ev agent">agent_resumed</span><span class="vcall">run({ session, prompt: answer })</span><span class="rev">…</span><span class="res"><b>RunResult</b> { "done", answer.reply, session }</span><span class="ev agent">agent_finished</span><span class="vcall">forget(session)</span></div>
+    <div class="tl-ev"><span class="ev agent">agent_resumed</span><span class="vcall">run({ session, prompt: answer })</span><span class="rev">…</span><span class="res"><b>RunResult</b> { "done", outcome: "done", session }</span><span class="ev agent">agent_finished</span><span class="vcall">forget(session)</span></div>
     <div class="tl-why">The same session and <code>filesDir</code>: it remembers what it was doing. Deleted once it's finished</div>
 
     <div class="tl-step">Running: the review gate</div>
     <div class="tl-where">reviewer</div>
-    <div class="tl-ev"><span class="ev agent">agent_started</span><span class="vcall">run({ answerSchema: verdict })</span><span class="rev">…</span><span class="res"><b>RunResult</b> { "done", answer.passed, session }</span><span class="ev agent">agent_finished</span><span class="vcall">forget(session)</span></div>
+    <div class="tl-ev"><span class="ev agent">agent_started</span><span class="vcall">run({ answerSchema: verdict })</span><span class="rev">…</span><span class="res"><b>RunResult</b> { "done", outcome: "passed", session }</span><span class="ev agent">agent_finished</span><span class="vcall">forget(session)</span></div>
     <div class="tl-why">No question, so its session is deleted at once: it was only kept in case</div>
 
     <div class="tl-step">If it's stopped</div>
@@ -570,7 +568,7 @@ readsFiles({ read: false, shell: false, … }) → false</pre></dd><dt>Engine th
     <div class="tl-ev"><span class="ev agent">agent_started</span><span class="vcall">run({ prompt })</span></div>
     <div class="tl-why">Its <code>filesDir</code> was deleted, or the goal now tells the agent something else: the saved session isn't tried. It's forgotten when the goal ends</div>
     <div class="tl-where">no sessions</div>
-    <div class="tl-ev"><span class="vcall">run()</span><span class="res"><b>RunResult</b> { "done", answer.question, no session }</span><span class="ev agent">agent_finished</span><span class="ev agent">agent_started</span><span class="vcall">run({ prompt })</span></div>
+    <div class="tl-ev"><span class="vcall">run()</span><span class="res"><b>RunResult</b> { "done", outcome: "question", no session }</span><span class="ev agent">agent_finished</span><span class="ev agent">agent_started</span><span class="vcall">run({ prompt })</span></div>
     <div class="tl-why">A vendor that can't keep them: the agent runs again, new, with the answer. It loses its thinking, not its files</div>
 
     <div class="tl-step">The goal ends</div>

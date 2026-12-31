@@ -233,7 +233,7 @@ describe("goals", () => {
     act = (request) => {
       if (asked) return writeAndFinish(request);
       asked = true;
-      return { answer: { reply: "", question: "Dash or underscore?" } };
+      return { answer: { reply: "Dash or underscore?", outcome: "question" } };
     };
     const { id } = await t.goal();
     await t.board.run(id);
@@ -249,7 +249,7 @@ describe("goals", () => {
     let n = 0;
     act = (request) => {
       writeFileSync(path.join(request.cwd, `${++n}.txt`), "x\n");
-      return { answer: { reply: "Built it.", question: "" } };
+      return { answer: { reply: "Built it.", outcome: "done" } };
     };
     const { projectId, id } = await t.goal();
     const changed = async (round: number, whole = false) => {
@@ -543,7 +543,7 @@ describe("a passed goal", () => {
     if (!old.ok) throw new Error(old.errors.join());
     act = (request) => {
       writeFileSync(path.join(request.cwd, "other.txt"), "other"); // so the two don't conflict
-      return { answer: { reply: "Done.", question: "" } };
+      return { answer: { reply: "Done.", outcome: "done" } };
     };
     await t.board.moveGoal(old.id, "ready");
     await t.until(old.id, "waiting");
@@ -806,7 +806,7 @@ describe("moving a goal that has started", () => {
     const kept = new Set<number>();
     let made = 0;
     const asks = new TestBoard({
-      ...fakeRunner(() => (kept.add(++made), { session: made, answer: { reply: "", question: "Which?" } })),
+      ...fakeRunner(() => (kept.add(++made), { session: made, answer: { reply: "Which?", outcome: "question" } })),
       forget: async (session) => void kept.delete(session as number),
     });
     try {

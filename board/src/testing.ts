@@ -42,7 +42,7 @@ export function fakeRunner(act: (request: RunRequest) => Partial<RunResult> = wr
 
 export function writeAndFinish(request: RunRequest): Partial<RunResult> {
   writeFileSync(path.join(request.cwd, "made.txt"), request.prompt);
-  return { answer: { reply: "Built it.", question: "" } };
+  return { answer: { reply: "Built it.", outcome: "done" } };
 }
 
 /** A temporary folder with a repo (app/), settings and a library (config/), and a board. */

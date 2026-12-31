@@ -11,13 +11,13 @@ import type { GateRun } from "./gates/gate.ts";
 import { fromPerson, judge, whatToDo } from "./gates/index.ts";
 import type { Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
-import { answeredPrompt, questionIn, withReply } from "./prompt-parts.ts";
+import { answeredPrompt, questionIn, replyIn, withReply } from "./prompt-parts.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 import { countedTokens } from "./tokens.ts";
 import { builtInRunners, checkStart } from "./setup.ts";
 import { type GoalState, type SentBack, type Session, type StepState } from "./state.ts";
-import { replyIn, WORK_FORM, workPrompt, workRules } from "./work.ts";
+import { WORK_FORM, workPrompt, workRules } from "./work.ts";
 import { Worktree } from "@telos/git";
 
 export interface RunGoalOptions {
@@ -373,7 +373,7 @@ class GoalRun {
     const rules = workRules({ committed: this.#worktree !== undefined });
     const { result, session } = await this.#agent(current, "work", step.agent, { prompt, rules, answerSchema: WORK_FORM }, step.prompt);
     const question = questionIn(result);
-    const reply = replyIn(result);
+    const reply = question ? "" : replyIn(result);
     this.#summary = reply;
 
     // Unfinished work too: it's kept, and doesn't get in the way of going on later.
@@ -570,7 +570,7 @@ class GoalRun {
       return { result, paused: { agentRun: run.agentRun, used, filesDir } };
     }
     const { text: _, answer: __, session: ___, ...ending } = result;
-    this.#emit({ type: "agent_finished", ...run, model: agent.model, ...ending, ...used, reply: role === "work" ? replyIn(result) : "" });
+    this.#emit({ type: "agent_finished", ...run, model: agent.model, ...ending, ...used, reply: role === "work" && !questionIn(result) ? replyIn(result) : "" });
     return { result };
   }
 

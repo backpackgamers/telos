@@ -66,9 +66,9 @@ Review it.`);
 it("gives it the facts about its role as instructions", () => {
   expect(REVIEW_RULES).toBe(`# Reviewing for this goal
 
-Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your findings are all the worker will see.
+Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your reply is all the worker will see.
 
-To ask a person something, stop there and finish with it in \`question\`, also partway through the task: once they answer, you go on from where you were. It's all they see, so put everything in it that they need to know to answer, such as a plan it's about.
+To ask a person something, stop there and finish with it as your \`reply\`, and \`question\` as the \`outcome\`, also partway through the task: once they answer, you go on from where you were. That reply is all they see, so put everything in it that they need to know to answer, such as a plan it's about, and end it with what you're asking.
 
 What a person says during the goal wins over the task, and the latest wins over what they said before.`);
 });

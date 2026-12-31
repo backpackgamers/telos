@@ -54,8 +54,8 @@ function fakeRunner(acts: Record<string, Act>) {
   return { runner, requests };
 }
 const write = (request: RunRequest, file: string, text: string) => writeFileSync(path.join(request.cwd, file), text);
-const pass = { answer: { passed: true, findings: "" } };
-const fail = (findings: string) => ({ answer: { passed: false, findings } });
+const pass = { answer: { reply: "", outcome: "passed" } };
+const fail = (findings: string) => ({ answer: { reply: findings, outcome: "failed" } });
 const review: Gate = { type: "review", agent: "reviewer", prompt: "Review it." };
 const approval: Gate = { type: "approval" };
 const check = (script: string): Gate => ({ type: "check", command: `node -e "${script}"` });
@@ -204,7 +204,7 @@ describe("agent runs' folders", () => {
       {
         coder: (r, n) => {
           if (n === 1) writeFileSync(path.join(r.scratchDir, "mine.txt"), "x");
-          return { session: "s", answer: n === 1 ? { reply: "", question: "Which?" } : { reply: "Done.", question: "" } };
+          return { session: "s", answer: n === 1 ? { reply: "Which?", outcome: "question" } : { reply: "Done.", outcome: "done" } };
         },
         reviewer: (r) => (expect(existsSync(path.join(r.scratchDir, "mine.txt"))).toBe(true), pass),
       },
@@ -226,7 +226,7 @@ describe("agent runs' folders", () => {
         coder: (r, n) => {
           // The engine leaves the rest of the folder to the runner.
           writeFileSync(path.join(r.filesDir!, "instructions.md"), "Told.");
-          return n === 1 ? { answer: { reply: "", question: "Which?" } } : { answer: { reply: "Done.", question: "" } };
+          return n === 1 ? { answer: { reply: "Which?", outcome: "question" } } : { answer: { reply: "Done.", outcome: "done" } };
         },
         reviewer: () => pass,
       },
@@ -305,10 +305,12 @@ describe("gates", () => {
   });
 
   it("never take a missing verdict as a pass", async () => {
-    expect((await run(goal([{ gates: [review] }]), { reviewer: () => ({ answer: {} }) })).result).toMatchObject({
-      status: "failed",
-      message: 'the reviewer "reviewer" gave no verdict',
-    });
+    for (const answer of [{}, { reply: "Looks fine.", outcome: "done" }]) {
+      expect((await run(goal([{ gates: [review] }]), { reviewer: () => ({ answer }) })).result).toMatchObject({
+        status: "failed",
+        message: 'the reviewer "reviewer" gave no verdict',
+      });
+    }
   });
 
   it("send work back as often as it takes, without limits", async () => {
@@ -357,8 +359,8 @@ it("tells reviewers and later rounds what a person said at an approval, but only
 });
 
 describe("questions", () => {
-  const ask = (question: string) => ({ answer: { reply: "Half done.", question } });
-  const done = { answer: { reply: "Done.", question: "" } };
+  const ask = (question: string) => ({ answer: { reply: question, outcome: "question" } });
+  const done = { answer: { reply: "Done.", outcome: "done" } };
 
   it("are answered by a person, and the work goes on in the same round", async () => {
     const asked: unknown[] = [];
@@ -383,6 +385,13 @@ describe("questions", () => {
     expect(nextStep).not.toContain("Underscore"); // steps don't share context
   });
 
+  it("aren't taken for the agent's reply, and reach a person even when they don't say what", async () => {
+    const asked: string[] = [];
+    const { events } = await run(goal([{}]), { coder: (_, n) => (n < 3 ? ask(["Which?", ""][n - 1]!) : done) }, { answer: async ({ question }) => (asked.push(question), "This.") });
+    expect(asked).toEqual(["Which?", "It has a question, but didn't say what."]);
+    expect(events.flatMap((e) => (e.type === "agent_finished" ? [e.reply] : []))).toEqual(["", "", "Done."]);
+  });
+
   it("stay for the step's later rounds", async () => {
     const { requests } = await run(
       goal([{ gates: [review] }]),
@@ -397,7 +406,7 @@ describe("questions", () => {
   it("can come from a reviewer, who then judges without new work", async () => {
     const { result, requests } = await run(
       goal([{ gates: [review] }]),
-      { reviewer: (_, n) => (n === 1 ? { answer: { passed: false, findings: "", question: "Is it urgent?" } } : pass) },
+      { reviewer: (_, n) => (n === 1 ? { answer: { reply: "Is it urgent?", outcome: "question" } } : pass) },
       { answer: async () => " " },
     );
     expect(result.status).toBe("passed");
@@ -441,7 +450,7 @@ describe("questions", () => {
             await new Promise((resolve) => setTimeout(resolve, 60));
             return n === 1 || n === 2 ? ask(`Question ${n}?`) : done;
           },
-          reviewer: (_, n) => (n === 1 ? { answer: { passed: false, findings: "", question: "Urgent?" } } : n === 2 ? fail("No.") : pass),
+          reviewer: (_, n) => (n === 1 ? { answer: { reply: "Urgent?", outcome: "question" } } : n === 2 ? fail("No.") : pass),
         },
         { answer: async ({ question }) => (await new Promise((resolve) => setTimeout(resolve, 2000)), `Re: ${question}`) },
       );
@@ -498,7 +507,7 @@ describe("questions", () => {
     it("say if files were changed meanwhile, and keep those changes, even in a review", async () => {
       const { result, prompts } = await runKept(
         goal([{ gates: [review] }]),
-        { coder: (r) => write(r, "b.txt", "x"), reviewer: (_, n) => (n === 1 ? { answer: { passed: false, findings: "", question: "Urgent?" } } : pass) },
+        { coder: (r) => write(r, "b.txt", "x"), reviewer: (_, n) => (n === 1 ? { answer: { reply: "Urgent?", outcome: "question" } } : pass) },
         { answer: async ({ path: folder }) => (writeFileSync(path.join(folder, "a.txt"), "mine"), "Yes.") },
       );
       expect(result.status).toBe("passed");
@@ -599,7 +608,7 @@ describe("events", () => {
         coder: (r, n) => {
           write(r, "b.txt", String(n));
           r.onEvent?.({ type: "text", text: "Working." });
-          return n === 1 ? { answer: { reply: "", question: "Which?" }, tokens, costUsd: 0.1, turns: 3 } : { answer: { reply: "Done.", question: "" }, tokens };
+          return n === 1 ? { answer: { reply: "Which?", outcome: "question" }, tokens, costUsd: 0.1, turns: 3 } : { answer: { reply: "Done.", outcome: "done" }, tokens };
         },
         reviewer: () => pass,
       },

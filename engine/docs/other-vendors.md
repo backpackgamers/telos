@@ -327,7 +327,7 @@ its own agent described it on 2026-12-22:
   it is free. It must be the last line, valid JSON, with no other keys; anything else,
   an empty reply too, is no verdict. That gives `answerSchema` without a flag.
 - **Questions by an MCP server** of its own (`--additional-mcp-config`, a long
-  `timeout`), which telos chose not to need: a last line can carry `question` too.
+  `timeout`), which telos chose not to need: a last line can carry a question too.
 - **Skills** through `COPILOT_SKILLS_DIRS`, with the `skill` tool. Copilot's own
   skill loading then reads them, which telos's `skills` tool doesn't want.
 - **Still loaded:** the person's own skills, agents and `~/.copilot` MCP servers.
@@ -814,7 +814,7 @@ reviews. Two things to know:
 Telos needs no MCP server of its own. GroundCTRL asks a person (`ask_human`) and
 takes a verdict (`submit_verdict`) over MCP, so each CLI's MCP timeouts had to be
 tuned for long waits. Telos uses each vendor's structured output instead: a run ends
-with a `question`, or a reviewer's `{ passed, findings, question }`, and a board
+with `{ reply, outcome }`, where the outcome can be `question`, and a board
 answers through `runGoal`'s `answer` and `approve`. A runner therefore needs:
 
 - **Answers in a JSON schema** (`RunRequest.answerSchema`). Claude Code has

@@ -1,8 +1,8 @@
 import { End } from "../end.ts";
 import type { Gate } from "../goal.ts";
-import { historyText, QUESTION_FIELD, questionIn, quote, SHARED_RULES } from "../prompt-parts.ts";
+import { field, historyText, outcomeIn, questionIn, quote, replyForm, SHARED_RULES } from "../prompt-parts.ts";
 import type { History } from "../state.ts";
-import type { GateKind, Verdict } from "./gate.ts";
+import type { GateKind } from "./gate.ts";
 
 /** An agent that judges the work. */
 export const review: GateKind<Extract<Gate, { type: "review" }>> = {
@@ -27,29 +27,25 @@ export const review: GateKind<Extract<Gate, { type: "review" }>> = {
       await run.askQuestion(gate.agent, question, session);
       return review.judge(gate, run);
     }
-    const { passed, findings } = (result.answer ?? {}) as Partial<Verdict>;
-    if (typeof passed !== "boolean") throw new End("failed", `the reviewer "${gate.agent}" gave no verdict`);
-    return { passed, findings: findings?.trim() || (passed ? "" : "The review failed without saying why.") };
+    const outcome = outcomeIn(result);
+    if (outcome !== "passed" && outcome !== "failed") throw new End("failed", `the reviewer "${gate.agent}" gave no verdict`);
+    const passed = outcome === "passed";
+    return { passed, findings: field(result, "reply") || (passed ? "" : "The review failed without saying why.") };
   },
 
   whatToDo: (findings) => `A reviewer didn't accept the work. Fix this:\n\n${findings}`,
 };
 
 /** What a reviewer ends with. */
-const REVIEW_FORM = {
-  type: "object",
-  properties: {
-    passed: { type: "boolean", description: "False if anything has to change." },
-    findings: { type: "string", description: "If passed, a line or two on what you checked, and what you couldn't. If not passed, what has to change, each with its file, line and problem, worst first." },
-    question: QUESTION_FIELD,
-  },
-  required: ["passed", "findings", "question"],
-  additionalProperties: false,
-};
+const REVIEW_FORM = replyForm({
+  reply: "If the work passed, a line or two on what you checked, and what you couldn't. If it failed, what has to change, each with its file, line and problem, worst first.",
+  outcomes: ["passed", "failed"],
+  outcome: "`passed`, or `failed` if anything has to change.",
+});
 
 export const REVIEW_RULES = [
   "# Reviewing for this goal",
-  "Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your findings are all the worker will see.",
+  "Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your reply is all the worker will see.",
   ...SHARED_RULES,
 ].join("\n\n");
 

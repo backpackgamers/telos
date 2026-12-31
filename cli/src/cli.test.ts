@@ -98,7 +98,7 @@ async function run(args: string[], { answers, act = coder, ...options }: Partial
 it("shows what a reviewer checked when it passes the work", async () => {
   write("goals/demo.yaml", GOAL.replace("- type: approval", "- type: review\n        agent: coder\n        prompt: Review it."));
   const { code, output } = await run(["run", "goals/demo.yaml"], {
-    act: (request) => ({ answer: request.prompt.includes("# The worker's work") ? { passed: true, findings: "Read it all.\nCouldn't run the tests.", question: "" } : { reply: "Built it.", question: "" } }),
+    act: (request) => ({ answer: request.prompt.includes("# The worker's work") ? { reply: "Read it all.\nCouldn't run the tests.", outcome: "passed" } : { reply: "Built it.", outcome: "done" } }),
   });
   expect(code, output).toBe(0);
   expect(output).toContain("✓ review passed\n    Read it all.\n    Couldn't run the tests.");
@@ -202,7 +202,7 @@ it("takes another workspace and worktrees folder, from where it's run", async ()
 });
 
 it("pauses when nobody can answer, and asks on resuming", async () => {
-  const asking = () => ({ answer: { reply: "", question: "Dash or\u0007 underscore?" } });
+  const asking = () => ({ answer: { reply: "Dash or\u0007 underscore?", outcome: "question" } });
   const paused = await run(["run", "goals/demo.yaml"], { act: asking });
   expect(paused.code, paused.output).toBe(3);
   expect(paused.output).toContain('Waiting for you in step "build"\n  "coder" asks:\n  Dash or underscore?');

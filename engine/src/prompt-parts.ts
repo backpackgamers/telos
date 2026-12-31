@@ -42,15 +42,32 @@ export const field = (result: RunResult, name: string): string | undefined => {
   const value = (result.answer as Record<string, unknown> | undefined)?.[name];
   return typeof value === "string" ? value.trim() : undefined;
 };
-export const questionIn = (result: RunResult): string | undefined => field(result, "question") || undefined;
+/** A worker's or reviewer's reply, all it has to say. An agent that didn't answer in the form asked for still said something. */
+export const replyIn = (result: RunResult): string => field(result, "reply") || result.text;
+export const outcomeIn = (result: RunResult): string | undefined => field(result, "outcome");
+export const questionIn = (result: RunResult): string | undefined =>
+  outcomeIn(result) === "question" ? field(result, "reply") || "It has a question, but didn't say what." : undefined;
 
 /** Facts that are true for workers and reviewers. How they should behave is for the loop's prompts to say. */
 export const SHARED_RULES = [
-  "To ask a person something, stop there and finish with it in `question`, also partway through the task: once they answer, you go on from where you were. It's all they see, so put everything in it that they need to know to answer, such as a plan it's about.",
+  "To ask a person something, stop there and finish with it as your `reply`, and `question` as the `outcome`, also partway through the task: once they answer, you go on from where you were. That reply is all they see, so put everything in it that they need to know to answer, such as a plan it's about, and end it with what you're asking.",
   "What a person says during the goal wins over the task, and the latest wins over what they said before.",
 ];
-/** In the form of both: when to ask is up to the loop, so this mustn't say. */
-export const QUESTION_FIELD = { type: "string", description: "What you want to ask a person, with everything they need to know to answer, such as the plan it's about: it's all they see. Empty if nothing." };
+
+/**
+ * The form workers and reviewers end with: all they say in one field, and what it is in the other.
+ * `outcome` comes last, so they choose it for what they wrote. When to ask is up to the loop, so
+ * this mustn't say.
+ */
+export const replyForm = ({ reply, outcomes, outcome }: { reply: string; outcomes: string[]; outcome: string }) => ({
+  type: "object",
+  properties: {
+    reply: { type: "string", description: `${reply} Or what you want to ask a person, with everything they need to know to answer. Nothing else you say is passed on.` },
+    outcome: { type: "string", enum: [...outcomes, "question"], description: `${outcome} \`question\` if you can't finish until a person answers your reply.` },
+  },
+  required: ["reply", "outcome"],
+  additionalProperties: false,
+});
 
 /**
  * The instructions agents of every vendor get, in order: what people wrote, then what

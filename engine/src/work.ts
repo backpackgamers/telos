@@ -1,21 +1,13 @@
 // What the agent doing a step's work is told, and the form it replies in.
-import { field, historyText, QUESTION_FIELD, SHARED_RULES } from "./prompt-parts.ts";
-import type { RunResult } from "./runner.ts";
+import { historyText, replyForm, SHARED_RULES } from "./prompt-parts.ts";
 import type { History } from "./state.ts";
 
 /** What a worker ends with. */
-export const WORK_FORM = {
-  type: "object",
-  properties: {
-    reply: { type: "string", description: "Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on. Empty if you ask a question: it isn't shown with one." },
-    question: QUESTION_FIELD,
-  },
-  required: ["reply", "question"],
-  additionalProperties: false,
-};
-
-/** An agent that didn't answer in the form asked for still said something. */
-export const replyIn = (result: RunResult): string => field(result, "reply") || result.text;
+export const WORK_FORM = replyForm({
+  reply: "Your whole final reply: what you did, or the answer if that's the task.",
+  outcomes: ["done"],
+  outcome: "`done` if you've finished.",
+});
 
 /** `committed`: the engine commits its work. */
 export const workRules = ({ committed }: { committed: boolean }): string =>

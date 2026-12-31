@@ -162,7 +162,7 @@
         <span class="chip said">What the worker asked, and said it did</span><span class="chip answer">A person's answers to its questions</span><span class="chip approval">A person's replies at an approval</span></span><span class="chip review"><code># What to do now</code> <small>such as a reviewer's findings</small></span>
       <p>The engine puts it together, the same for every vendor. In the <a href="#work">first round</a>, it's only the goal and the task.</p></div>
     <div class="got"><h4><a href="#form">Form</a></h4><p>The fields its final reply must have. Each time it runs</p>
-      <span class="chip"><code>reply</code> <small>or, for a reviewer,</small> <code>passed</code> <small>and</small> <code>findings</code></span><span class="chip"><code>question</code></span>
+      <span class="chip"><code>reply</code> <small>all it has to say</small></span><span class="chip"><code>outcome</code> <small>done or a question; for a reviewer, passed, failed or a question</small></span>
       <p>The engine writes it, and the runner passes it on.</p></div>
   </div>
   <h3>Which prompt it gets, and in which session</h3>
@@ -226,14 +226,14 @@ These skills may help with this task. When one applies, read its SKILL.md first 
 
 Your changes are committed for you when you finish: don't commit them or switch branches.
 
-To ask a person something, stop there and finish with it in `question`, also partway through the task: once they answer, you go on from where you were. It's all they see, so put everything in it that they need to know to answer, such as a plan it's about.
+To ask a person something, stop there and finish with it as your `reply`, and `question` as the `outcome`, also partway through the task: once they answer, you go on from where you were. That reply is all they see, so put everything in it that they need to know to answer, such as a plan it's about, and end it with what you're asking.
 
 What a person says during the goal wins over the task, and the latest wins over what they said before.</pre><p><b>Role, if it does the work.</b> Only facts: how to ask, not when, and whose word counts. When is in the loop's prompt. The first line is only for a worktree.</p></div>
     <div class="part"><pre># Reviewing for this goal
 
-Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your findings are all the worker will see.
+Another agent, the worker, did the work. Judge it, and don't change it: a review that changes files doesn't count. Your reply is all the worker will see.
 
-To ask a person something, stop there and finish with it in `question`, also partway through the task: once they answer, you go on from where you were. It's all they see, so put everything in it that they need to know to answer, such as a plan it's about.
+To ask a person something, stop there and finish with it as your `reply`, and `question` as the `outcome`, also partway through the task: once they answer, you go on from where you were. That reply is all they see, so put everything in it that they need to know to answer, such as a plan it's about, and end it with what you're asking.
 
 What a person says during the goal wins over the task, and the latest wins over what they said before.</pre><p><b>Role, if it reviews.</b> Likewise. It says who “the worker” is, as the reviewer's prompt calls it.</p></div>
     <div class="part"><pre># The scratch folder
@@ -409,14 +409,13 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
   <div class="scroll"><table>
     <thead><tr><th>Who</th><th>Field</th><th>What the agent is told about it</th></tr></thead>
     <tbody>
-      <tr><td rowspan="2">Doing the work</td><td><code>reply</code></td><td>Your whole final reply: what you did, or the answer if that's the task. Nothing else you say is passed on. Empty if you ask a question: it isn't shown with one.</td></tr>
-      <tr><td><code>question</code></td><td>What you want to ask a person, with everything they need to know to answer, such as the plan it's about: it's all they see. Empty if nothing.</td></tr>
-      <tr><td rowspan="3">Reviewing</td><td><code>passed</code></td><td>False if anything has to change.</td></tr>
-      <tr><td><code>findings</code></td><td>If passed, a line or two on what you checked, and what you couldn't. If not passed, what has to change, each with its file, line and problem, worst first.</td></tr>
-      <tr><td><code>question</code></td><td>What you want to ask a person, with everything they need to know to answer, such as the plan it's about: it's all they see. Empty if nothing.</td></tr>
+      <tr><td rowspan="2">Doing the work</td><td><code>reply</code></td><td>Your whole final reply: what you did, or the answer if that's the task. Or what you want to ask a person, with everything they need to know to answer. Nothing else you say is passed on.</td></tr>
+      <tr><td><code>outcome</code></td><td><code>done</code> if you've finished. <code>question</code> if you can't finish until a person answers your reply.</td></tr>
+      <tr><td rowspan="2">Reviewing</td><td><code>reply</code></td><td>If the work passed, a line or two on what you checked, and what you couldn't. If it failed, what has to change, each with its file, line and problem, worst first. Or what you want to ask a person, with everything they need to know to answer. Nothing else you say is passed on.</td></tr>
+      <tr><td><code>outcome</code></td><td><code>passed</code>, or <code>failed</code> if anything has to change. <code>question</code> if you can't finish until a person answers your reply.</td></tr>
     </tbody>
   </table></div>
-  <p class="note"><b><code>question</code> says how to ask, not when:</b> that would argue with a loop that wants more questions. <b><code>findings</code> of a review that passed</b> are only for a person, on the board and the command line: the worker isn't told. Without them, “it's fine” and “it looks fine, but I couldn't run the tests” look the same.</p>
+  <p class="note"><b>All it says is in one field,</b> so nothing gets lost in the wrong one, and a person who's asked something sees all of it. <code>outcome</code> can only be one of its values, and comes last, so the agent picks it for what it wrote. <b>The form says how to ask, not when:</b> that would argue with a loop that wants more questions. <b>The reply of a review that passed</b> is only for a person, on the board and the command line: the worker isn't told. Without them, “it's fine” and “it looks fine, but I couldn't run the tests” look the same.</p>
 </section>
 
 <section id="vendors">
@@ -453,7 +452,8 @@ The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answ
     <li><b>Told to show a plan and ask before changing anything:</b> 9 of 10 did. The tenth, on Copilot, asked only in its second round. Each asked once, with everything in one question, and didn't come back with more.</li>
     <li><b>Sent back at an approval:</b> “let's do more” got another problem, and a new name and behavior a person asked for were kept, and passed review.</li>
     <li><b>Reviewing:</b> 24 of 24 sent back work with a planted bug, a missing test or a false claim. On work with nothing wrong, 8 of 8 passed it, and said what they checked and that they couldn't run the tests.</li>
-    <li><b>Not seen:</b> a reviewer asking a question. None of these goals needed it.</li>
+    <li><b>With the form as it is now</b> (2026-12-31): with everything in <code>reply</code>, and an <code>outcome</code>, 4 of 4 goals that needed a person got a question, 0 of 4 that didn't, and 6 of 6 showed a plan first when told to. Reviews gave the right verdict in 6 of 6, and in 2 of 2 a reviewer asked about something only a person could know.</li>
+    <li><b>A reply that is itself a question,</b> such as a quiz: it nearly always goes to the approval as finished work, but Claude, told “let's do more”, may ask the next one as a question. It did with the form before this one too, less often.</li>
   </ul>
 </section>
 

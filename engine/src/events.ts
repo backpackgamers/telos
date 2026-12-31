@@ -58,8 +58,9 @@ export type EventBody =
   | ({ type: "agent_resumed"; name?: string; prompt: string } & AgentRun)
   /**
    * The numbers are the whole agent run's. `ms` is how long it worked, without waiting
-   * for an answer. `reply` is empty for a review: that gives a
-   * gate_finished. A question can follow this too, if the vendor can't reopen sessions.
+   * for an answer. `reply` is empty for a review, which gives a
+   * gate_finished, and for a question, which can follow this too if the vendor can't
+   * reopen sessions.
    */
   | ({ type: "agent_finished"; model: string; ms: number; reply: string } & AgentRun & Omit<RunResult, "text" | "answer" | "session">)
   /** The setup command has no step. Output is as the command printed it, colors included. */
