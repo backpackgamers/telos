@@ -55,19 +55,11 @@ export const SHARED_RULES = [
 ];
 
 /**
- * The form workers and reviewers end with: all they say in one field, and what it is in the other.
- * `outcome` comes last, so they choose it for what they wrote. When to ask is up to the loop, so
- * this mustn't say.
+ * In the forms of both, whose `reply` is all they say, and `outcome` what it is. That comes last,
+ * so they choose it for what they wrote. When to ask is up to the loop, so these mustn't say.
  */
-export const replyForm = ({ reply, outcomes, outcome }: { reply: string; outcomes: string[]; outcome: string }) => ({
-  type: "object",
-  properties: {
-    reply: { type: "string", description: `${reply} Or what you want to ask a person, with everything they need to know to answer. Nothing else you say is passed on.` },
-    outcome: { type: "string", enum: [...outcomes, "question"], description: `${outcome} \`question\` if you can't finish until a person answers your reply.` },
-  },
-  required: ["reply", "outcome"],
-  additionalProperties: false,
-});
+export const QUESTION_REPLY = "Or what you want to ask a person, with everything they need to know to answer. Nothing else you say is passed on.";
+export const QUESTION_OUTCOME = "`question` if you can't finish until a person answers your reply.";
 
 /**
  * The instructions agents of every vendor get, in order: what people wrote, then what

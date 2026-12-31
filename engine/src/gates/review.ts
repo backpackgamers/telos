@@ -1,6 +1,6 @@
 import { End } from "../end.ts";
 import type { Gate } from "../goal.ts";
-import { field, historyText, outcomeIn, questionIn, quote, replyForm, SHARED_RULES } from "../prompt-parts.ts";
+import { field, historyText, outcomeIn, QUESTION_OUTCOME, QUESTION_REPLY, questionIn, quote, SHARED_RULES } from "../prompt-parts.ts";
 import type { History } from "../state.ts";
 import type { GateKind } from "./gate.ts";
 
@@ -37,11 +37,22 @@ export const review: GateKind<Extract<Gate, { type: "review" }>> = {
 };
 
 /** What a reviewer ends with. */
-const REVIEW_FORM = replyForm({
-  reply: "If the work passed, a line or two on what you checked, and what you couldn't. If it failed, what has to change, each with its file, line and problem, worst first.",
-  outcomes: ["passed", "failed"],
-  outcome: "`passed`, or `failed` if anything has to change.",
-});
+const REVIEW_FORM = {
+  type: "object",
+  properties: {
+    reply: {
+      type: "string",
+      description: `If the work passed, a line or two on what you checked, and what you couldn't. If it failed, what has to change, each with its file, line and problem, worst first. ${QUESTION_REPLY}`,
+    },
+    outcome: {
+      type: "string",
+      enum: ["passed", "failed", "question"],
+      description: `\`passed\`, or \`failed\` if anything has to change. ${QUESTION_OUTCOME}`,
+    },
+  },
+  required: ["reply", "outcome"],
+  additionalProperties: false,
+};
 
 export const REVIEW_RULES = [
   "# Reviewing for this goal",
