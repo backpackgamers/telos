@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { GoalStats, Setup } from "@telos/engine";
 import type { RepoParts } from "@telos/builder";
-import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, CompleteGoal, SettingsView, Update } from "../../src/board.ts";
+import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, CompleteGoal, Merged, SettingsView, Update } from "../../src/board.ts";
 
 export type * from "../../src/board.ts";
 export type { GoalEvent, GoalStats, RunnerStatus, Setup, Step } from "@telos/engine";
@@ -90,13 +90,20 @@ export function useOnReturn(reload: () => Promise<void>): void {
   }, [reload]);
 }
 
-/** Merges a complete goal's branch into its base, in the project's folder. Asks you first: undefined if you say no. */
-export async function mergeGoal(id: string, { branch, base }: { branch: string; base: string }): Promise<{ ok: true; text: string } | { ok: false; errors: string[]; /** The ones in conflict, or in the way. */ files?: string[] } | undefined> {
-  if (!confirm(`Merge ${branch} into ${base}, in the project folder?`)) return undefined;
-  const done = await send<{ kind: string; commits: number }>("POST", `/api/goals/${id}/merge`);
+/** What came of merging a goal's branch, as the page says it. `gone` if the branch was deleted too. */
+export type MergeResult = { ok: true; text: string; gone: boolean } | { ok: false; errors: string[]; /** The ones in conflict, or in the way. */ files?: string[] };
+
+/** Merges a complete goal's branch into its base, in the project's folder. With `deleteBranch`, the branch and its worktree go too, unless there's something to lose. */
+export async function mergeGoal(id: string, { branch, base }: { branch: string; base: string }, { deleteBranch }: { deleteBranch: boolean }): Promise<MergeResult> {
+  const done = await send<Merged>("POST", `/api/goals/${id}/merge`, { deleteBranch });
   if (!done.ok) return done;
-  return { ok: true, text: done.kind === "up-to-date" ? `${base} already has it.` : `Merged into ${base}${done.kind === "fast-forward" ? ", fast-forward" : ", with a merge commit"}. Nothing was pushed.` };
+  const text = [done.kind === "up-to-date" ? `${base} already has it.` : `Merged into ${base}${done.kind === "fast-forward" ? ", fast-forward" : ", with a merge commit"}. Nothing was pushed.`];
+  if (done.deleted) text.push(deletedText(branch, done.deleted));
+  if (done.kept) text.push(`${branch} wasn't deleted: ${done.kept.join("; ")}.`);
+  return { ok: true, text: text.join(" "), gone: done.deleted !== undefined };
 }
+
+const deletedText = (branch: string, commit: string) => `Deleted ${branch}. To bring the branch back: git branch ${branch} ${commit.slice(0, 10)}`;
 
 /**
  * Deletes a branch on this computer, with its worktree if it's a goal's. Asks you first, and
@@ -110,7 +117,7 @@ export async function deleteBranch(projectId: string, branch: string, { goals }:
     if (!confirm(`${branch} has work you could lose:\n\n${done.errors.map((e) => `- ${e}`).join("\n")}\n\nDelete it anyway?`)) return undefined;
     done = await ask(true);
   }
-  return done.ok ? { ok: true, text: `Deleted ${branch}. To bring the branch back: git branch ${branch} ${done.commit.slice(0, 10)}` } : done;
+  return done.ok ? { ok: true, text: deletedText(branch, done.commit) } : done;
 }
 
 export type LoopSteps = NonNullable<RepoParts["loops"][number]["data"]>["steps"];

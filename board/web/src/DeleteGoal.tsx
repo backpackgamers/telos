@@ -1,7 +1,7 @@
 // Deleting a goal that has started, and its branch and worktree with it if you like.
 import { useState } from "react";
 import { send, type GoalDetail } from "./api.ts";
-import { Errors } from "./ui.tsx";
+import { Errors, WithBranch } from "./ui.tsx";
 
 export function DeleteGoal({ goal, onDeleted, onClose }: { goal: GoalDetail; onDeleted: () => void; onClose: () => void }) {
   const branch = goal.plan?.branch;
@@ -24,12 +24,7 @@ export function DeleteGoal({ goal, onDeleted, onClose }: { goal: GoalDetail; onD
       <strong>Delete "{goal.title}"?</strong>
       <p>Its rounds and log go from the board.</p>
       {branch && (
-        <label className="row" style={{ flexWrap: "nowrap" }}>
-          <input type="checkbox" checked={withBranch} disabled={busy} onChange={(e) => (setWithBranch(e.target.checked), setLosing(undefined), setErrors(undefined))} />
-          <span>
-            Delete its branch <span className="mono">{branch}</span> and its worktree too
-          </span>
-        </label>
+        <WithBranch branch={branch} checked={withBranch} disabled={busy} onChange={(checked) => (setWithBranch(checked), setLosing(undefined), setErrors(undefined))} />
       )}
       {losing && (
         <>

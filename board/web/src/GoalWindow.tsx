@@ -7,6 +7,7 @@ import { projectSections } from "@telos/builder/project-edit";
 import { DeleteGoal } from "./DeleteGoal.tsx";
 import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
+import { MergeGoal } from "./MergeGoal.tsx";
 import { formatTokens, latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
 import { ago, Errors, Loader, Pushed, restedAs, Status, Tabs, timeOf, Where } from "./ui.tsx";
 import { go, href } from "./router.ts";
@@ -818,6 +819,8 @@ function Folder({ goalId, path, terminal, live }: { goalId: string; path: string
 function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise<void> }) {
   const found = useFetched<Result<{ changes: BranchChanges }>>(`/api/goals/${goal.id}/changes`);
   const [merging, setMerging] = useState<{ busy?: boolean; done?: string; link?: string; error?: string; files?: string[] }>({});
+  /** Whether it's asking about merging. */
+  const [asking, setAsking] = useState(false);
   const { reload } = found;
   // A running goal commits each round.
   useEffect(() => void reload(), [goal.status, goal.events.length, reload]);
@@ -834,11 +837,12 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
     );
   }
   const { changes } = found.data;
-  const merge = async () => {
+  const merge = async (deleteBranch: boolean) => {
     setMerging({ busy: true });
-    const merged = await mergeGoal(goal.id, changes);
-    if (merged) await Promise.all([reload(), onMerged()]);
-    setMerging(!merged ? {} : merged.ok ? { done: merged.text } : { error: merged.errors.join("; "), ...(merged.files && { files: merged.files }) });
+    const merged = await mergeGoal(goal.id, changes, { deleteBranch });
+    await Promise.all([reload(), onMerged()]);
+    setAsking(false);
+    setMerging(merged.ok ? { done: merged.text } : { error: merged.errors.join("; "), ...(merged.files && { files: merged.files }) });
   };
   const push = async () => {
     if (!confirm(`Push ${changes.branch} to the repo's remote?`)) return;
@@ -870,7 +874,7 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
                 <button className="btn small" onClick={push} disabled={merging.busy}>
                   Push branch
                 </button>
-                <button className="btn small primary confirm" onClick={merge} disabled={merging.busy}>
+                <button className="btn small primary confirm" onClick={() => (setMerging({}), setAsking(true))} disabled={merging.busy || asking}>
                   Merge into {changes.base}
                 </button>
               </>
@@ -879,6 +883,7 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
         )}
       </header>
       <div className="body stack">
+        {asking && <MergeGoal goal={changes} busy={merging.busy} onMerge={(withBranch) => void merge(withBranch)} onClose={() => setAsking(false)} />}
         {merging.done && <Pushed text={merging.done} link={merging.link} />}
         {merging.error && (
           <div className="notice stack tight small">

@@ -173,6 +173,15 @@ export interface BranchesView extends ProjectBranches {
   goals: GoalsBranch[];
 }
 
+/** How a goal's branch was merged, and if its branch was to go too, the commit it was on, or why it was `kept`. */
+export interface Merged {
+  ok: true;
+  kind: "fast-forward" | "merge-commit" | "up-to-date";
+  commits: number;
+  deleted?: string;
+  kept?: string[];
+}
+
 /** A started goal's branch, while the repo has it. */
 export interface GoalsBranch {
   id: string;
@@ -886,13 +895,19 @@ export class Board {
 
   /**
    * Merges a complete goal's branch into its base, in the project folder, which must have
-   * the base checked out and nothing uncommitted. Nothing is pushed.
+   * the base checked out and nothing uncommitted. Nothing is pushed. With `deleteBranch`,
+   * the branch and its worktree go once it's merged, unless there's something to lose:
+   * `kept` says why they're still there.
    */
-  async merge(id: string): Promise<{ ok: true; kind: "fast-forward" | "merge-commit" | "up-to-date"; commits: number } | { ok: false; errors: string[]; files?: string[] }> {
+  async merge(id: string, options: { deleteBranch?: boolean } = {}): Promise<Merged | { ok: false; errors: string[]; files?: string[] }> {
     const branch = this.#completeBranch(id, "merge");
     if (!branch.ok) return branch;
     const result = await this.#inFolder(() => mergeBranch(branch.folder, branch.branch, branch.base));
-    return result.ok ? result : { ok: false, errors: [result.error], ...(result.files && { files: result.files }) };
+    if (!result.ok) return { ok: false, errors: [result.error], ...(result.files && { files: result.files }) };
+    if (!options.deleteBranch) return result;
+    // It's merged, whatever comes of this.
+    const deleted = await this.deleteBranch(this.#options.store.goal(id)!.projectId, branch.branch, { force: false }).catch((err: unknown) => ({ ok: false as const, errors: [messageOf(err)] }));
+    return { ...result, ...(deleted.ok ? { deleted: deleted.commit } : { kept: deleted.errors }) };
   }
 
   /**

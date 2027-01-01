@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -470,6 +470,25 @@ describe("a passed goal", () => {
     expect(await t.board.changes(id)).toMatchObject({ ok: true, changes: { merged: true, commits: 0, files: [{ path: "made.txt" }] } });
     expect(await t.board.complete(projectId)).toEqual([{ ...its, branch: { name: "goals/make-it-work", base: "main", unmerged: false } }]);
     expect(await t.board.merge(id)).toEqual({ ok: true, kind: "up-to-date", commits: 0 });
+  });
+
+  it("has its branch deleted once it's merged, if asked to and there's nothing to lose", async () => {
+    const id = await passed();
+    const tree = t.at("worktrees/app-goals-make-it-work");
+    // Not if it couldn't be merged.
+    app("checkout", "-q", "-b", "other");
+    expect(await t.board.merge(id, { deleteBranch: true })).toMatchObject({ ok: false });
+    expect(existsSync(tree)).toBe(true);
+    app("checkout", "-q", "main");
+
+    t.write("worktrees/app-goals-make-it-work/mine.txt", "mine");
+    expect(await t.board.merge(id, { deleteBranch: true })).toMatchObject({ ok: true, kind: "fast-forward", kept: ["its worktree has changes that aren't committed: mine.txt"] });
+    expect(existsSync(path.join(tree, "mine.txt"))).toBe(true);
+
+    rmSync(path.join(tree, "mine.txt"));
+    expect(await t.board.merge(id, { deleteBranch: true })).toEqual({ ok: true, kind: "up-to-date", commits: 0, deleted: app("rev-parse", "main") });
+    expect(existsSync(tree)).toBe(false);
+    expect(app("branch", "--list", "goals/*")).toBe("");
   });
 
   it("has its base from its goal file, if it's from before that was saved", async () => {

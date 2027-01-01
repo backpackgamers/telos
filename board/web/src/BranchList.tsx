@@ -1,8 +1,9 @@
 // A project's branches, with goals' under the ones they started from: what each changed,
 // switching to it, merging a goal's, and deleting it. Git doesn't say where the others started.
 import { useState } from "react";
-import { deleteBranch, mergeGoal, useFetched, type BranchChanges, type BranchesView, type GoalsBranch, type Result } from "./api.ts";
+import { deleteBranch, mergeGoal, useFetched, type BranchChanges, type BranchesView, type GoalsBranch, type MergeResult, type Result } from "./api.ts";
 import { FileChanges } from "./FileChanges.tsx";
+import { MergeGoal } from "./MergeGoal.tsx";
 import { href } from "./router.ts";
 import { Errors, Icon, Loader } from "./ui.tsx";
 
@@ -19,15 +20,21 @@ export function BranchList({ projectId, found, disabled, onSwitch, reload }: { p
   const [errors, setErrors] = useState<string[]>();
 
   /** What came of merging a goal, under it. */
-  const [merged, setMerged] = useState<{ branch: string; result: NonNullable<Awaited<ReturnType<typeof mergeGoal>>> }>();
+  const [merged, setMerged] = useState<{ branch: string; result: MergeResult }>();
+  /** The goal's branch it's asking about merging. */
+  const [asking, setAsking] = useState<string>();
 
-  const merge = async (goal: GoalsBranch) => {
+  const merge = async (goal: GoalsBranch, withBranch: boolean) => {
     setBusy(true);
-    const result = await mergeGoal(goal.id, goal);
-    if (result) {
-      setMerged({ branch: goal.branch, result });
-      await reload();
-    }
+    const result = await mergeGoal(goal.id, goal, { deleteBranch: withBranch });
+    await reload();
+    // With its branch gone, it has no place in the list to say so under.
+    const gone = result.ok && result.gone;
+    setMerged(gone ? undefined : { branch: goal.branch, result });
+    setDeleted(gone ? result.text : undefined);
+    setErrors(undefined);
+    if (gone && open === goal.branch) setOpen(undefined);
+    setAsking(undefined);
     setBusy(false);
   };
   const remove = async (branch: string) => {
@@ -69,7 +76,7 @@ export function BranchList({ projectId, found, disabled, onSwitch, reload }: { p
               </span>
             )}
             {goal?.canMerge && (
-              <button type="button" className="btn small merge" title={`Merge into ${goal.base}`} aria-label={`Merge ${branch} into ${goal.base}`} disabled={disabled || busy} onClick={() => void merge(goal)}>
+              <button type="button" className="btn small merge" title={`Merge into ${goal.base}`} aria-label={`Merge ${branch} into ${goal.base}`} disabled={disabled || busy || asking === branch} onClick={() => (setMerged(undefined), setAsking(branch))}>
                 <Icon name="merge" />
               </button>
             )}
@@ -91,6 +98,11 @@ export function BranchList({ projectId, found, disabled, onSwitch, reload }: { p
             )}
           </span>
         </div>
+        {goal?.canMerge && asking === branch && (
+          <div className="branch-work">
+            <MergeGoal goal={goal} busy={busy || disabled} onMerge={(withBranch) => void merge(goal, withBranch)} onClose={() => setAsking(undefined)} />
+          </div>
+        )}
         {merged?.branch === branch && (
           <div className="branch-work">
             {merged.result.ok ? (

@@ -129,3 +129,15 @@ export function Pushed({ text, link }: { text: string; link: string | undefined 
     </div>
   );
 }
+
+/** Whether a goal's branch is deleted with what's being done. */
+export function WithBranch({ branch, checked, disabled, onChange }: { branch: string; checked: boolean; disabled: boolean | undefined; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="row" style={{ flexWrap: "nowrap" }}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        Delete its branch <span className="mono">{branch}</span> and its worktree too
+      </span>
+    </label>
+  );
+}

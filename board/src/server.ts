@@ -248,7 +248,8 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       return send(res, 200, await board.roundChanges(param, its.get("step") ?? "", Number(its.get("round")), { whole: its.has("whole") }));
     }
     case "POST /goals/:/merge": {
-      const merged = await board.merge(param);
+      const { deleteBranch } = await body(req);
+      const merged = await board.merge(param, { deleteBranch: deleteBranch === true });
       return send(res, merged.ok ? 200 : 409, merged);
     }
     case "POST /goals/:/push": {

@@ -460,8 +460,11 @@ the engine's result, and running a goal clears where it was put:
 - **The newest are on top,** by when the goal last did anything, older ones included.
 - **Changes in the worktree that aren't committed** would be missed by a merge, so ending
   asks whether to commit them or leave them.
-- **A goal's worktree lives as long as its branch,** so the work can be tried after it's
-  merged too. Merging deletes nothing: deleting the branch takes the worktree with it.
+- **A goal's worktree lives as long as its branch:** deleting the branch takes the worktree
+  with it.
+- **Merging offers to delete the branch too,** ticked, since it's usually only left to clean
+  up. It goes once the merge is done, and only if there's nothing to lose: otherwise it
+  stays, and the page says why. Untick it to try the work in its worktree after it's merged.
 - **Deleting a goal's branch** is for a goal in Complete, since any other can still need it. It
   asks first if there's work to lose: commits on no other branch, here or pushed, or changes
   that aren't committed. Deleting a goal offers to delete its branch too, whatever column it's
@@ -530,7 +533,7 @@ agent run's prompt and instructions.
 - The columns, cards, and the goal window. Its rounds grid is built from events in the page,
   and its numbers with `summarize`.
 - A step's result, live log, findings, and changes with their diffs.
-- Merge and delete a branch, with its worktree.
+- Merge a branch, and delete it with its worktree, in one step or two.
 - `telos board` opens it, and finished cards leave it by themselves.
 - Later: pasting a plan to make goals, and the tunnel with Cloudflare Access.
 
