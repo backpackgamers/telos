@@ -9,7 +9,7 @@ import { EndGoal } from "./EndGoal.tsx";
 import { FileChanges } from "./FileChanges.tsx";
 import { MergeGoal } from "./MergeGoal.tsx";
 import { formatTokens, latestPart, logLines, timeline, type Part, type StepView } from "./rounds.ts";
-import { ago, Errors, Loader, Pushed, restedAs, Status, Tabs, timeOf, Where } from "./ui.tsx";
+import { ago, Errors, Loader, Pushed, restedAs, Status, Tabs, timeOf, Where, YamlTab } from "./ui.tsx";
 import { go, href } from "./router.ts";
 
 export function GoalWindow({ id, projectYaml, library, onMerged, onClose }: { projectYaml: string; onMerged: () => Promise<void>; id: string; library: LibraryView | undefined; onClose: () => void }) {
@@ -125,7 +125,7 @@ function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; p
             </>
           }
         />
-        <Tabs tabs={[["goal", "Goal"], ["file", "Goal file"]]} value={tab} onChange={setTab} />
+        <Tabs tabs={[["goal", "Goal"], ["file", <YamlTab title="The goal file it would run, as text" />]]} end="file" value={tab} onChange={setTab} />
       </header>
       <div className="scroll" ref={scroll}>
         {deleting && <DeleteGoal goal={goal} onDeleted={onClose} onClose={() => setDeleting(false)} />}
@@ -314,14 +314,24 @@ function GoalFile({ goalId, choices }: { goalId: string; choices: object }) {
         </div>
       )}
       {file.ok && (
-        <section className="panel">
-          <div className="body stack">
-            <p className="hint">What the engine will run, if you start it now. It's made again when it starts, so later changes to the project, the loop or the agents reach it until then.</p>
-            <pre className="block whole">{file.goalText}</pre>
-          </div>
-        </section>
+        <GoalText text={file.goalText}>What the engine will run, if you start it now. It's made again when it starts, so later changes to the project, the loop or the agents reach it until then.</GoalText>
       )}
     </>
+  );
+}
+
+/** A goal file as text, with what to know about it. */
+function GoalText({ text, children }: { text: string; children: string }) {
+  return (
+    <section className="panel">
+      <div className="body stack">
+        <div className="spread" style={{ flexWrap: "nowrap", alignItems: "start" }}>
+          <p className="hint">{children}</p>
+          <CopyButton text={text} label="Copy" />
+        </div>
+        <pre className="block whole">{text}</pre>
+      </div>
+    </section>
   );
 }
 
@@ -412,7 +422,7 @@ export function AgentTags({ fields }: { fields: object }) {
 // ---------- After it starts ----------
 
 function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void>; goal: GoalDetail; onClose: () => void }) {
-  const [tab, setTab] = useState<"goal" | "run" | "workspace">("run");
+  const [tab, setTab] = useState<"goal" | "run" | "workspace" | "file">("run");
   /** Asked for from the notice that a limit ran out: the Goal tab opens on its limits. */
   const [toLimits, setToLimits] = useState(false);
   const [errors, setErrors] = useState<string[]>();
@@ -469,7 +479,9 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
             ["goal", "Goal"],
             ["run", "Run"],
             ["workspace", "Workspace"],
+            ["file", <YamlTab title="The goal file it runs, as text" />],
           ]}
+          end="file"
           value={tab}
           onChange={(to) => (setTab(to), setToLimits(false))}
         />
@@ -514,6 +526,7 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
             <Rounds goal={goal} view={view} live={live} />
           </>
         )}
+        {tab === "file" && goal.goalText !== undefined && <GoalText text={goal.goalText}>The file the engine runs, kept as it was when the goal started. Only its limits change, with Change in the Goal tab.</GoalText>}
         {tab === "workspace" && (
           <>
             <Workspace goal={goal} live={live} onMerged={onMerged} />
@@ -527,7 +540,7 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
 
 /** What the goal was set up to do, from the goal file it runs. */
 function WhatItRuns({ goal, toLimits }: { goal: GoalDetail; toLimits: boolean }) {
-  const { plan, goalText } = goal;
+  const { plan } = goal;
   const [errors, setErrors] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   /** Puts one with the same choices in Backlog, and opens it to change them. */
@@ -587,22 +600,6 @@ function WhatItRuns({ goal, toLimits }: { goal: GoalDetail; toLimits: boolean })
           </section>
           <Limits goal={goal} limits={plan.guardrails} open={toLimits} />
         </>
-      )}
-      {goalText !== undefined && (
-        <section className="panel">
-          <div className="body">
-            <details>
-              <summary>Goal file</summary>
-              <div className="stack" style={{ marginTop: 12 }}>
-                <div className="spread">
-                  <p className="hint">The file the engine runs, kept as it was when the goal started. Only its limits change, with Change above.</p>
-                  <CopyButton text={goalText} label="Copy" />
-                </div>
-                <pre className="block whole">{goalText}</pre>
-              </div>
-            </details>
-          </div>
-        </section>
       )}
     </>
   );

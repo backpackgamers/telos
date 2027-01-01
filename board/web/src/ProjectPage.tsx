@@ -8,7 +8,7 @@ import { BranchBar, BranchPanel } from "./BranchPanel.tsx";
 import { problemText } from "./LibraryPage.tsx";
 import { Plugins } from "./Plugins.tsx";
 import { go } from "./router.ts";
-import { Errors, Icon, Loader, Tabs } from "./ui.tsx";
+import { Errors, Loader, Tabs, YamlTab } from "./ui.tsx";
 
 type Tab = "branches" | "plugins" | "file" | ProjectSection;
 type Values = Record<string, unknown>;
@@ -66,7 +66,7 @@ export function ProjectPage({ project, goals, reload }: { project: ProjectSummar
           <span className="muted small">The project's settings, for goals that haven't started</span>
         </div>
         <Tabs<Tab>
-          tabs={[["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"], ["plugins", "Plugins"], ["branches", "Branches"], ["file", <span className="row" style={{ gap: 6 }} title="The project file, as text"><Icon name="code" />YAML</span>]]}
+          tabs={[["workspace", "Workspace"], ["guardrails", "Guardrails"], ["vars", "Vars"], ["plugins", "Plugins"], ["branches", "Branches"], ["file", <YamlTab title="The project file, as text" />]]}
           end="file"
           value={tab}
           onChange={setTab}

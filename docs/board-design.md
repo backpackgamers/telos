@@ -602,13 +602,13 @@ tried, below. Then keeping detail for a while (item 1), once the database is big
   changes. It has no totals or charts: cost per project would be the first, if it's missed.
 - **Search,** over titles, objectives and results, in one project or all, old goals too.
 - **A goal before it starts:** its title and objective, and a loop and an agent for each role,
-  from the library or the repo. Its Goal file tab shows what would run, from what's in the
+  from the library or the repo. Its YAML tab shows what would run, from what's in the
   form, saved or not.
 - **A goal after that:** its Run tab has its result, what it has used, and every step's
   rounds. Each part of a round has its tokens, turns and time, its log, all that
   its agent was told, its findings, and what the round changed. Its Goal tab shows what it
   was set up to do, from the goal file, changes its limits, to go on past one, and can make
-  a new goal with the same choices.
+  a new goal with the same choices. Its YAML tab shows the file itself.
 - **Questions and approvals.** An approval shows the diffs of the whole step, or of only its
   last round.
 - **Its Workspace tab:** its folder, to open in the file manager or a terminal, the goal's own log, of its setup and how it ended, all it changed, with diffs, and merging a complete goal's branch into its

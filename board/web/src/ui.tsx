@@ -104,6 +104,16 @@ export function Tabs<T extends string>({ tabs, value, onChange, plain, end }: { 
   );
 }
 
+/** The label of the tab that shows a file as text, which goes at the `end`. */
+export function YamlTab({ title }: { title: string }) {
+  return (
+    <span className="row" style={{ gap: 6 }} title={title}>
+      <Icon name="code" />
+      YAML
+    </span>
+  );
+}
+
 export function timeOf(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }
