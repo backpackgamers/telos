@@ -312,6 +312,10 @@ pre.block {
 .goal-window > header { padding: 14px 20px 0; display: grid; gap: 10px; }
 .goal-window > header { border-bottom: 1px solid var(--border); }
 .goal-window > header .tabs { border-bottom: 0; }
+/* Its title, its buttons, and the × always in the corner, however long the title is. */
+.goal-top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: start; }
+.goal-top > .row { min-height: 30px; }
+.goal-top h2 { min-width: 0; overflow-wrap: anywhere; }
 /* The body is the page color, so each section reads as its own card, as on Settings. */
 .goal-window .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; background: var(--background); }
 .close {
@@ -536,6 +540,9 @@ input.input, select.input { max-width: 100%; }
 
   /* The goal window fills the screen. */
   .goal-window > header { padding: 12px 14px 0; }
+  /* Its buttons go under the title. */
+  .goal-top { grid-template-columns: minmax(0, 1fr) auto; }
+  .goal-top .actions { grid-row: 2; grid-column: 1 / -1; }
   .goal-window .scroll { padding: 12px 14px 20px; }
   .goal-window .tabs { overflow: hidden; }
 

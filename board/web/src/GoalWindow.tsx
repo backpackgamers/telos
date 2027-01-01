@@ -40,19 +40,17 @@ export function GoalWindow({ id, projectYaml, library, onMerged, onClose }: { pr
   );
 }
 
-function Header({ goal, onClose, actions }: { goal: GoalDetail; onClose: () => void; actions?: React.ReactNode }) {
+function Header({ goal, onClose, actions }: { goal: GoalDetail; onClose: () => void; actions: React.ReactNode }) {
   return (
-    <div className="spread">
-      <div className="row">
+    <div className="goal-top">
+      <div className="row wrap">
         <h2>{goal.title}</h2>
         <Where goal={goal} />
       </div>
-      <div className="row">
-        {actions}
-        <button className="close" aria-label="Close" onClick={onClose}>
-          ×
-        </button>
-      </div>
+      <div className="row actions">{actions}</div>
+      <button className="close" aria-label="Close" onClick={onClose}>
+        ×
+      </button>
     </div>
   );
 }
@@ -74,6 +72,10 @@ function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; p
   const repo = useRepoParts(goal.projectId);
   const [errors, setErrors] = useState<string[]>();
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const scroll = useRef<HTMLDivElement>(null);
+  /** Where what's wrong shows. */
+  const toTop = () => scroll.current?.scrollTo({ top: 0 });
   const chosen = loopOf(loop, library, repo.data);
   const changed = title !== goal.title || objective !== goal.objective || JSON.stringify(loop) !== JSON.stringify(goal.loop) || JSON.stringify(roles) !== JSON.stringify(goal.roles) || !sameLimits(limitsFrom(limits), goal.limits ?? {});
 
@@ -86,6 +88,7 @@ function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; p
     if (!changed) return true;
     const saved = await send("PATCH", `/api/goals/${goal.id}`, choices);
     setErrors(saved.ok ? undefined : saved.errors);
+    if (!saved.ok) toTop();
     return saved.ok;
   };
   const act = async (action: () => Promise<Result | boolean>) => {
@@ -94,24 +97,52 @@ function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; p
     setBusy(false);
     if (typeof result !== "boolean") setErrors(result.ok ? undefined : result.errors);
   };
-  const start = () => act(async () => ((await save()) ? send("POST", `/api/goals/${goal.id}/move`, { place: "ready" }) : false));
-  const remove = () =>
-    act(async () => {
-      if (!confirm(`Delete "${goal.title}"?`)) return true;
-      const deleted = await send("DELETE", `/api/goals/${goal.id}`);
-      if (deleted.ok) onClose();
-      return deleted;
-    });
-  // What's missing, from the server, as of what's saved.
-  const problems = changed ? [] : goal.column === "ready" && goal.startErrors.length > 0 ? goal.startErrors : goal.problems;
+  const start = () => {
+    setTab("goal");
+    toTop();
+    return act(async () => ((await save()) ? send("POST", `/api/goals/${goal.id}/move`, { place: "ready" }) : false));
+  };
+  // What's missing, from the server, as of what's saved. It stays while you edit, so the form doesn't move under you.
+  const problems = goal.column === "ready" && goal.startErrors.length > 0 ? goal.startErrors : goal.problems;
 
   return (
     <>
       <header>
-        <Header goal={goal} onClose={onClose} />
+        <Header
+          goal={goal}
+          onClose={onClose}
+          actions={
+            <>
+              <button className="btn small danger" onClick={() => (setDeleting(true), toTop())} disabled={busy || deleting}>
+                Delete
+              </button>
+              <button className="btn small" onClick={() => act(save)} disabled={busy || !changed}>
+                Save
+              </button>
+              <button className="btn small primary confirm" onClick={start} disabled={busy}>
+                {changed ? "Save and start" : "Start"}
+              </button>
+            </>
+          }
+        />
         <Tabs tabs={[["goal", "Goal"], ["file", "Goal file"]]} value={tab} onChange={setTab} />
       </header>
-      <div className="scroll">
+      <div className="scroll" ref={scroll}>
+        {deleting && <DeleteGoal goal={goal} onDeleted={onClose} onClose={() => setDeleting(false)} />}
+        <Errors errors={errors} />
+        {tab === "goal" && problems.length > 0 && (
+          <div className="notice stack tight">
+            <strong>
+              {goal.column === "ready" ? "It couldn't start" : "Before it can start"}
+              {changed && ", as last saved"}
+            </strong>
+            <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+              {problems.map((p, i) => (
+                <li key={i}>{p}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="stack loose">
           {tab === "file" ? (
             <GoalFile goalId={goal.id} choices={choices} />
@@ -225,31 +256,6 @@ function GoalForm({ goal, projectYaml, library, onClose }: { goal: GoalDetail; p
               </section>
             </>
           )}
-
-          {tab === "goal" && problems.length > 0 && (
-            <div className="notice stack tight">
-              <strong>{goal.column === "ready" ? "It couldn't start" : "Before it can start"}</strong>
-              <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-                {problems.map((p, i) => (
-                  <li key={i}>{p}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <Errors errors={errors} />
-          <div className="spread">
-            <button className="btn danger" onClick={remove} disabled={busy}>
-              Delete
-            </button>
-            <div className="row">
-              <button className="btn" onClick={() => act(save)} disabled={busy || !changed}>
-                Save
-              </button>
-              <button className="btn primary confirm" onClick={start} disabled={busy}>
-                {changed ? "Save and start" : "Start"}
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </>

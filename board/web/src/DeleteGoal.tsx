@@ -1,4 +1,4 @@
-// Deleting a goal that has started, and its branch and worktree with it if you like.
+// Deleting a goal, and if it has started, its branch and worktree with it if you like.
 import { useState } from "react";
 import { send, type GoalDetail } from "./api.ts";
 import { Errors, WithBranch } from "./ui.tsx";
@@ -22,7 +22,7 @@ export function DeleteGoal({ goal, onDeleted, onClose }: { goal: GoalDetail; onD
   return (
     <section className="notice stack tight" role="alertdialog" aria-label={`Delete ${goal.title}`}>
       <strong>Delete "{goal.title}"?</strong>
-      <p>Its rounds and log go from the board.</p>
+      {goal.name !== undefined && <p>Its rounds and log go from the board.</p>}
       {branch && (
         <WithBranch branch={branch} checked={withBranch} disabled={busy} onChange={(checked) => (setWithBranch(checked), setLosing(undefined), setErrors(undefined))} />
       )}

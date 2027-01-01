@@ -624,6 +624,9 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 
 - **Diffs aren't saved,** in the database or anywhere: git has them. Once a goal's branch is
   deleted its Workspace tab has no changes to show, and a round's changes last as long as git keeps the commits.
+- **What's done to a whole goal is at the top of its window,** before it starts and after:
+  Delete first, and what sets it going last. What's done to one part is beside that part, such
+  as merging, beside the changes.
 - **Which commits a round made comes from its `commit` events,** with `roundCommits`. The
   engine saves nothing more for it.
 
