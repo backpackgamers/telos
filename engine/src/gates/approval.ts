@@ -1,5 +1,6 @@
 import type { Gate } from "../goal.ts";
 import { End } from "../end.ts";
+import { GO_ON_FROM_PERSON } from "../prompt-parts.ts";
 import type { GateKind } from "./gate.ts";
 
 export interface ApprovalRequest {
@@ -32,5 +33,5 @@ export const approval: GateKind<Extract<Gate, { type: "approval" }>> = {
   },
 
   fromPerson: true,
-  whatToDo: () => "Go on from the last thing the person said.", // it's the last of the history
+  whatToDo: () => GO_ON_FROM_PERSON, // it's the last of the history
 };

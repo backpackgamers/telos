@@ -93,6 +93,7 @@ steps:
       Ask a person only for a decision or information that only they have, when a wrong guess
       would waste the work. First find out yourself what you can. Don't ask for permission, or
       whether the work is good: others check that.
+    # interactive: true # each time the agent finishes, you reply, or say it's done. Then the gates run
     gates:
       - type: check # passes when the command exits 0
         command: pnpm test

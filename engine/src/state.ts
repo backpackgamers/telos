@@ -22,7 +22,7 @@ const answered = z.object({ agent: z.string(), question: z.string(), answer: z.s
 
 /**
  * What agents are told of the step so far, in order: every question and its answer, what a
- * person said when they sent work back (`sentBack`), and the worker's replies, but only those a
+ * person said to work they sent back or replied to (`sentBack`), and the worker's replies, but only those a
  * person sent back and the last. For this step only: later steps get just the files.
  */
 export type History = (z.output<typeof answered> | { reply: string } | { sentBack: string })[];
@@ -64,15 +64,17 @@ export const goalState = z.object({
       stage: z.enum(["work", "gates"]),
       /** The round's work was started, and isn't done: it's going, was cut off, or stopped to ask. */
       started: z.boolean(),
-      /** Why the last round's work wasn't accepted. Missing in round 1. */
+      /** Why the last round's work wasn't accepted. Missing in round 1, and once a person replied to what the agent did about it. */
       feedback: z.union([sentBack, z.string().transform(oldFeedback)]).optional(),
       /** What the agent replied when it last finished. */
       summary: z.string(),
-      /** Asked, and not answered yet. */
+      /** What an agent is waiting for a person to answer. */
       question: z
         .object({
           agent: z.string(),
           text: z.string(),
+          /** It isn't a question: it finished, in an interactive step, and `text` is its reply. */
+          finished: z.literal(true).optional(),
           /** The session it was asked in, to go on in once it's answered. */
           session: z
             .object({

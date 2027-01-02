@@ -202,3 +202,9 @@ describe("errors", () => {
     expect(errorsFrom(yaml)).toEqual(["9 workspace.branch: isn't a valid git branch name"]);
   });
 });
+
+it("reads whether a step is interactive, which is optional", () => {
+  expect(goalFrom(BASE).steps[0]).not.toHaveProperty("interactive");
+  expect(goalFrom(edit(["    prompt: Fix it.\n", "    prompt: Fix it.\n    interactive: true\n"])).steps[0]).toMatchObject({ interactive: true });
+  expect(errorsFrom(edit(["    prompt: Fix it.\n", "    prompt: Fix it.\n    interactive: sometimes\n"]))).toHaveLength(1);
+});

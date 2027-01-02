@@ -8,7 +8,7 @@ import { countedTokens } from "./tokens.ts";
 
 /** What agents used. */
 export interface Usage {
-  /** One that was paused for a question and resumed counts once. */
+  /** One that was paused for a person and resumed counts once. */
   agentRuns: number;
   /** `complete` is false if an agent is still running or was cut off: then they're low. */
   tokens: Tokens;
@@ -155,6 +155,12 @@ export function summarize(events: readonly GoalEvent[]): GoalStats | undefined {
         break;
       case "question_answered":
         open = undefined;
+        waiting = false;
+        break;
+      case "reply_asked":
+        waiting = true;
+        break;
+      case "reply_given":
         waiting = false;
         break;
       case "gate_finished":

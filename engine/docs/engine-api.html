@@ -393,6 +393,7 @@ guardrails:
       <tr><th>onEvent</th><td><span class="pill nowait">not waited for</span></td><td>Every <code>GoalEvent</code>, in order.</td><td>The goal goes on if it throws. The first error comes back as <code>eventError</code>, since events may have been missed.</td></tr>
       <tr><th>save</th><td><span class="pill wait">waited for</span></td><td>The goal's <code>GoalState</code>, each time it changes. Plain JSON; where it's kept is the caller's choice. About ten points: see section 4's timeline.</td><td>Missing: the goal can't be resumed. If it throws, the goal fails.</td></tr>
       <tr><th>answer</th><td><span class="pill wait">waited for</span></td><td>An agent's question for a person; resolves with the answer.</td><td>Missing: the goal ends as <code>needs_input</code>, to be resumed. Waiting doesn't count towards <code>maxMinutes</code>.</td></tr>
+      <tr><th>respond</th><td><span class="pill wait">waited for</span></td><td>In an <code>interactive</code> step, each time its agent finishes: its reply, the changed files, and what a gate said if that's what it worked on. Resolves with a reply, for the agent to go on, or done, for the gates to judge.</td><td>Missing: <code>needs_input</code>, as above.</td></tr>
       <tr><th>approve</th><td><span class="pill wait">waited for</span></td><td>An approval gate: a summary and the changed files; resolves with approved, or not with feedback.</td><td>Missing: <code>needs_input</code>, as above.</td></tr>
       <tr><th>signal</th><td><span class="pill opt">optional</span></td><td>Stops the goal, and every agent and command it started.</td><td>The goal ends as <code>stopped</code>.</td></tr>
       <tr><th>runners</th><td><span class="pill opt">optional</span></td><td>Runners by name, such as <code>claude-code</code>. Tests pass fakes.</td><td>Missing: Claude Code's and Copilot's, with the real CLIs.</td></tr>
@@ -512,8 +513,8 @@ guardrails:
       <dl>
         <dt>agent_started</dt><dd>Who, its model, its prompt</dd>
         <dt>agent</dt><dd>A runner's event: <code>text</code>, <code>tool</code>, <code>tool_result</code> or <code>tokens</code></dd>
-        <dt>agent_paused</dt><dd>It has a question; its numbers so far</dd>
-        <dt>agent_resumed</dt><dd>Going on, with the answer</dd>
+        <dt>agent_paused</dt><dd>It has a question, or finished in an interactive step; its numbers so far</dd>
+        <dt>agent_resumed</dt><dd>Going on, with the answer or reply</dd>
         <dt>agent_finished</dt><dd>Reply, status, tokens, cost?, turns?, denied</dd>
       </dl>
     </div>
@@ -538,6 +539,8 @@ guardrails:
       <dl>
         <dt>question_asked</dt><dd>Which agent asks, and what</dd>
         <dt>question_answered</dt><dd>The answer it got</dd>
+        <dt>reply_asked</dt><dd>In an interactive step: what the agent said, the changed files, and what a gate said if that's why it ran</dd>
+        <dt>reply_given</dt><dd>The reply, or done</dd>
         <dt>approval_asked</dt><dd>The summary and changed files</dd>
         <dt>approval_given</dt><dd>Approved, or feedback</dd>
       </dl>
@@ -809,7 +812,7 @@ const result = await runGoal(resolved.goal, {
       <tr><th>RunGoalOptions</th><td class="sig2">runGoal's options</td><td class="st">4 Run</td></tr>
       <tr><th>Runner, RunRequest, RunResult, RunEvent, Tokens, ClaudeOptions, CopilotOptions</th><td class="sig2">The runner interface: <a href="vendor-api.html">vendor-api.html</a></td><td class="st">4 Run</td></tr>
       <tr><th>GoalEvent</th><td class="sig2">An event</td><td class="st">5 While it runs</td></tr>
-      <tr><th>QuestionRequest, ApprovalRequest, Approval</th><td class="sig2">What answer and approve get and give</td><td class="st">5 While it runs</td></tr>
+      <tr><th>QuestionRequest, ReplyRequest, PersonReply, ApprovalRequest, Approval</th><td class="sig2">What answer, respond and approve get and give</td><td class="st">5 While it runs</td></tr>
       <tr><th>RoundCommits</th><td class="sig2">What roundCommits returns, for each round</td><td class="st">6 Show it</td></tr>
       <tr><th>GoalStats, StepStats, RoundStats, AgentStats, Usage</th><td class="sig2">What summarize returns</td><td class="st">6 Show it</td></tr>
       <tr><th>GoalResult</th><td class="sig2">How it ended</td><td class="st">7 It ends</td></tr>

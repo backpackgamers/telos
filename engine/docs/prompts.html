@@ -189,7 +189,7 @@
     <div class="cell session review"><small>Reviewer, new session</small><a href="#review">Reviewing</a><span class="ok">Passes: the step is done</span></div>
   </div></div>
   <p class="note"><b>What a person said stays for the step,</b> so each new session is told it again, the reviewer's too. What a reviewer found is only for the next round: see <a href="#rounds">round by round</a>.</p>
-  <p class="note"><b>The rule for sessions:</b> an answer to a question goes on in the same session, for a reviewer too. When a gate sends work back, a new one starts, whoever it was.</p>
+  <p class="note"><b>The rule for sessions:</b> an answer to a question goes on in the same session, for a reviewer too, and so does a person's reply in an interactive step. When a gate sends work back, a new one starts, whoever it was.</p>
   <p class="note"><b>If it's cut off,</b> or its session can't be reopened after a question, a new one starts, with the prompt for <a href="#again">working again</a> or <a href="#review">reviewing</a>.</p>
   <h3>Where each thing is said</h3>
   <div class="scroll"><table>
@@ -324,6 +324,7 @@ A reviewer didn't accept the work. Fix this:
       <tr class="review"><td>A reviewer sent it back</td><td>A reviewer didn't accept the work. Fix this: (the findings)</td></tr>
       <tr class="check"><td>A check failed</td><td>A check failed. Fix this: (the command, and the last 4,000 characters it printed)</td></tr>
       <tr class="approval"><td>A person sent it back</td><td>Go on from the last thing the person said. (It's the last of the work so far, so it isn't given twice)</td></tr>
+      <tr class="approval"><td>A person replied in an interactive step, and its session can't be reopened</td><td>The same</td></tr>
       <tr><td>It was cut off, or its session was lost after a question</td><td>You stopped partway. Anything you changed is in this folder: check it, and go on from there. (After what it was fixing, if anything)</td></tr>
     </tbody>
   </table></div>
@@ -397,6 +398,15 @@ If you can run git, `git diff b33f49e..HEAD` shows the changes.</pre><p><b>Only 
 The answer: <mark>Semicolons.</mark></pre><p>An empty answer becomes “(No answer. Use your own judgment.)”.</p></div>
     <div class="part"><pre>Files in this folder were changed while you waited, so look again at those you rely on.</pre><p><b>If they were.</b></p></div>
     <div class="part"><pre>Where the answer differs from the task, it wins. Go on from where you were, and finish as you were told to.</pre><p><b>Always.</b> It stopped partway, so it's told to go on.</p></div>
+  </div>
+  <h3>After a reply in an interactive step</h3>
+  <p>Each time the agent finishes, a person replies or says it's done. A reply goes on in the same session too. With done, the agent isn't told anything: the gates are next. The agent isn't told that its step is interactive, only to finish.</p>
+  <div class="msg">
+    <div class="part approval"><pre>A person replied:
+
+> <mark>Why semicolons?</mark></pre><p>An empty reply becomes “(Nothing. Use your own judgment.)”.</p></div>
+    <div class="part"><pre>Files in this folder were changed while you waited, so look again at those you rely on.</pre><p><b>If they were.</b></p></div>
+    <div class="part"><pre>Do what they ask for. If they only asked something, answer it without changing anything. Where they differ from the task, they win. Then finish as you were told to.</pre><p><b>Always.</b></p></div>
   </div>
   <h3>If the session can't be reopened</h3>
   <p>A new one starts, with the prompt for <a href="#again">working again</a> or <a href="#review">reviewing</a>. The question and its answer come last in the work so far, and a working agent is told that it stopped partway.</p>

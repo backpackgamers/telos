@@ -25,7 +25,7 @@ export interface AgentStop {
   result: RunResult;
   /** What it stopped to ask a person. Missing if it didn't. */
   question: string | undefined;
-  /** To go on in once that's answered, if the vendor can. */
+  /** To go on in once a person has answered or replied, if the vendor can. */
   session?: Session;
 }
 

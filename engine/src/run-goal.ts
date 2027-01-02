@@ -11,12 +11,12 @@ import type { AgentStop, GateRun } from "./gates/gate.ts";
 import { fromPerson, judge, whatToDo } from "./gates/index.ts";
 import type { Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
-import { answeredPrompt, questionIn, replyIn, withReply } from "./prompt-parts.ts";
+import { answeredPrompt, GO_ON_FROM_PERSON, questionIn, repliedPrompt, replyIn, withReply } from "./prompt-parts.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { skillFolder, type Runner, type RunRequest, type RunResult, type Tokens } from "./runner.ts";
 import { countedTokens } from "./tokens.ts";
 import { builtInRunners, checkStart } from "./setup.ts";
-import { type GoalState, type SentBack, type Session, type StepState } from "./state.ts";
+import { type GoalState, type Question, type SentBack, type Session, type StepState } from "./state.ts";
 import { WORK_FORM, workPrompt, workRules } from "./work.ts";
 import { Worktree } from "@telos/git";
 
@@ -29,6 +29,8 @@ export interface RunGoalOptions {
    */
   approve?: (request: ApprovalRequest) => Promise<Approval>;
   answer?: (request: QuestionRequest) => Promise<string>;
+  /** In an interactive step, each time its agent finishes. */
+  respond?: (request: ReplyRequest) => Promise<PersonReply>;
   /**
    * Everything that happens, as it happens: see events.ts. The goal doesn't wait for
    * it, and goes on if it fails: see `eventError`.
@@ -65,6 +67,29 @@ export interface QuestionRequest {
   signal: AbortSignal;
 }
 
+/** An agent finished, in an interactive step. */
+export interface ReplyRequest {
+  step: string;
+  round: number;
+  /** By its key. */
+  agent: string;
+  /** Who that agent is, when the goal says. */
+  name?: string;
+  /** What it said. */
+  summary: string;
+  /** One line per file this step changed, e.g. `M src/app.ts`. Empty without a worktree. */
+  changes: string[];
+  /** What a gate said that it worked on. Missing if that isn't why it ran. */
+  sentBack?: SentBack;
+  /** The folder with the work. The person may change files there: that's committed. */
+  path: string;
+  /** Aborted when the goal stops while waiting. */
+  signal: AbortSignal;
+}
+
+/** `done`: the gates are next, without the agent. */
+export type PersonReply = { done: true } | { done: false; reply: string };
+
 export interface GoalResult {
   /**
    * passed: every step's gates did. limit: a guardrail was reached. stopped: the
@@ -83,7 +108,7 @@ export interface GoalResult {
   path?: string;
   branch?: string;
   tokens: Omit<Tokens, "complete">;
-  /** One that was paused for a question and resumed counts once. */
+  /** One that was paused for a person and resumed counts once. */
   agentRuns: number;
   /** An estimate, of the agent runs whose vendor gives one: low if one was cut off. Missing if none did. */
   costUsd?: number;
@@ -112,7 +137,7 @@ export async function runGoal(goal: ResolvedGoal, options: RunGoalOptions): Prom
 
 /**
  * For a goal that won't be resumed, from its last saved progress: deletes the session its
- * vendor kept for an agent whose question wasn't answered. Only tidying up, so it never
+ * vendor kept for an agent that was waiting for a person. Only tidying up, so it never
  * fails. Call it before deleting `agentRunsDir`, and not while the goal runs.
  */
 export async function forgetGoal(state: GoalState, runners: Record<string, Runner> = builtInRunners()): Promise<void> {
@@ -327,10 +352,14 @@ class GoalRun {
     }
   }
 
-  /** Gets the open question answered, if there is one. */
+  /** Gets the agent that's waiting for a person its answer or reply, if there is one. */
   async #settle(current: StepState): Promise<void> {
-    const { question, step, round } = current;
-    if (!question) return;
+    const { question } = current;
+    if (question) await (question.finished ? this.#getReply(current, question) : this.#getAnswer(current, question));
+  }
+
+  async #getAnswer(current: StepState, question: Question): Promise<void> {
+    const { step, round } = current;
     const { answer } = this.#options;
     const name = this.#goal.agents[question.agent]?.name;
     const named = name && { name };
@@ -348,16 +377,47 @@ class GoalRun {
     await this.#save();
   }
 
-  async #ask(current: StepState, agent: string, text: string, session: Session | undefined): Promise<void> {
+  /** In an interactive step: a person replies to what the agent did, or says it's done. */
+  async #getReply(current: StepState, { agent, text, session }: Question): Promise<void> {
+    const { step, round, startCommit, feedback: sentBack } = current;
+    const { respond } = this.#options;
+    const name = this.#goal.agents[agent]?.name;
+    const who = { step, round, agent, ...(name && { name }) };
+    const changes = this.#worktree && startCommit ? await this.#worktree.changes(startCommit) : [];
+    const finished = { ...who, summary: text, changes, ...(sentBack && !fromPerson(sentBack.gate) && { sentBack }) };
+    this.#summary ||= text; // when resumed here
+    this.#emit({ type: "reply_asked", ...finished });
+    if (!respond) throw new End("needs_input", `"${agent}" finished, and needs your reply, or for you to say it's done`);
+    const given = await this.#person((signal) => respond({ ...finished, path: this.#path, signal }));
+    const reply = given.done ? "" : given.reply.trim() || "(Nothing. Use your own judgment.)";
+    this.#emit({ type: "reply_given", ...who, done: given.done, reply });
+    await this.#commit(current, ", changed while waiting for a reply");
+    delete current.question;
+    if (given.done) {
+      if (session) this.#emit({ type: "agent_finished", ...who, agentRun: session.agentRun, role: "work", model: this.#goal.agents[agent]?.model ?? "", status: "done", ...session.used, reply: text });
+      await this.#workDone(current, text);
+      if (session) await this.#forget(session.runner, session.data);
+      return;
+    }
+    current.history = [...withReply(current.history, text), { sentBack: reply }];
+    // It did what those were about, so what's next is only what the person said.
+    delete current.feedback;
+    current.started = false;
+    this.#answered = session;
+    await this.#save();
+  }
+
+  async #ask(current: StepState, { session, ...question }: Question): Promise<void> {
     const head = await this.#worktree?.head();
-    current.question = { agent, text, ...(session && { session: { ...session, ...(head && { head }) } }) };
+    current.question = { ...question, ...(session && { session: { ...session, ...(head && { head }) } }) };
     await this.#save();
     await this.#settle(current);
   }
 
   /** The step's agent works until it's done. Each run is committed. */
   async #work(step: Step, current: StepState): Promise<void> {
-    const { feedback } = current;
+    const { feedback, history } = current;
+    const last = history.at(-1);
     const partway = current.started; // cut off, or stopped to ask
     current.started = true;
     await this.#save();
@@ -366,12 +426,12 @@ class GoalRun {
       objective: this.#goal.objective,
       task: step.prompt,
       agent: step.agent,
-      history: current.history,
-      whatToDo: feedback && whatToDo(feedback),
+      history,
+      whatToDo: feedback ? whatToDo(feedback) : last && "sentBack" in last ? GO_ON_FROM_PERSON : undefined,
       partway,
     });
     const rules = workRules({ committed: this.#worktree !== undefined });
-    const { result, question, session } = await this.#agent(current, "work", step.agent, { prompt, rules, answerSchema: WORK_FORM }, step.prompt);
+    const { result, question, session } = await this.#agent(current, "work", step.agent, { prompt, rules, answerSchema: WORK_FORM }, step.prompt, step.interactive);
     const reply = question ? "" : replyIn(result);
     this.#summary = reply;
 
@@ -379,11 +439,9 @@ class GoalRun {
     await this.#commit(current, result.status === "done" && !question ? "" : " (unfinished)");
     this.#mustBeDone(result, step.agent);
 
-    if (question) {
-      await this.#ask(current, step.agent, question, session);
-      return this.#work(step, current);
-    }
-    await this.#workDone(current, reply);
+    if (!question && !step.interactive) return this.#workDone(current, reply);
+    await this.#ask(current, { agent: step.agent, session, ...(question ? { text: question } : { text: reply, finished: true }) });
+    if (current.stage === "work") return this.#work(step, current);
   }
 
   /** The round's work is finished, and the gates are next. */
@@ -432,7 +490,7 @@ class GoalRun {
       runCommand: async (command) => this.#command("check", command, await this.#worktree?.head(), place),
       runAgent: (name, request, task) => this.#agent(current, "review", name, request, task),
       mustBeDone: (result, name) => this.#mustBeDone(result, name),
-      askQuestion: (agent, question, session) => this.#ask(current, agent, question, session),
+      askQuestion: (agent, question, session) => this.#ask(current, { agent, text: question, session }),
       askPerson: (ask) => this.#person(ask),
       approve: this.#options.approve,
       commit: (why) => this.#commit(current, why),
@@ -466,9 +524,10 @@ class GoalRun {
   }
 
   /**
-   * Runs an agent: in the session where it asked its question, if that was just
-   * answered, and otherwise in a new one. `task` is what the goal file tells it.
-   * Gives the agent's question, if it stopped to ask one, and the session to go on in.
+   * Runs an agent: in the session where it waited for a person, if they just answered
+   * or replied, and otherwise in a new one. `task` is what the goal file tells it.
+   * Gives the agent's question, if it stopped to ask one, and the session to go on in:
+   * with `interactive`, also when it finished.
    */
   async #agent(
     current: StepState,
@@ -476,6 +535,7 @@ class GoalRun {
     name: string,
     request: Pick<RunRequest, "prompt" | "rules" | "answerSchema">,
     task: string,
+    interactive = false,
   ): Promise<AgentStop> {
     const agent = this.#goal.agents[name];
     if (!agent) throw new Error(`there's no agent "${name}"`);
@@ -488,17 +548,17 @@ class GoalRun {
     const last = history.at(-1);
     let run: AgentEnd | undefined;
     // Its instructions point to its folder, so without it, it starts again in a new session.
-    if (earlier?.told === told && last && "question" in last && earlier.filesDir !== undefined && existsSync(earlier.filesDir)) {
-      const changed = earlier.head !== undefined && earlier.head !== (await this.#worktree?.head());
-      const prompt = answeredPrompt({ question: last.question, answer: last.answer, filesChanged: changed });
-      run = await this.#runAgent(current, role, name, agent, { ...request, prompt }, earlier);
+    if (earlier?.told === told && last && !("reply" in last) && earlier.filesDir !== undefined && existsSync(earlier.filesDir)) {
+      const filesChanged = earlier.head !== undefined && earlier.head !== (await this.#worktree?.head());
+      const prompt = "question" in last ? answeredPrompt({ ...last, filesChanged }) : repliedPrompt({ reply: last.sentBack, filesChanged });
+      run = await this.#runAgent(current, role, name, agent, { ...request, prompt }, interactive, earlier);
       this.#answered = undefined;
       if (run.result.sessionLost) {
         await this.#forget(agent.runner, earlier.data);
         run = undefined;
       }
     }
-    const { result, question, paused } = run ?? (await this.#runAgent(current, role, name, agent, request));
+    const { result, question, paused } = run ?? (await this.#runAgent(current, role, name, agent, request, interactive));
     if (paused) return { result, question, session: { ...paused, runner: agent.runner, data: result.session, told } };
     if (result.session !== undefined) await this.#forget(agent.runner, result.session);
     return { result, question };
@@ -514,6 +574,7 @@ class GoalRun {
     name: string,
     agent: ResolvedAgent,
     request: Pick<RunRequest, "prompt" | "rules" | "answerSchema">,
+    interactive: boolean,
     earlier?: Session,
   ): Promise<AgentEnd> {
     const { maxTokens = Infinity, maxCostUsd } = this.#goal.guardrails;
@@ -571,7 +632,7 @@ class GoalRun {
     const used = addUsed(result, Math.round(performance.now() - startedAt), earlier?.used);
     // Only here: everything else is told whether it has one.
     const question = questionIn(result);
-    if (result.status === "done" && question && result.session !== undefined) {
+    if (result.status === "done" && (question || interactive) && result.session !== undefined) {
       this.#emit({ type: "agent_paused", ...run, ...used });
       return { result, question, paused: { agentRun: run.agentRun, used, filesDir } };
     }
@@ -602,7 +663,7 @@ class GoalRun {
   }
 }
 
-/** `paused`: it has a question, and its session can be reopened. */
+/** `paused`: it waits for a person, and its session can be reopened. */
 interface AgentEnd {
   result: RunResult;
   question: string | undefined;

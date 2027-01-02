@@ -21,7 +21,7 @@ export { skillFolder } from "./runner.ts";
 export { commonInstructions } from "./prompt-parts.ts";
 export { costText, countedTokens } from "./tokens.ts";
 export type { Approval, ApprovalRequest } from "./gates/approval.ts";
-export { forgetGoal, runGoal, type GoalResult, type QuestionRequest, type RunGoalOptions } from "./run-goal.ts";
+export { forgetGoal, runGoal, type GoalResult, type PersonReply, type QuestionRequest, type ReplyRequest, type RunGoalOptions } from "./run-goal.ts";
 export { checkSetup, checkStart, type Setup } from "./setup.ts";
 export type { GitSetup } from "@telos/git";
 export { roundCommits, type RoundCommits } from "./round-commits.ts";

@@ -57,6 +57,8 @@ export interface Step {
   id: string;
   agent: string;
   prompt: string;
+  /** Each time the agent finishes, a person replies, and it goes on, or says it's done. Only then the gates judge. */
+  interactive?: boolean | undefined;
   gates: Gate[];
 }
 

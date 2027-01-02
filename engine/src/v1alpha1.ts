@@ -126,6 +126,7 @@ const step = z.strictObject({
   id: slug,
   agent: vendorName,
   prompt: text,
+  interactive: z.boolean().optional(),
   // It used to be allowed here, so say where it went.
   maxRounds: z.never("goes in guardrails, for all steps").optional(),
   gates: z.array(gate).default([]),

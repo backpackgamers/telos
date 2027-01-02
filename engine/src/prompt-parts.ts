@@ -28,14 +28,28 @@ export function withReply(history: History, reply: string): History {
   return [...history.filter((_, i) => i !== last || answered), { reply }];
 }
 
+const FILES_CHANGED = "Files in this folder were changed while you waited, so look again at those you rely on.";
+
 /** For an agent that goes on in the session where it asked. */
 export function answeredPrompt({ question, answer, filesChanged }: { question: string; answer: string; filesChanged: boolean }): string {
   return [
     `A person answered your question:\n\n${quote(question)}\n\nThe answer: ${answer}`,
-    ...(filesChanged ? ["Files in this folder were changed while you waited, so look again at those you rely on."] : []),
+    ...(filesChanged ? [FILES_CHANGED] : []),
     "Where the answer differs from the task, it wins. Go on from where you were, and finish as you were told to.",
   ].join("\n\n");
 }
+
+/** For an agent that goes on in the session where it finished, in an interactive step. */
+export function repliedPrompt({ reply, filesChanged }: { reply: string; filesChanged: boolean }): string {
+  return [
+    `A person replied:\n\n${quote(reply)}`,
+    ...(filesChanged ? [FILES_CHANGED] : []),
+    "Do what they ask for. If they only asked something, answer it without changing anything. Where they differ from the task, they win. Then finish as you were told to.",
+  ].join("\n\n");
+}
+
+/** What to do now, for an agent in a new session, when a person's words are the last of the history. */
+export const GO_ON_FROM_PERSON = "Go on from the last thing the person said.";
 
 /** Text from a field of the form an agent replied in. */
 export const field = (result: RunResult, name: string): string | undefined => {

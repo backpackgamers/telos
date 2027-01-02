@@ -8,12 +8,12 @@ import type { Gate, Step } from "./goal.ts";
 import type { ResolvedAgent, ResolvedGoal, ResolvedSkill } from "./resolve-goal.ts";
 import { summarize } from "./summarize.ts";
 import type { ApprovalRequest } from "./gates/approval.ts";
-import { forgetGoal, runGoal, type RunGoalOptions } from "./run-goal.ts";
+import { forgetGoal, runGoal, type PersonReply, type ReplyRequest, type RunGoalOptions } from "./run-goal.ts";
 
 /** Every test gives its own options, except where its agent runs go. */
 type Options = Partial<RunGoalOptions>;
 import type { Runner, RunRequest, RunResult } from "./runner.ts";
-import type { GoalState } from "./state.ts";
+import { goalState, type GoalState } from "./state.ts";
 
 let root: string;
 const app = () => path.join(root, "app");
@@ -79,6 +79,33 @@ async function run(g: ResolvedGoal, acts: Record<string, Act>, options: Options 
   const events: GoalEvent[] = [];
   const result = await runGoal(g, { worktreesDir: worktrees(), agentRunsDir: agentRunsFolder(), runners: { fake: runner }, onEvent: (e) => void events.push(e), ...options });
   return { result, requests, events };
+}
+
+/** With a vendor that can reopen sessions: it keeps them by number. */
+async function runKept(g: ResolvedGoal, acts: Record<string, Act>, options: Options = {}) {
+  const { runner, requests } = fakeRunner(acts);
+  const kept = new Set<number>();
+  let made = 0;
+  const fake: Runner = {
+    async run(request) {
+      const result = await runner.run(request);
+      if (result.sessionLost) return result;
+      const session = (request.session as number | undefined) ?? ++made;
+      kept.add(session);
+      return { ...result, session };
+    },
+    forget: async (session) => void kept.delete(session as number),
+  };
+  const events: GoalEvent[] = [];
+  const result = await runGoal(g, { worktreesDir: worktrees(), agentRunsDir: agentRunsFolder(), runners: { fake }, onEvent: (e) => void events.push(e), ...options });
+  /** What each agent run went through, e.g. `4: started paused resumed finished`. */
+  const agentRuns = new Map<number, string[]>();
+  for (const e of events) {
+    if (e.type !== "agent_started" && e.type !== "agent_paused" && e.type !== "agent_resumed" && e.type !== "agent_finished") continue;
+    agentRuns.set(e.agentRun, [...(agentRuns.get(e.agentRun) ?? []), e.type.slice("agent_".length)]);
+  }
+  const lives = [...agentRuns.values()].map((l) => l.join(" "));
+  return { result, sessions: requests.map((r) => r.request.session), prompts: requests.map((r) => r.request.prompt), kept: [...kept], lives, events };
 }
 
 it("gives each role its own rules, and only a worker with a worktree the one about commits", async () => {
@@ -415,33 +442,6 @@ describe("questions", () => {
   });
 
   describe("with a vendor that can reopen sessions", () => {
-    /** Keeps its sessions by number. */
-    async function runKept(g: ResolvedGoal, acts: Record<string, Act>, options: Options = {}) {
-      const { runner, requests } = fakeRunner(acts);
-      const kept = new Set<number>();
-      let made = 0;
-      const fake: Runner = {
-        async run(request) {
-          const result = await runner.run(request);
-          if (result.sessionLost) return result;
-          const session = (request.session as number | undefined) ?? ++made;
-          kept.add(session);
-          return { ...result, session };
-        },
-        forget: async (session) => void kept.delete(session as number),
-      };
-      const events: GoalEvent[] = [];
-      const result = await runGoal(g, { worktreesDir: worktrees(), agentRunsDir: agentRunsFolder(), runners: { fake }, onEvent: (e) => void events.push(e), ...options });
-      /** What each agent run went through, e.g. `4: started paused resumed finished`. */
-      const agentRuns = new Map<number, string[]>();
-      for (const e of events) {
-        if (e.type !== "agent_started" && e.type !== "agent_paused" && e.type !== "agent_resumed" && e.type !== "agent_finished") continue;
-        agentRuns.set(e.agentRun, [...(agentRuns.get(e.agentRun) ?? []), e.type.slice("agent_".length)]);
-      }
-      const lives = [...agentRuns.values()].map((l) => l.join(" "));
-      return { result, sessions: requests.map((r) => r.request.session), prompts: requests.map((r) => r.request.prompt), kept: [...kept], lives, events };
-    }
-
     it("go on where they were asked, for work and for reviews, and leave no session behind", async () => {
       const { result, sessions, prompts, kept, lives, events } = await runKept(
         goal([{ gates: [review] }]),
@@ -595,6 +595,130 @@ describe("questions", () => {
     });
     const workspace = { path: app(), isolation: "none" } as const;
     expect((await run(goal([{ gates: [approval] }], { workspace }), {})).result).toMatchObject({ status: "needs_input", summary: "coder 1" });
+  });
+});
+
+describe("an interactive step", () => {
+  const says = (reply: string) => ({ answer: { reply, outcome: "done" } });
+  const ask = (question: string) => ({ answer: { reply: question, outcome: "question" } });
+  /** A person who says these in turn, and then that it's done. Keeps what they were shown. */
+  function person(...replies: string[]) {
+    const seen: Omit<ReplyRequest, "signal">[] = [];
+    const respond = async ({ signal: _, ...request }: ReplyRequest): Promise<PersonReply> => {
+      seen.push(request);
+      const reply = replies[seen.length - 1];
+      return reply === undefined ? { done: true } : { done: false, reply };
+    };
+    return { respond, seen };
+  }
+
+  it("goes on in one session and one round until the person says it's done, and then judges without the agent", async () => {
+    const { respond, seen } = person("Shorter.", "Why b?");
+    const { result, sessions, prompts, lives, kept, events } = await runKept(
+      goal([{ interactive: true, gates: [review] }], { guardrails: { maxRounds: 1 } }),
+      { coder: (r, n) => (n < 3 && write(r, `${n}.txt`, "x"), says(`Reply ${n}.`)), reviewer: () => pass },
+      { respond },
+    );
+    expect(result).toMatchObject({ status: "passed", summary: "Reply 3.", agentRuns: 2 });
+    expect(seen).toEqual([
+      { step: "s1", round: 1, agent: "coder", summary: "Reply 1.", changes: ["A\t1.txt"], path: result.path },
+      { step: "s1", round: 1, agent: "coder", summary: "Reply 2.", changes: ["A\t1.txt", "A\t2.txt"], path: result.path },
+      { step: "s1", round: 1, agent: "coder", summary: "Reply 3.", changes: ["A\t1.txt", "A\t2.txt"], path: result.path },
+    ]);
+    expect(sessions).toEqual([undefined, 1, 1, undefined]);
+    expect(prompts[1]).toMatch(/^A person replied:\n\n> Shorter\.\n\nDo what they ask for/);
+    expect(kept).toEqual([]);
+    // The reviewer is told all of it.
+    expect(prompts[3]).toMatch(/> Reply 1\.[^]*Shorter\.[^]*> Reply 2\.[^]*Why b\?[^]*> Reply 3\./);
+    // Done finishes the paused agent, with all its numbers.
+    expect(lives).toEqual(["started paused resumed paused resumed paused finished", "started finished"]);
+    expect(events.find((e) => e.type === "agent_finished")).toMatchObject({ agent: "coder", role: "work", model: "m", status: "done", reply: "Reply 3.", tokens: { input: 3, output: 3, cacheRead: 300, cacheWrite: 3 } });
+    expect(events.filter((e) => e.type === "round_started")).toHaveLength(1);
+    expect(events.flatMap((e) => (e.type === "reply_given" ? [[e.done, e.reply]] : []))).toEqual([[false, "Shorter."], [false, "Why b?"], [true, ""]]);
+    expect(summarize(events)).toMatchObject({ agentRuns: 2, questions: 0, tokens: { ...result.tokens, complete: true } });
+  });
+
+  it("comes back to the person when a gate sent the work back, with what it said", async () => {
+    const replies: PersonReply[] = [{ done: true }, { done: false, reply: "Use a list." }, { done: true }];
+    const seen: ReplyRequest[] = [];
+    const { result, sessions, prompts, events } = await runKept(
+      goal([{ interactive: true, gates: [review] }]),
+      { coder: (_, n) => says(`Reply ${n}.`), reviewer: (_, n) => (n === 1 ? fail("No tests.") : pass) },
+      { respond: async (request) => (seen.push(request), replies[seen.length - 1]!) },
+    );
+    expect(result.status).toBe("passed");
+    expect(seen.map((r) => [r.round, r.summary, r.sentBack])).toEqual([
+      [1, "Reply 1.", undefined],
+      [2, "Reply 2.", { gate: "review", findings: "No tests." }],
+      [2, "Reply 3.", undefined], // that was about what the person said
+    ]);
+    //                        work, review, the fix in a new one, the reply to it, review
+    expect(sessions).toEqual([undefined, undefined, undefined, 3, undefined]);
+    expect(prompts[2]).toContain("A reviewer didn't accept the work. Fix this:\n\nNo tests.");
+    expect(events.filter((e) => e.type === "round_started")).toHaveLength(2);
+  });
+
+  it("still lets the agent ask something partway", async () => {
+    const { respond, seen } = person();
+    const { result, lives } = await runKept(goal([{ interactive: true }]), { coder: (_, n) => (n === 1 ? ask("Which?") : says("Done.")) }, { respond, answer: async () => "This." });
+    expect(result.status).toBe("passed");
+    expect(seen.map((r) => r.summary)).toEqual(["Done."]);
+    expect(lives).toEqual(["started paused resumed paused finished"]);
+  });
+
+  it("goes on in a new session if the vendor can't reopen them, told only once what to do", async () => {
+    const { respond } = person("Shorter.", " ");
+    const { result, requests, events } = await run(goal([{ interactive: true, gates: [check("process.exit(0)")] }]), { coder: (_, n) => says(`Reply ${n}.`) }, { respond });
+    expect(result).toMatchObject({ status: "passed", agentRuns: 3 });
+    const [, second, third] = requests.map((r) => r.request.prompt);
+    expect(second).toMatch(/> Reply 1\.\n\nA person replied: Shorter\.\n\n# What to do now\n\nGo on from the last thing the person said\.$/);
+    expect(third).toContain("A person replied: (Nothing. Use your own judgment.)");
+    expect(events.filter((e) => e.type === "agent_finished")).toHaveLength(3); // none of them twice
+  });
+
+  it("keeps what the person changed while it waited, and tells the agent", async () => {
+    let replied = false;
+    const respond = async ({ path: folder }: ReplyRequest): Promise<PersonReply> => {
+      if (replied) return { done: true };
+      replied = true;
+      writeFileSync(path.join(folder, "a.txt"), "mine");
+      return { done: false, reply: "See a.txt." };
+    };
+    const { prompts } = await runKept(goal([{ interactive: true }]), { coder: () => says("Done.") }, { respond });
+    expect(prompts[1]).toContain("were changed while you waited");
+    expect(log()).toEqual(["g: s1, round 1, changed while waiting for a reply"]);
+  });
+
+  it("waits for the person again when it's resumed, who can go on in the session or be done", async () => {
+    const saved: GoalState[] = [];
+    const save = (state: GoalState) => void saved.push(JSON.parse(JSON.stringify(state)));
+    const g = goal([{ interactive: true, gates: [review] }]);
+    const acts: Record<string, Act> = { coder: (_, n) => says(`Reply ${n}.`), reviewer: () => pass };
+    const paused = await runKept(g, acts, { save });
+    expect(paused.result).toMatchObject({ status: "needs_input", summary: "Reply 1.", message: '"coder" finished, and needs your reply, or for you to say it\'s done' });
+    expect(paused.kept).toEqual([1]);
+
+    const resumed = { ...g, workspace: { ...g.workspace, create: false } as ResolvedGoal["workspace"], resume: goalState.parse(saved.at(-1)) };
+    const on = await runKept(resumed, acts, { respond: person("More.").respond });
+    expect(on.result.status).toBe("passed");
+    expect(on.sessions).toEqual([1, undefined]);
+    expect(on.lives).toEqual(["resumed paused finished", "started finished"]);
+
+    // Done without the agent: only the reviewer runs.
+    const done = await runKept(resumed, acts, { respond: person().respond });
+    expect(done.result).toMatchObject({ status: "passed", summary: "Reply 1." });
+    expect(done.lives).toEqual(["finished", "started finished"]);
+    expect(done.events.filter((e) => e.type === "agent_finished")[0]).toMatchObject({ agent: "coder", reply: "Reply 1." });
+    expect(summarize([...paused.events, ...done.events])).toMatchObject({ agentRuns: 2, tokens: { ...done.result.tokens, complete: true } });
+  });
+
+  it("doesn't count the wait as work", async () => {
+    const respond = async (): Promise<PersonReply> => (await new Promise((resolve) => setTimeout(resolve, 1000)), { done: true });
+    const { result, events } = await runKept(goal([{ interactive: true }]), { coder: () => says("Done.") }, { respond });
+    const { waitingMs } = summarize(events)!;
+    expect(waitingMs).toBeGreaterThan(900);
+    expect(summarize(events)!.agentMs).toBeLessThan(900);
+    expect(result.status).toBe("passed");
   });
 });
 

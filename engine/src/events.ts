@@ -3,6 +3,7 @@
 import type { Gate } from "./goal.ts";
 import type { GoalResult } from "./run-goal.ts";
 import type { RunEvent, RunResult } from "./runner.ts";
+import type { SentBack } from "./state.ts";
 
 export type GoalEvent = EventStamp & EventBody;
 
@@ -23,7 +24,8 @@ interface Place {
 }
 
 /**
- * One run of an agent: one session. A question pauses it, and the answer resumes it.
+ * One run of an agent: one session. A question pauses it, and the answer resumes it. In an
+ * interactive step, so do finishing and a person's reply, until they say it's done.
  * The same agent can have several, even in one round.
  */
 interface AgentRun extends Place {
@@ -52,7 +54,7 @@ export type EventBody =
   | ({ type: "agent_started"; name?: string; model: string; prompt: string } & AgentRun)
   /** What the agent says and does: its terminal. */
   | ({ type: "agent"; event: RunEvent } & AgentRun)
-  /** It has a question, which comes next. The numbers are all of the agent run's so far. */
+  /** It has a question, or finished in an interactive step: that comes next. The numbers are all of the agent run's so far. */
   | ({ type: "agent_paused"; ms: number } & AgentRun & Pick<RunResult, "tokens" | "costUsd" | "turns" | "denied">)
   /** `prompt` is its next message. If its session is gone, it finishes with `sessionLost`, and a new agent run starts. */
   | ({ type: "agent_resumed"; name?: string; prompt: string } & AgentRun)
@@ -71,6 +73,10 @@ export type EventBody =
   /** Asked again if the run is resumed before there's an answer. The same goes for approvals. */
   | ({ type: "question_asked"; agent: string; name?: string; question: string } & Place)
   | ({ type: "question_answered"; agent: string; name?: string; answer: string } & Place)
+  /** The agent finished, in an interactive step. `sentBack` is what a gate said that it worked on, if that's why. */
+  | ({ type: "reply_asked"; agent: string; name?: string; summary: string; changes: string[]; sentBack?: SentBack } & Place)
+  /** With `done`, the gates are next, and `reply` is empty. */
+  | ({ type: "reply_given"; agent: string; name?: string; done: boolean; reply: string } & Place)
   | ({ type: "approval_asked"; summary: string; changes: string[] } & Place)
   | ({ type: "approval_given"; approved: boolean; feedback: string } & Place)
   /**

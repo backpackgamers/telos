@@ -27,6 +27,7 @@ const result = await runGoal(resolved.goal, {
   agentRunsDir, // absolute: a folder for each agent run, for you to delete
   approve: async ({ step, summary, changes }) => ({ approved: false, feedback: "Shorter." }),
   answer: async ({ agent, question }) => "Underscore.",
+  respond: async ({ agent, summary, changes }) => ({ done: false, reply: "Shorter." }), // or { done: true }
   onEvent: (event) => {}, // everything that happens: the log
   save: async (state) => {}, // how far it is: keep the last one to resume
   signal, // stops the goal
@@ -242,7 +243,7 @@ in the same round.
   expect to save less.
 - **Or in a new one**, with the answer and the files so far, if the session can't be
   reopened, the vendor can't do that, or the goal file now tells the agent something else.
-- **Only for questions.** Every step, every round and every reviewer starts a new session,
+- **Only for questions, and replies in an [interactive step](#interactive-steps).** Every step, every round and every reviewer starts a new session,
   also when a person sends work back from an approval.
 - **Sessions are on disk until they're no longer needed:** Claude Code keeps them in
   `~/.claude/projects`, and Copilot's are in `copilot-home` in the agent run's folder, with
@@ -261,6 +262,21 @@ in the same round.
   (Sonnet, and GPT-6 Luna on Copilot, 2026-12-30), agents with those lines asked in all 12 that
   needed a person and in none of the 12 that didn't. Told to show their plan and ask first, they
   did in 9 of 10, once each. Few and small, so it's a sign, not proof.
+
+### Interactive steps
+
+With `interactive: true`, a step's agent works with a person: each time it finishes, they see what
+it said and changed, and reply, or say it's done. Only then the gates judge.
+
+- **The engine sees to it,** not the prompt. The agent isn't told, and finishes as it always does.
+- **A reply goes on in the same session and round,** as an answer to a question does, so replies
+  don't count towards `maxRounds`. Tokens and cost count, and waiting isn't counted as minutes.
+- **Done doesn't run the agent.** The goal's `summary` is then the last thing it said, which may
+  only be about the last reply. Reviewers are told the whole conversation.
+- **Work a gate sent back comes to the person again** once the agent has worked on it, with what the
+  gate said, so nothing passes that they haven't seen. That's a new round, in a new session.
+- **The agent can still ask something partway,** which is a question like any other.
+- **Nobody there:** without `respond`, the goal ends as `needs_input`, and resuming it asks again.
 
 ### Limits
 

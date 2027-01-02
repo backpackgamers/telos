@@ -18,6 +18,8 @@ steps:
       Ask a person only for a decision or information that only they have, when a wrong guess
       would waste the work. First find out yourself what you can. Don't ask for permission, or
       whether the work is good: others check that.
+    # To work with the agent: each time it finishes, you reply, or say it's done. Then the gates run.
+    # interactive: true
     gates:
       - type: check
         command: ${test} # from the project's vars. For a plain ${test}, write $${test}
