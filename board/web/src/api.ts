@@ -1,6 +1,6 @@
 // The board's API, and hooks that keep what it says up to date. The page decides
 // nothing: what a goal is doing, and what's wrong with a file, come from the server.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GoalStats, Setup } from "@telos/engine";
 import type { RepoParts } from "@telos/builder";
 import type { GoalDetail, GoalSummary, LibraryView, BranchesView, ProjectSummary, Choice, CompleteGoal, Merged, SettingsView, Update } from "../../src/board.ts";
@@ -31,20 +31,27 @@ export async function send<T = {}>(method: "POST" | "PUT" | "PATCH" | "DELETE", 
   }
 }
 
-/** Reads `url` once, and again when `reload` is called. */
+/** Reads `url` once, and again when `reload` is called. Never gives what another `url` had, or an answer older than the one it has. */
 export function useFetched<T>(url: string): { data: T | undefined; error: string | undefined; reload: () => Promise<void> } {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState<string>();
+  const [found, setFound] = useState<{ url: string; data?: T; error?: string }>();
+  const asked = useRef(0);
+  const had = useRef(0);
   const reload = useCallback(async () => {
+    const n = ++asked.current;
+    let answer: { data: T } | { error: string };
     try {
-      setData(await get<T>(url));
-      setError(undefined);
+      answer = { data: await get<T>(url) };
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      answer = { error: err instanceof Error ? err.message : String(err) };
     }
+    if (n < had.current) return;
+    had.current = n;
+    // What was there stays beside an error, such as a form that's being filled in.
+    setFound((before) => ({ ...("error" in answer && before?.url === url && before), url, error: undefined, ...answer }) as typeof before);
   }, [url]);
   useEffect(() => void reload(), [reload]);
-  return { data, error, reload };
+  const now = found?.url === url ? found : undefined;
+  return { data: now?.data, error: now?.error, reload };
 }
 
 export const useProjects = () => useFetched<ProjectSummary[]>("/api/projects");

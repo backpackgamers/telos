@@ -259,15 +259,17 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
     case "POST /goals/:/stop":
       return done(res, board.stop(param) ? { ok: true } : { ok: false, errors: ["it isn't running"] }, 409);
     case "POST /goals/:/answer": {
-      const { answer } = await body(req);
-      return done(res, board.answer(param, text(answer, "answer")) ? { ok: true } : { ok: false, errors: ["it isn't waiting on a question"] }, 409);
+      const { answer, to } = await body(req);
+      const replied = board.answer(param, text(answer, "answer"), text(to, "to, the id of what it's waiting for,"));
+      return send(res, replied.ok ? 200 : 409, replied);
     }
     case "POST /goals/:/approve": {
-      const { approved, feedback } = await body(req);
+      const { approved, feedback, to } = await body(req);
       if (typeof approved !== "boolean") throw new HttpError(400, "say whether it's approved: { approved, feedback }");
       if (!approved && (typeof feedback !== "string" || !feedback.trim())) throw new HttpError(400, "say what should change: { approved: false, feedback }");
       const approval: Approval = approved ? { approved: true } : { approved: false, feedback: feedback as string };
-      return done(res, board.approve(param, approval) ? { ok: true } : { ok: false, errors: ["it isn't waiting on an approval"] }, 409);
+      const replied = board.approve(param, approval, text(to, "to, the id of what it's waiting for,"));
+      return send(res, replied.ok ? 200 : 409, replied);
     }
 
     case "GET /updates":

@@ -93,10 +93,14 @@ it("runs a goal from the page, and streams it", async () => {
   expect(seen).toContainEqual({ type: "stats", stats: expect.objectContaining({ agentRuns: 1, used: { tokens: 120, minutes: expect.any(Number) } }) });
   expect(seen.at(-1)).toMatchObject({ goal: { waiting: { kind: "approval", summary: "Built it." } } });
 
-  expect((await post(`/api/goals/${id}/answer`, { answer: "x" })).status).toBe(409);
-  expect((await post(`/api/goals/${id}/approve`, { approved: false })).status).toBe(400);
+  const { id: to } = (seen.at(-1) as { goal: { waiting: { id: string } } }).goal.waiting;
+  expect((await post(`/api/goals/${id}/answer`, { answer: "x", to })).status).toBe(409);
+  // It has to say what it's to, and that has to be what the goal is waiting for.
+  expect((await post(`/api/goals/${id}/approve`, { approved: true })).status).toBe(400);
+  expect((await post(`/api/goals/${id}/approve`, { approved: true, to: "before" })).status).toBe(409);
+  expect((await post(`/api/goals/${id}/approve`, { approved: false, to })).status).toBe(400);
   const passed = read(`/api/goals/${id}/updates`, (data) => data["type"] === "snapshot" ? (data["goal"] as { status: string }).status === "passed" : statusIs("passed")(data));
-  expect(await (await post(`/api/goals/${id}/approve`, { approved: true })).json()).toEqual({ ok: true });
+  expect(await (await post(`/api/goals/${id}/approve`, { approved: true, to })).json()).toEqual({ ok: true });
   await passed;
   expect(await json(fetch(`${base}/api/goals/${id}`))).toMatchObject({ status: "passed", column: "complete", outcome: { status: "passed" }, stats: { status: "passed" } });
   // What its branch changed, and merging it into main.

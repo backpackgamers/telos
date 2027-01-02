@@ -1,6 +1,6 @@
 // A goal, over the board. Until it starts: its choices, as a form. After: what it's
 // doing, what it's waiting on, its limits, its rounds and their logs.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { costText } from "@telos/engine/tokens";
 import { choiceText, deleteBranch, mergeGoal, loopOf, nameOf, send, useFetched, useGoal, useOnReturn, useRepoParts, works, type BranchChanges, type FileChange, type GoalDetail, type LibraryView, type LimitChanges, type LoopSteps, type Result, type Choice } from "./api.ts";
 import { projectSections } from "@telos/builder/project-edit";
@@ -423,6 +423,16 @@ export function AgentTags({ fields }: { fields: object }) {
 
 function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void>; goal: GoalDetail; onClose: () => void }) {
   const [tab, setTab] = useState<"goal" | "run" | "workspace" | "file">("run");
+  // The tabs share what scrolls, so each one's place is put back when it's shown again.
+  const scroll = useRef<HTMLDivElement>(null);
+  const places = useRef<Partial<Record<typeof tab, number>>>({});
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = places.current[tab] ?? 0;
+  }, [tab]);
+  const show = (to: typeof tab) => {
+    if (scroll.current) places.current[tab] = scroll.current.scrollTop;
+    setTab(to);
+  };
   /** Asked for from the notice that a limit ran out: the Goal tab opens on its limits. */
   const [toLimits, setToLimits] = useState(false);
   const [errors, setErrors] = useState<string[]>();
@@ -432,7 +442,7 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
     const done = await send("POST", `/api/goals/${goal.id}/${action}`);
     setErrors(done.ok ? undefined : done.errors);
     // To watch it, as when it first starts.
-    if (done.ok && action === "run") (setTab("run"), setToLimits(false));
+    if (done.ok && action === "run") (show("run"), setToLimits(false));
   };
   const [ending, setEnding] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -441,6 +451,11 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
   const started = goal.events[0]?.at;
   // Each start checks again, so only the last one's.
   const sinceStart = goal.events.slice(goal.events.findLastIndex((e) => e.type === "goal_started"));
+  // For what shouldn't outlast a start, such as limits you changed but didn't save.
+  const starts = goal.events.filter((e) => e.type === "goal_started").length;
+  const { waiting } = goal;
+  /** A reply that came too late. Here, since what it was to is replaced. */
+  const [late, setLate] = useState<LateReply>();
   const warnings = sinceStart.flatMap((e) => (e.type === "warning" ? [e.message] : []));
 
   return (
@@ -483,56 +498,70 @@ function StartedGoal({ goal, onMerged, onClose }: { onMerged: () => Promise<void
           ]}
           end="file"
           value={tab}
-          onChange={(to) => (setTab(to), setToLimits(false))}
+          onChange={(to) => (show(to), setToLimits(false))}
         />
       </header>
-      <div className="scroll">
+      <div className="scroll" ref={scroll}>
         <Errors errors={errors} />
         {deleting && !live && <DeleteGoal goal={goal} onDeleted={() => (onClose(), void onMerged())} onClose={() => setDeleting(false)} />}
         {ending && canEnd && <EndGoal goal={goal} onClose={() => setEnding(false)} />}
-        {tab === "goal" && <WhatItRuns goal={goal} toLimits={toLimits} />}
-        {tab === "run" && (
-          <>
-            <Waiting goal={goal} />
-            {warnings.length > 0 && (
-              <section className="notice stack tight">
-                <strong>Worth checking</strong>
-                {warnings.map((message) => (
-                  <p key={message}>{message}</p>
-                ))}
-              </section>
+        {/* Hidden, not taken away, so what's typed, picked or opened in a tab is there when you come back. */}
+        <Activity mode={tab === "goal" ? "visible" : "hidden"}>
+          <WhatItRuns key={starts} goal={goal} toLimits={toLimits} />
+        </Activity>
+        <Activity mode={tab === "run" ? "visible" : "hidden"}>
+          {late && (
+            <section className="notice stack tight" aria-label="Your reply wasn't sent">
+              <div className="spread">
+                <strong>Your reply wasn't sent</strong>
+                <div className="row">
+                  {late.text && <CopyButton text={late.text} label="Copy it" />}
+                  <button className="btn small" onClick={() => setLate(undefined)}>
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+              <Errors errors={late.errors} />
+              {late.text && <p style={{ whiteSpace: "pre-wrap" }}>{late.text}</p>}
+            </section>
+          )}
+          {waiting && <Waiting key={waiting.id} goal={goal} waiting={waiting} onLate={setLate} />}
+          {warnings.length > 0 && (
+            <section className="notice stack tight">
+              <strong>Worth checking</strong>
+              {warnings.map((message) => (
+                <p key={message}>{message}</p>
+              ))}
+            </section>
+          )}
+          {/* For reading once: in the tab, so it scrolls away, after anything waiting for you. */}
+          <div className="row small muted wrap">
+            {goal.loop && <span>↻ {nameOf(goal.loop)}</span>}
+            {goal.plan?.branch && (
+              <>
+                <span>·</span>
+                <span className="mono">{goal.plan.branch}</span>
+                {goal.plan.base && <span>from {goal.plan.base}</span>}
+              </>
             )}
-            {/* For reading once: in the tab, so it scrolls away, after anything waiting for you. */}
-            <div className="row small muted wrap">
-              {goal.loop && <span>↻ {nameOf(goal.loop)}</span>}
-              {goal.plan?.branch && (
-                <>
-                  <span>·</span>
-                  <span className="mono">{goal.plan.branch}</span>
-                  {goal.plan.base && <span>from {goal.plan.base}</span>}
-                </>
-              )}
-              {started && (
-                <>
-                  <span>·</span>
-                  <span title={new Date(started).toLocaleString()}>started {ago(started)}</span>
-                </>
-              )}
-            </div>
-            <Outcome goal={goal} onLimits={() => (setTab("goal"), setToLimits(true))} />
-            {/* Until there's a round to watch. After that it's in Workspace. */}
-            {live && !sinceStart.some((e) => e.type === "round_started") && <GoalLog goal={goal} events={view.goal} title="Setting up" />}
-            <Usage goal={goal} view={view.steps} />
-            <Rounds goal={goal} view={view} live={live} />
-          </>
-        )}
+            {started && (
+              <>
+                <span>·</span>
+                <span title={new Date(started).toLocaleString()}>started {ago(started)}</span>
+              </>
+            )}
+          </div>
+          <Outcome goal={goal} onLimits={() => (show("goal"), setToLimits(true))} />
+          {/* Until there's a round to watch. After that it's in Workspace. */}
+          {live && !sinceStart.some((e) => e.type === "round_started") && <GoalLog goal={goal} events={view.goal} title="Setting up" />}
+          <Usage goal={goal} view={view.steps} />
+          <Rounds goal={goal} view={view} live={live} />
+        </Activity>
         {tab === "file" && goal.goalText !== undefined && <GoalText text={goal.goalText}>The file the engine runs, kept as it was when the goal started. Only its limits change, with Change in the Goal tab.</GoalText>}
-        {tab === "workspace" && (
-          <>
-            <Workspace goal={goal} live={live} onMerged={onMerged} />
-            <GoalLog goal={goal} events={view.goal} title="Log" />
-          </>
-        )}
+        <Activity mode={tab === "workspace" ? "visible" : "hidden"}>
+          <Workspace key={starts} goal={goal} live={live} onMerged={onMerged} />
+          <GoalLog goal={goal} events={view.goal} title="Log" />
+        </Activity>
       </div>
     </>
   );
@@ -605,16 +634,21 @@ function WhatItRuns({ goal, toLimits }: { goal: GoalDetail; toLimits: boolean })
   );
 }
 
-/** The limits it runs with, to change while it isn't running. `open` starts with the form. */
+/** The limits it runs with, to change while it isn't running. `open` opens the form. */
 function Limits({ goal, limits, open }: { goal: GoalDetail; limits: NonNullable<GoalDetail["plan"]>["guardrails"]; open: boolean }) {
   // Not while it runs, which started with these, nor once it's complete, which won't run again.
   const changeable = goal.status !== "running" && goal.status !== "waiting" && goal.column !== "complete";
-  const [editing, setEditing] = useState<LimitTexts | undefined>(() => (open ? limitTexts(limits) : undefined));
+  const [editing, setEditing] = useState<LimitTexts>();
   const [errors, setErrors] = useState<string[]>();
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (open) panel.current?.scrollIntoView({ block: "center" });
+    if (open) setEditing((had) => had ?? limitTexts(limits));
   }, [open]);
+  // Once the form is there, since it's taller.
+  const form = editing !== undefined;
+  useEffect(() => {
+    if (open && form) panel.current?.scrollIntoView({ block: "center" });
+  }, [open, form]);
   const close = () => {
     setEditing(undefined);
     setErrors(undefined);
@@ -886,6 +920,7 @@ function Changes({ goal, onMerged }: { goal: GoalDetail; onMerged: () => Promise
         )}
       </header>
       <div className="body stack">
+        {found.error && <Errors errors={[`This may be out of date: ${found.error}`]} />}
         {asking && <MergeGoal goal={changes} busy={merging.busy} onMerge={(withBranch) => void merge(withBranch)} onClose={() => setAsking(false)} />}
         {merging.done && <Pushed text={merging.done} link={merging.link} />}
         {merging.error && (
@@ -916,6 +951,7 @@ function RoundChanges({ goal, step, round, whole = false, busy = false }: RoundP
   const commits = goal.events.filter((e) => e.type === "commit" && e.step === step && e.round === round).length;
   useEffect(() => void reload(), [commits, reload]);
   if (!data) return error ? <Errors errors={[error]} /> : <Loader />;
+  if (error) return <Errors errors={[error]} />;
   if (!data.ok) return <p className="hint">There are no changes to show: {data.errors.join("; ")}.</p>;
   if (busy && data.files.length === 0) return <p className="muted">Its changes show once the agent is done.</p>;
   return <FileChanges files={data.files} />;
@@ -935,16 +971,44 @@ function ApprovalChanges({ goal, step, round }: RoundProps) {
   );
 }
 
+type WaitingFor = NonNullable<GoalDetail["waiting"]>;
+interface LateReply {
+  text: string;
+  errors: string[];
+}
+
+/** One for each thing a goal waits for, so a reply to one is never offered for the next. */
+const draftKey = (goalId: string, waiting: WaitingFor) => ["reply", goalId, waiting.kind, waiting.step, waiting.round, waiting.kind === "question" ? waiting.question : ""].join(" ");
+
+/** What you're writing, kept until it's sent, also when the goal's window is closed or the page is loaded again. */
+function useDraft(key: string): [string, (text: string) => void] {
+  const [text, setText] = useState(() => sessionStorage.getItem(key) ?? "");
+  const write = (text: string) => {
+    setText(text);
+    if (text) sessionStorage.setItem(key, text);
+    else sessionStorage.removeItem(key);
+  };
+  return [text, write];
+}
+
 /** What the goal is waiting for you to do. First, since it's what you came for. */
-function Waiting({ goal }: { goal: GoalDetail }) {
-  const [text, setText] = useState("");
+function Waiting({ goal, waiting, onLate }: { goal: GoalDetail; waiting: WaitingFor; /** The goal had moved on, so it wasn't sent. */ onLate: (reply: LateReply) => void }) {
+  const [text, setText] = useDraft(draftKey(goal.id, waiting));
   const [errors, setErrors] = useState<string[]>();
-  const waiting = goal.waiting;
-  if (!waiting) return null;
-  const reply = async (action: string, body: unknown) => {
-    const done = await send("POST", `/api/goals/${goal.id}/${action}`, body);
-    setErrors(done.ok ? undefined : done.errors);
-    if (done.ok) setText("");
+  /** Until this is replaced by what comes next, once it's sent: a second click would be too late. */
+  const [sent, setSent] = useState(false);
+  const sending = useRef(false);
+  const reply = async (action: string, body: object) => {
+    // Two clicks can come before the buttons are off.
+    if (sending.current) return;
+    sending.current = true;
+    setSent(true);
+    const done = await send("POST", `/api/goals/${goal.id}/${action}`, { ...body, to: waiting.id });
+    if (done.ok) return setText("");
+    if ("movedOn" in done) return setText(""), onLate({ text, errors: done.errors });
+    sending.current = false;
+    setSent(false);
+    setErrors(done.errors);
   };
   if (waiting.kind === "question")
     return (
@@ -963,7 +1027,7 @@ function Waiting({ goal }: { goal: GoalDetail }) {
         <Errors errors={errors} />
         <div className="spread">
           <span className="hint">Your answer stays with this step in later rounds.</span>
-          <button className="btn primary confirm" disabled={!text.trim()} onClick={() => reply("answer", { answer: text })}>
+          <button className="btn primary confirm" disabled={sent || !text.trim()} onClick={() => reply("answer", { answer: text })}>
             Send answer
           </button>
         </div>
@@ -993,10 +1057,10 @@ function Waiting({ goal }: { goal: GoalDetail }) {
       {last && <span className="hint">This is the step's last round. Sending it back stops the goal at its limit, and keeps your feedback: raise or clear the limit, then Resume goes on with it.</span>}
       <Errors errors={errors} />
       <div className="row" style={{ justifyContent: "flex-end" }}>
-        <button className="btn" disabled={!text.trim()} onClick={() => reply("approve", { approved: false, feedback: text })}>
+        <button className="btn" disabled={sent || !text.trim()} onClick={() => reply("approve", { approved: false, feedback: text })}>
           Send back
         </button>
-        <button className="btn primary confirm" onClick={() => reply("approve", { approved: true })}>
+        <button className="btn primary confirm" disabled={sent} onClick={() => reply("approve", { approved: true })}>
           Approve
         </button>
       </div>
@@ -1175,8 +1239,9 @@ function Who({ kind, who }: { kind: Part["kind"]; who: string }) {
 /** Each step's rounds, and the log of the part you pick. */
 function Rounds({ goal, view, live }: { goal: GoalDetail; view: ReturnType<typeof timeline>; live: boolean }) {
   const [picked, setPicked] = useState<{ step: string; round: number; index: number }>();
-  // Follow what's going on, until you pick something.
-  const shown = picked ?? latestPart(view);
+  // Follow what's going on, until you pick something else. Picking the latest follows again.
+  const latest = latestPart(view);
+  const shown = picked ?? latest;
   const part = shown && view.steps.find((s) => s.id === shown.step)?.rounds.find((r) => r.round === shown.round)?.parts[shown.index];
   const step = shown && view.steps.find((s) => s.id === shown.step);
   const again = view.steps.some((s) => s.rounds.length > 1);
@@ -1221,7 +1286,7 @@ function Rounds({ goal, view, live }: { goal: GoalDetail; view: ReturnType<typeo
                                 key={index}
                                 className={`part ${p.tone}${shown?.step === s.id && shown.round === round.round && shown.index === index ? " shown" : ""}`}
                                 title={p.status}
-                                onClick={() => setPicked({ step: s.id, round: round.round, index })}
+                                onClick={() => setPicked(latest?.step === s.id && latest.round === round.round && latest.index === index ? undefined : { step: s.id, round: round.round, index })}
                               >
                                 <span className="part-head">
                                   <Who kind={p.kind} who={p.who} />

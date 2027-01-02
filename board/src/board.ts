@@ -93,10 +93,16 @@ export type Column = "backlog" | "ready" | "progress" | "input" | "complete" | "
 export const COLUMNS: readonly Column[] = ["backlog", "ready", "progress", "input", "complete", "stopped"];
 
 /** What a running goal is waiting for a person to do. */
-export type Waiting =
+type Ask =
   /** `name` is who the agent is, when its goal file says: `agent` is its key. */
   | { kind: "question"; step: string; round: number; agent: string; name?: string; question: string }
   | { kind: "approval"; step: string; round: number; summary: string };
+
+/** With an `id` of its own each time it asks, for a reply to say what it's to. */
+export type Waiting = Ask & { id: string };
+
+/** `movedOn`: the goal isn't waiting for what was replied to, so nothing was done with it. */
+export type Replied = { ok: true } | { ok: false; movedOn: true; errors: string[] };
 
 export interface ProjectSummary {
   id: string;
@@ -996,20 +1002,24 @@ export class Board {
     return active !== undefined;
   }
 
-  /** Answers the question the goal is waiting on. False if it isn't waiting on one. */
-  answer(id: string, answer: string): boolean {
-    const waiting = this.#active.get(id)?.waiting;
-    if (waiting?.kind !== "question") return false;
-    waiting.settle(answer);
-    return true;
+  /** Answers the question the goal is waiting on, if that's `to`, its id. Without `to`, whichever it is. */
+  answer(id: string, answer: string, to?: string): Replied {
+    return this.#reply(id, "question", answer, to);
   }
 
-  /** Gives the approval the goal is waiting on. False if it isn't waiting on one. */
-  approve(id: string, approval: Approval): boolean {
+  /** Gives the approval the goal is waiting on, if that's `to`, its id. Without `to`, whichever it is. */
+  approve(id: string, approval: Approval, to?: string): Replied {
+    return this.#reply(id, "approval", approval, to);
+  }
+
+  #reply(id: string, kind: Waiting["kind"], value: string | Approval, to: string | undefined): Replied {
     const waiting = this.#active.get(id)?.waiting;
-    if (waiting?.kind !== "approval") return false;
-    waiting.settle(approval);
-    return true;
+    if (waiting?.kind === kind && (to === undefined || to === waiting.id)) {
+      waiting.settle(value);
+      return { ok: true };
+    }
+    const now = waiting && `now it's waiting for your ${waiting.kind === "question" ? "answer to a question" : "approval"}, on ${waiting.step}, round ${waiting.round}`;
+    return { ok: false, movedOn: true, errors: [now ? `the goal has moved on: ${now}` : "the goal isn't waiting for this any more"] };
   }
 
   /** Calls `listener` with updates on one goal, or with `"*"` on all of them. Returns how to stop. */
@@ -1092,7 +1102,7 @@ export class Board {
   }
 
   /** Waits for a person, until they answer or the goal stops. */
-  #ask<T extends string | Approval>(id: string, active: Active, waiting: Waiting, signal: AbortSignal): Promise<T> {
+  #ask<T extends string | Approval>(id: string, active: Active, waiting: Ask, signal: AbortSignal): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const giveUp = () => {
         active.waiting = undefined;
@@ -1103,6 +1113,7 @@ export class Board {
       signal.addEventListener("abort", giveUp, { once: true });
       active.waiting = {
         ...waiting,
+        id: crypto.randomUUID(),
         settle: (value) => {
           signal.removeEventListener("abort", giveUp);
           active.waiting = undefined;

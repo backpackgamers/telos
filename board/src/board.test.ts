@@ -203,7 +203,7 @@ describe("goals", () => {
     expect(await t.board.updateGoal(id, { title: "x" })).toMatchObject({ ok: false });
     expect(await t.board.moveGoal(id, "backlog")).toMatchObject({ ok: false });
 
-    expect(t.board.approve(id, { approved: true })).toBe(true);
+    expect(t.board.approve(id, { approved: true })).toEqual({ ok: true });
     await t.until(id, "passed");
     const passed = (await t.board.goal(id))!;
     expect(passed).toMatchObject({ column: "complete", outcome: { status: "passed", branch: "goals/make-it-work" } });
@@ -238,9 +238,9 @@ describe("goals", () => {
     const { id } = await t.goal();
     await t.board.run(id);
     await t.until(id, "waiting");
-    expect((await t.board.goal(id))!.waiting).toEqual({ kind: "question", step: "build", round: 1, agent: "coder", name: "coder", question: "Dash or underscore?" });
-    expect(t.board.approve(id, { approved: true })).toBe(false);
-    expect(t.board.answer(id, "underscore")).toBe(true);
+    expect((await t.board.goal(id))!.waiting).toEqual({ id: expect.any(String), kind: "question", step: "build", round: 1, agent: "coder", name: "coder", question: "Dash or underscore?" });
+    expect(t.board.approve(id, { approved: true })).toMatchObject({ ok: false, movedOn: true });
+    expect(t.board.answer(id, "underscore")).toEqual({ ok: true });
     await t.until(id, "waiting");
     expect((await t.board.goal(id))!.waiting).toMatchObject({ kind: "approval" });
   });
@@ -333,6 +333,23 @@ describe("goals", () => {
     expect(await t.board.deleteGoal(ids[1]!)).toEqual({ ok: true });
     expect((await t.board.goals()).map((g) => g.title)).toEqual(["Third", "First"]);
   });
+});
+
+it("refuses a reply to what a goal isn't waiting for any more", async () => {
+  const { id } = await t.goal();
+  await t.board.run(id);
+  await t.until(id, "waiting");
+  const first = (await t.board.goal(id))!.waiting!.id;
+  const sent = { approved: false, feedback: "Again." } as const;
+  expect(t.board.approve(id, sent, first)).toEqual({ ok: true });
+  // Sent twice, before the next round is there to approve.
+  expect(t.board.approve(id, sent, first)).toEqual({ ok: false, movedOn: true, errors: ["the goal isn't waiting for this any more"] });
+  await t.until(id, "waiting");
+  expect(t.board.approve(id, { approved: true }, first)).toEqual({ ok: false, movedOn: true, errors: ["the goal has moved on: now it's waiting for your approval, on build, round 2"] });
+  const { status, waiting } = (await t.board.goal(id))!;
+  expect({ status, round: waiting?.round }).toEqual({ status: "waiting", round: 2 });
+  expect(t.board.approve(id, { approved: true }, waiting!.id)).toEqual({ ok: true });
+  await t.until(id, "passed");
 });
 
 describe("a goal with several steps", () => {
