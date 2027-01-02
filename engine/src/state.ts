@@ -20,12 +20,15 @@ function oldFeedback(text: string): SentBack | undefined {
 /** A question an agent asked, and what a person answered. */
 const answered = z.object({ agent: z.string(), question: z.string(), answer: z.string() });
 
+/** What the worker said when it finished. `accepted`: in an interactive step, a person said it's done. */
+const reply = z.object({ reply: z.string(), accepted: z.literal(true).optional() });
+
 /**
  * What agents are told of the step so far, in order: every question and its answer, what a
  * person said to work they sent back or replied to (`sentBack`), and the worker's replies, but only those a
- * person sent back and the last. For this step only: later steps get just the files.
+ * person sent back, replied to or `accepted`, and the last. For this step only: later steps get just the files.
  */
-export type History = (z.output<typeof answered> | { reply: string } | { sentBack: string })[];
+export type History = (z.output<typeof answered> | z.output<typeof reply> | { sentBack: string })[];
 
 /** At first, only the answers were saved, beside the last reply and what the last gate said. */
 function withHistory<T extends { history?: History | undefined; answers?: z.output<typeof answered>[] | undefined; round: number; stage: string; summary: string; feedback?: SentBack | undefined }>({ answers, history, ...current }: T) {
@@ -101,7 +104,7 @@ export const goalState = z.object({
         })
         .optional(),
       /** Progress saved before there was one has `answers` instead: see `withHistory`. */
-      history: z.array(z.union([answered, z.object({ reply: z.string() }), z.object({ sentBack: z.string() })])).optional(),
+      history: z.array(z.union([answered, reply, z.object({ sentBack: z.string() })])).optional(),
       answers: z.array(answered).optional(),
       /** This round's gates that passed, as they were then. */
       passedGates: z.array(z.unknown()),

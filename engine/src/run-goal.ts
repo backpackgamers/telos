@@ -395,7 +395,7 @@ class GoalRun {
     delete current.question;
     if (given.done) {
       if (session) this.#emit({ type: "agent_finished", ...who, agentRun: session.agentRun, role: "work", model: this.#goal.agents[agent]?.model ?? "", status: "done", ...session.used, reply: text });
-      await this.#workDone(current, text);
+      await this.#workDone(current, text, { accepted: true });
       if (session) await this.#forget(session.runner, session.data);
       return;
     }
@@ -444,10 +444,10 @@ class GoalRun {
     if (current.stage === "work") return this.#work(step, current);
   }
 
-  /** The round's work is finished, and the gates are next. */
-  async #workDone(current: StepState, reply: string): Promise<void> {
+  /** The round's work is finished, and the gates are next. `accepted`: a person said so. */
+  async #workDone(current: StepState, reply: string, { accepted = false } = {}): Promise<void> {
     current.summary = reply;
-    current.history = withReply(current.history, reply);
+    current.history = withReply(current.history, reply, { accepted });
     current.started = false;
     current.stage = "gates";
     current.passedGates = [];

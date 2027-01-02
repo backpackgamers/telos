@@ -15,17 +15,17 @@ export function historyText(history: History, role: "worker" | "reviewer", { you
   return history
     .map((entry) => {
       if ("question" in entry) return `${asker(entry.agent)} asked:\n\n${quote(entry.question)}\n\nA person answered: ${entry.answer}`;
-      if ("reply" in entry) return `${role === "worker" ? "You" : "The worker"} finished, and said:\n\n${quote(entry.reply)}`;
+      if ("reply" in entry) return `${role === "worker" ? "You" : "The worker"} finished, and said:\n\n${quote(entry.reply)}${entry.accepted ? "\n\nA person had nothing more to ask." : ""}`;
       return `A person replied: ${entry.sentBack}`;
     })
     .join("\n\n");
 }
 
-/** The history once the worker finished again. Its last reply goes, unless a person sent that back: what they said is about it. */
-export function withReply(history: History, reply: string): History {
+/** The history once the worker finished again. Its last reply goes, unless a person accepted it, or sent it back: what they said is about it. */
+export function withReply(history: History, reply: string, { accepted = false } = {}): History {
   const last = history.findLastIndex((entry) => "reply" in entry);
-  const answered = history.slice(last + 1).some((entry) => "sentBack" in entry);
-  return [...history.filter((_, i) => i !== last || answered), { reply }];
+  const kept = history.slice(last).some((entry) => "sentBack" in entry || ("accepted" in entry && entry.accepted));
+  return [...history.filter((_, i) => i !== last || kept), { reply, ...(accepted && { accepted }) }];
 }
 
 const FILES_CHANGED = "Files in this folder were changed while you waited, so look again at those you rely on.";

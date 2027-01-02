@@ -658,6 +658,27 @@ describe("an interactive step", () => {
     expect(events.filter((e) => e.type === "round_started")).toHaveLength(2);
   });
 
+  it("keeps what the person accepted for later rounds, also when it's resumed", async () => {
+    const saved: GoalState[] = [];
+    const save = (state: GoalState) => void saved.push(JSON.parse(JSON.stringify(state)));
+    const g = goal([{ interactive: true, gates: [review] }]);
+    const acts: Record<string, Act> = { coder: (_, n) => says(n === 1 ? "The answer is 1764." : "Added a test."), reviewer: () => fail("No tests.") };
+    let asked = 0;
+    // Stopped once the fix is there, and waits for the person.
+    const first = await runKept(g, acts, {
+      save,
+      respond: async () => (++asked === 1 ? { done: true } : Promise.reject(new Error("closed"))),
+    });
+    // The worker that fixes it is told, and then what to fix.
+    expect(first.prompts[2]).toMatch(/You finished, and said:\n\n> The answer is 1764\.\n\nA person had nothing more to ask\.[^]*Fix this:\n\nNo tests\./);
+
+    const resumed = { ...g, workspace: { ...g.workspace, create: false } as ResolvedGoal["workspace"], resume: goalState.parse(saved.at(-1)) };
+    const { result, prompts } = await runKept(resumed, { reviewer: () => pass }, { respond: person().respond });
+    expect(result).toMatchObject({ status: "passed", summary: "Added a test." });
+    expect(prompts).toHaveLength(1); // only the reviewer
+    expect(prompts[0]).toMatch(/> The answer is 1764\.\n\nA person had nothing more to ask\.\n\nThe worker finished, and said:\n\n> Added a test\.\n\nA person had nothing more to ask\./);
+  });
+
   it("still lets the agent ask something partway", async () => {
     const { respond, seen } = person();
     const { result, lives } = await runKept(goal([{ interactive: true }]), { coder: (_, n) => (n === 1 ? ask("Which?") : says("Done.")) }, { respond, answer: async () => "This." });

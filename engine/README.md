@@ -272,7 +272,8 @@ it said and changed, and reply, or say it's done. Only then the gates judge.
 - **A reply goes on in the same session and round,** as an answer to a question does, so replies
   don't count towards `maxRounds`. Tokens and cost count, and waiting isn't counted as minutes.
 - **Done doesn't run the agent.** The goal's `summary` is then the last thing it said, which may
-  only be about the last reply. Reviewers are told the whole conversation.
+  only be about the last reply. Reviewers are told the whole conversation,
+  also when a gate has sent the work back since.
 - **Work a gate sent back comes to the person again** once the agent has worked on it, with what the
   gate said, so nothing passes that they haven't seen. That's a new round, in a new session.
 - **The agent can still ask something partway,** which is a question like any other.
