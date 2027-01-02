@@ -565,9 +565,13 @@ in the same commit as the code. [board/README.md](../board/README.md) says how t
 use the board. `pnpm dev` restarts it when the code changes, which interrupts a goal that's
 running, so check that none is before editing.
 
-**Next:** nothing is chosen. Suggested: use it for real work first, which covers what hasn't been
-tried, below. Then keeping detail for a while (item 1), once the database is big: it was about
-6 MB on 2026-12-25. Which files an agent may change (item 2) was put off that day.
+**Next:** using it for real work, which started by 2027-01-01. The `work-together` loop works well
+there. What that turns up comes first: so far, that switching tabs lost a reply you were typing,
+now fixed. Note each time you have to leave telos to get something done: that says which of the
+items below matter. Nothing else is chosen. Suggested: telling you when a goal needs you (item 3),
+which is small. Which files an agent may change
+(item 2) was put off on 2026-12-25. Keeping detail for a while (item 1) can wait until the
+database is big: it was 3.4 MB on 2026-12-31.
 
 **Not tried yet:**
 
@@ -649,6 +653,24 @@ parts and stat boxes. All of telos's git is in `@telos/git`.
 
     To decide: whether a change that isn't allowed is sent back as a finding, which is suggested,
     is undone, or fails the goal, as a reviewer's does.
+
+**Found on 2026-12-31,** by asking what telos is missing. These are suggestions, not decided, with
+what's likely to matter most first:
+
+3. Tell you when a goal needs you, or ends, such as with a browser notification. Now it's only a
+   count in the tab's title and the top bar, so a question can wait for hours.
+4. Goals that follow each other: start one once another is merged. Pasting a plan to make goals,
+   below, would need it.
+5. A vendor's usage limit: say that's why a goal stopped, and maybe go on once it's over. The
+   engine has nothing for it, so you resume by hand. The CLIs only retry short ones themselves.
+6. Feedback on a finished goal, such as a pull request's comments or a failed CI run, as another
+   round. Telos pushes the branch and links to the page that opens the pull request, and that's
+   where it ends. Opening it may not be telos's job, since it makes things and doesn't operate them.
+7. CI for telos itself: run `pnpm check` on Windows, Linux and a Mac, where nothing has been tried.
+8. A lock, so two goals can't run on one branch at once. See "Not built yet" in the
+   [engine's README](../engine/README.md).
+9. A sandbox for `shell`. A listed command such as `pnpm test` runs whatever is in the tests, with
+   your permissions. This is the biggest of these, and differs by system.
 
 **Later:** a light theme, pasting a plan to make goals, the tunnel, and "pause after
 this step", which needs the engine.
