@@ -6,7 +6,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from "@dnd-kit/utilities";
 import { get, loopOf, nameOf, send, useComplete, useRepoParts, works, type Column, type CompleteGoal, type GoalSummary, type LoopSteps, type Place, type LibraryView, type ProjectSummary } from "./api.ts";
 import { EndGoal } from "./EndGoal.tsx";
-import { GoalWindow } from "./GoalWindow.tsx";
+import { GoalWindow } from "./goal/GoalWindow.tsx";
 import { canMove, columnsOf, isOrdered, landsBefore, type Placed } from "./placing.ts";
 import { formatTokens } from "./rounds.ts";
 import { go, href } from "./router.ts";
