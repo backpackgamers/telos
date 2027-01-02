@@ -47,6 +47,16 @@ it("changes only what's asked, and keeps comments", () => {
   expect(editStep(long, 0, { prompt: "Build it." })).toBe(LOOP);
 });
 
+it("makes a step interactive, and takes that away again", () => {
+  const on = editStep(LOOP, 0, { interactive: true });
+  expect(on).toBe(LOOP.replace("prompt: Build it.\n", "prompt: Build it.\n    interactive: true\n"));
+  expect(steps(on).map((s) => s.interactive)).toEqual([true, undefined]);
+  expect(checkLibraryFile("loops", on)).toEqual([]);
+  expect(editStep(on, 0, { interactive: false })).toBe(LOOP);
+  expect(editStep(LOOP, 1, { interactive: true })).toBe(`${LOOP}    interactive: true\n`); // it has no gates
+  expect(editStep(LOOP.replace("prompt: Build it.\n", "prompt: Build it.\n    interactive: false\n"), 0, { interactive: true })).toBe(on);
+});
+
 it("adds, removes and moves steps and gates", () => {
   const more = addStep(LOOP);
   expect(more.startsWith(`${LOOP}  - id: step-3\n    agent: writer\n    prompt: |-\n      Do what the objective says.\n\n      Ask a person only for`)).toBe(true);
@@ -72,7 +82,7 @@ it("starts new steps and reviews with when to ask a person, as the starter loops
   const [reviewing = "", whenToAskInstead = ""] = (added.gates[0] as { prompt: string }).prompt.split("\n\n");
   const checking = reviewing.slice(reviewing.indexOf(". ") + 2);
   const words = (text: string) => text.replace(/\s+/g, " ").trim();
-  const { "work-together": _, ...loops } = starterSet("copilot").loops; // its agent always asks
+  const { "work-together": _, ...loops } = starterSet("copilot").loops; // its agent has a person to reply to
   for (const text of [libraryTemplates("claude-code").loops, ...Object.values(loops)]) {
     for (const step of steps(text)) {
       expect(words(step.prompt)).toContain(words(whenToAsk));
@@ -97,6 +107,7 @@ it("says what a form can't show, and leaves that as it is", () => {
     ["steps: [", "can't be read"],
     ["hello", "isn't a loop"],
     [LOOP.replace("prompt: Build it.", "prompt: [a]"), "step 1"],
+    [LOOP.replace("prompt: Build it.", "prompt: Build it.\n    interactive: maybe"), "step 1"],
     [LOOP.replace("type: review", "type: vote"), "gate 2 of step 1"],
   ] as const) {
     expect(loopSteps(text)).toEqual({ ok: false, error: expect.stringContaining(error) });

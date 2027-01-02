@@ -75,7 +75,8 @@ telos --help
 ```
 
 A run shows what the agents do, asks for your approval where the goal says so, and asks
-you when an agent needs something only you know. It ends with what it used, and the
+you when an agent needs something only you know, or, in an interactive step, for a reply each time
+it finishes. It ends with what it used, and the
 commands to see, merge and push the work. The estimated cost is what the tokens would
 cost through the API, not a bill. Nothing is merged or pushed until you say so. **Ctrl+C** stops a run and keeps its work so far. You can change the goal file
 before you resume it. Progress and worktrees are kept in `~/.telos`. Each goal's progress

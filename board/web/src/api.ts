@@ -135,6 +135,9 @@ export function loopOf(loop: Choice | undefined, library: LibraryView | undefine
 /** Whether a role does a step's work, rather than only reviewing it. */
 export const works = (role: string, steps: LoopSteps) => steps.some((step) => step.agent === role);
 
+/** What a goal is waiting for, in a few words. */
+export const waitingText = (waiting: NonNullable<GoalSummary["waiting"]>) => ({ question: "A question", reply: "Your reply", approval: "Your approval" })[waiting.kind];
+
 export const nameOf = (choice: Choice) => ("library" in choice ? choice.library : choice.repo);
 
 /** An agent or a loop, as the page says it. */

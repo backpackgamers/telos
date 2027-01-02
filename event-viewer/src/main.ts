@@ -47,6 +47,10 @@ async function run(goalFile: string): Promise<void> {
       appendFileSync(path.join(folder, `${event.runId}.jsonl`), `${JSON.stringify(event)}\n`);
     },
     answer: ({ question, signal }) => terminal.question(`\n${question}\n\nYour answer: `, { signal }),
+    respond: async ({ summary, signal }) => {
+      const reply = await terminal.question(`\n${summary}\n\nEnter if it's done, or reply: `, { signal });
+      return reply.trim() ? { done: false, reply } : { done: true };
+    },
     approve: async ({ summary, signal }) => {
       const feedback = await terminal.question(`\n${summary}\n\nEnter to approve, or say what should change: `, { signal });
       return feedback.trim() ? { approved: false, feedback } : { approved: true };

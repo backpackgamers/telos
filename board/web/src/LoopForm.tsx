@@ -59,6 +59,10 @@ function Step({ text, onChange, step, index, count }: { text: string; onChange: 
               <input className="input mono" value={step.agent} onChange={(e) => edit({ agent: e.target.value })} placeholder="coder" spellCheck={false} />
             </label>
             <Prompt value={step.prompt} onChange={(prompt) => edit({ prompt })} hint="What this step does about the objective, which every agent gets too, and how. When it should ask you something is only said here." />
+            <label className="row" style={{ flexWrap: "nowrap" }}>
+              <input type="checkbox" checked={step.interactive === true} onChange={(e) => edit({ interactive: e.target.checked })} />
+              <span>Work with it: each time it finishes, you reply, or say it's done. Only then the gates judge.</span>
+            </label>
           </div>
           {step.gates.map((gate, g) => (
             <div className={`flow-part does ${GATES[gate.type][0]}`} key={g}>

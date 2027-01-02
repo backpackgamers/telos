@@ -56,6 +56,8 @@ import {
   type GoalEvent,
   type GoalStats,
   type Goal,
+  type PersonReply,
+  type ReplyRequest,
   type Runner,
   type Setup,
 } from "@telos/engine";
@@ -96,7 +98,12 @@ export const COLUMNS: readonly Column[] = ["backlog", "ready", "progress", "inpu
 type Ask =
   /** `name` is who the agent is, when its goal file says: `agent` is its key. */
   | { kind: "question"; step: string; round: number; agent: string; name?: string; question: string }
+  /** In an interactive step, each time its agent finishes. `sentBack` is what a gate said, if that's what it worked on. */
+  | { kind: "reply"; step: string; round: number; agent: string; name?: string; summary: string; sentBack?: NonNullable<ReplyRequest["sentBack"]> }
   | { kind: "approval"; step: string; round: number; summary: string };
+
+/** An answer, a reply or an approval. */
+type FromPerson = string | PersonReply | Approval;
 
 /** With an `id` of its own each time it asks, for a reply to say what it's to. */
 export type Waiting = Ask & { id: string };
@@ -287,7 +294,7 @@ interface Active {
   stop: AbortController;
   /** Settles when the goal has ended and its outcome is kept. */
   done: Promise<void>;
-  waiting?: Waiting & { settle: (value: string | Approval) => void };
+  waiting?: Waiting & { settle: (value: FromPerson) => void };
   now?: Now;
 }
 
@@ -834,6 +841,7 @@ export class Board {
       },
       save: (state) => store.saveProgress(id, state),
       answer: ({ step, round, agent, name, question, signal }) => this.#ask<string>(id, active, { kind: "question", step, round, agent, ...(name && { name }), question }, signal),
+      respond: ({ path: _, changes: __, signal, ...finished }) => this.#ask<PersonReply>(id, active, { kind: "reply", ...finished }, signal),
       approve: ({ step, round, summary, signal }) => this.#ask<Approval>(id, active, { kind: "approval", step, round, summary }, signal),
     })
       .then(
@@ -1012,13 +1020,18 @@ export class Board {
     return this.#reply(id, "approval", approval, to);
   }
 
-  #reply(id: string, kind: Waiting["kind"], value: string | Approval, to: string | undefined): Replied {
+  /** Replies to the agent that finished, or says it's done, if that's what the goal is waiting on and it's `to`, its id. Without `to`, whichever it is. */
+  respond(id: string, reply: PersonReply, to?: string): Replied {
+    return this.#reply(id, "reply", reply, to);
+  }
+
+  #reply(id: string, kind: Waiting["kind"], value: FromPerson, to: string | undefined): Replied {
     const waiting = this.#active.get(id)?.waiting;
     if (waiting?.kind === kind && (to === undefined || to === waiting.id)) {
       waiting.settle(value);
       return { ok: true };
     }
-    const now = waiting && `now it's waiting for your ${waiting.kind === "question" ? "answer to a question" : "approval"}, on ${waiting.step}, round ${waiting.round}`;
+    const now = waiting && `now it's waiting for your ${{ question: "answer to a question", reply: "reply", approval: "approval" }[waiting.kind]}, on ${waiting.step}, round ${waiting.round}`;
     return { ok: false, movedOn: true, errors: [now ? `the goal has moved on: ${now}` : "the goal isn't waiting for this any more"] };
   }
 
@@ -1102,7 +1115,7 @@ export class Board {
   }
 
   /** Waits for a person, until they answer or the goal stops. */
-  #ask<T extends string | Approval>(id: string, active: Active, waiting: Ask, signal: AbortSignal): Promise<T> {
+  #ask<T extends FromPerson>(id: string, active: Active, waiting: Ask, signal: AbortSignal): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const giveUp = () => {
         active.waiting = undefined;

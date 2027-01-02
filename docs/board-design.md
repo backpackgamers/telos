@@ -191,7 +191,8 @@ more loops where you judge the work: `build-and-approve`, and `approve-only`, wh
 of work, until you say there's nothing else, and then the check runs. It's only questions, so it
 all happens in one session and one round. That needed agents to say everything in one
 field: while a question had its own, Claude put what it did in the other, which wasn't shown.
-In eight small goals the agent always asked, and ended when told there was nothing else (Sonnet, and
+On 2027-01-01 it got a setting of its own, `interactive` on a step: the engine asks you each time the
+agent finishes, and **Done** doesn't run it again. The prompt no longer has to make it ask. Before that, in eight small goals the agent always asked, and ended when told there was nothing else (Sonnet, and
 GPT-6 Luna on Copilot, 2026-12-31). Luna once asked again after a failed check.
 
 **Why not the others we weighed:**
@@ -540,8 +541,8 @@ agent run's prompt and instructions.
 **Left out on purpose:**
 - The MCP server, the skill hook, and per-tool approvals. Telos replaced each one, or
   dropped it.
-- Talk steps. Telos makes things, and talking turn by turn is closer to operating one.
-  Bring them back only if they're missed.
+- Talk steps were, and came back on 2027-01-01 as `interactive` steps: working turn by turn with an
+  agent was the loop that got used most.
 - A cost budget per loop. A goal can have one, `maxCostUsd`, with its other limits.
   Raising a limit and resuming is **Continue**.
 
@@ -575,6 +576,7 @@ database is big: it was 3.4 MB on 2026-12-31.
 
 **Not tried yet:**
 
+- An `interactive` step with a real agent. It's been tested with stand-in agents.
 - A real goal with an agent or a loop saved from its form, or in a project made with the new
   form. They've been tested with stand-in agents.
 - Browse, and opening a goal's folder or a terminal, on a Mac or Linux. The rest of the board
@@ -592,7 +594,7 @@ database is big: it was 3.4 MB on 2026-12-31.
 - **The library:** agents and loops, each as a form or its text, in Markdown and YAML. An empty one is
   offered the starter set, the files in `builder/starter/`: a coder, a reviewer, and the
   loops `build-and-review`, `build-and-approve`, for a bug, `reproduce-and-fix`, and for a project
-  with no tests yet, `approve-only`, and to work with the agent turn by turn, `work-together`.
+  with no tests yet, `approve-only`, and to work with the agent turn by turn, `work-together`, whose step is `interactive`.
 - **Settings:** agents, loops, General, and Doctor, which says if git and each vendor are ready.
   General has the library's folder, how long finished goals stay on the board, and backing up.
 - **The columns.** Cards are dragged, by mouse or keyboard, to start, resume, stop and end
@@ -613,7 +615,7 @@ database is big: it was 3.4 MB on 2026-12-31.
   its agent was told, its findings, and what the round changed. Its Goal tab shows what it
   was set up to do, from the goal file, changes its limits, to go on past one, and can make
   a new goal with the same choices. Its YAML tab shows the file itself.
-- **Questions and approvals.** An approval shows the diffs of the whole step, or of only its
+- **Questions, replies and approvals.** A reply and an approval show the diffs of the whole step, or of only its
   last round.
 - **Its Workspace tab:** its folder, to open in the file manager or a terminal, the goal's own log, of its setup and how it ended, all it changed, with diffs, and merging a complete goal's branch into its
   base, pushing it for a pull request, or deleting it with its worktree. A goal can be deleted

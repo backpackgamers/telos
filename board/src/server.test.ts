@@ -98,6 +98,9 @@ it("runs a goal from the page, and streams it", async () => {
   // It has to say what it's to, and that has to be what the goal is waiting for.
   expect((await post(`/api/goals/${id}/approve`, { approved: true })).status).toBe(400);
   expect((await post(`/api/goals/${id}/approve`, { approved: true, to: "before" })).status).toBe(409);
+  expect((await post(`/api/goals/${id}/reply`, { done: true, to })).status).toBe(409); // it's an approval
+  expect((await post(`/api/goals/${id}/reply`, { done: false, to })).status).toBe(400);
+  expect((await post(`/api/goals/${id}/reply`, { to })).status).toBe(400);
   expect((await post(`/api/goals/${id}/approve`, { approved: false, to })).status).toBe(400);
   const passed = read(`/api/goals/${id}/updates`, (data) => data["type"] === "snapshot" ? (data["goal"] as { status: string }).status === "passed" : statusIs("passed")(data));
   expect(await (await post(`/api/goals/${id}/approve`, { approved: true, to })).json()).toEqual({ ok: true });

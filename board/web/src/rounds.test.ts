@@ -91,6 +91,29 @@ it("keeps all an agent was told, in the order it reads it", () => {
   expect(logLines(part.events).map((l) => l.text).join()).not.toContain("You code.");
 });
 
+it("shows an interactive step's replies, and what the agent said only once", () => {
+  const who = { ...place(1), agent: "coder" };
+  const said = { ms: 1, tokens, denied: [] };
+  const events = [
+    at({ type: "round_started", ...place(1) }),
+    at({ type: "agent_started", model: "m", prompt: "Build it.", ...work(1) }),
+    at({ type: "agent_paused", ...said, ...work(1) }),
+    at({ type: "reply_asked", summary: "Built it.", changes: [], ...who }),
+    at({ type: "reply_given", done: false, reply: "Why?", ...who }),
+    at({ type: "agent_resumed", prompt: "A person replied.", ...work(1) }),
+    at({ type: "agent_paused", ...said, ...work(1) }),
+    at({ type: "reply_asked", summary: "Because.", changes: [], ...who }),
+    at({ type: "reply_given", done: true, reply: "", ...who }),
+    at({ type: "agent_finished", model: "m", reply: "Because.", status: "done", ...said, ...work(1) }),
+  ];
+  const part = (count: number) => timeline(STEPS, events.slice(0, count), true).steps[0]!.rounds[0]!.parts[0]!;
+  expect([4, 6, 8, 9, 10].map((n) => [part(n).status, part(n).busy])).toEqual([["Waits for you", true], ["Working", true], ["Waits for you", true], ["Done", false], ["Done", false]]);
+  expect(logLines(part(10).events).map((l) => l.text)).toEqual(["Round 1 of build", "coder started, with m", "Built it.", "Waiting for your reply", "You: Why?", "coder goes on", "Because.", "Waiting for your reply", "You said it's done"]);
+  // A vendor that can't reopen sessions finishes each time, before you're asked.
+  const lost = [events[1]!, at({ type: "agent_finished", model: "m", reply: "Built it.", status: "done", ...said, ...work(1) }), events[3]!];
+  expect(logLines(lost).map((l) => l.text)).toEqual(["coder started, with m", "Built it.", "Waiting for your reply"]);
+});
+
 it("names each agent as the goal file does: from its events once it runs, from the file before", () => {
   const agents = { coder: { name: "software-engineer", runner: "r", model: "m" }, reviewer: { name: "code-reviewer", runner: "r", model: "m" } };
   const named = EVENTS.map((e) => (e.type === "agent_started" ? { ...e, name: agents[e.agent as "coder" | "reviewer"].name } : e));

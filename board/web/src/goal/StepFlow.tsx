@@ -40,6 +40,7 @@ export function StepFlow({ setup, steps }: { setup?: string | undefined; steps: 
             <div className="flow-parts">
               <FlowPart tone="working" label={`${step.agent} works`}>
                 <Prose text={step.prompt} />
+                {step.interactive && <span className="muted">Each time it finishes, you reply, or say it's done.</span>}
               </FlowPart>
               {step.gates?.map((gate, n) =>
                 gate.type === "review" ? (

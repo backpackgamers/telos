@@ -30,11 +30,11 @@ library don't reach it. **YAML**, in its window, shows that file, or before it s
 model, tools and instructions, and its limits. **New goal from this**, there,
 puts a goal with the same choices in Backlog and opens it, to try again with something changed.
 **Run** shows what happened: how it ended, what it has used, and each round. Its column follows from what it does: In Progress, Needs You (a
-question, an approval, a limit it ran out of, or a failure), Complete, or Stopped (you
+question, a reply, an approval, a limit it ran out of, or a failure), Complete, or Stopped (you
 stopped it).
 
 **Overview**, at the top, is every project at once: the goals that need you, longest wait first
-with questions and approvals before the rest; those that are running; and those that finished in
+with questions, replies and approvals before the rest; those that are running; and those that finished in
 the last 3 days, with what the agent said and what they used. Its badge counts the ones that
 need you, and so does the browser tab's title, within a minute or so when you're in another tab.
 
@@ -119,6 +119,11 @@ It asks first, and deletes the branch and its worktree too once it's merged, unl
 that, such as to try the work there. If the worktree has changes that aren't committed, or
 another goal that started from the branch isn't merged into it, the branch stays and the page
 says why.
+
+To work with an agent, use a loop with an interactive step, such as the starter loop
+`work-together`: each time the agent finishes, you see what it said and changed. **Reply** sends it
+on, in the same session. **Done** goes to the gates without running it again. If a gate fails, the
+agent works on that and then comes back to you.
 
 To see what one round changed, click its work under the goal's rounds and open **Changes**. An
 approval shows the diffs it's for: the whole step's, or only its last round's. The board

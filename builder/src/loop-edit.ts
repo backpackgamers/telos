@@ -9,6 +9,8 @@ export interface LoopStep {
   /** The role that works. */
   agent: string;
   prompt: string;
+  /** A person replies each time the agent finishes. Missing is no. */
+  interactive?: boolean;
   gates: LoopGate[];
 }
 
@@ -33,11 +35,12 @@ export function loopSteps(text: string): { ok: true; steps: LoopStep[] } | { ok:
   for (const [i, step] of (listed as unknown[]).entries()) {
     const gates = isObject(step) ? (step["gates"] ?? []) : undefined;
     const read = isObject(step) && texts(step, ["id", "agent", "prompt"]);
-    if (!read || !Array.isArray(gates)) return { ok: false, error: `A form can't show step ${i + 1}` };
+    const interactive = isObject(step) ? step["interactive"] : undefined;
+    if (!read || !Array.isArray(gates) || (interactive !== undefined && typeof interactive !== "boolean")) return { ok: false, error: `A form can't show step ${i + 1}` };
     const shown = gates.map(gateOf);
     const odd = shown.indexOf(undefined);
     if (odd >= 0) return { ok: false, error: `A form can't show gate ${odd + 1} of step ${i + 1}` };
-    steps.push({ ...(read as Omit<LoopStep, "gates">), gates: shown as LoopGate[] });
+    steps.push({ ...(read as Pick<LoopStep, "id" | "agent" | "prompt">), ...(interactive !== undefined && { interactive }), gates: shown as LoopGate[] });
   }
   return { ok: true, steps };
 }
@@ -50,11 +53,25 @@ function gateOf(gate: unknown): LoopGate | undefined {
   return read && ({ type, ...read } as LoopGate);
 }
 
-/** The text with a step's name, role or prompt changed. Text that can't be read is left as it is, here and below. */
+/** The text with a step's name, role or prompt changed, or whether it's interactive. Text that can't be read is left as it is, here and below. */
 export function editStep(text: string, step: number, change: Partial<Omit<LoopStep, "gates">>): string {
   return edit(text, (doc) => {
-    for (const [key, value] of Object.entries(change)) setText(doc, ["steps", step, key], value);
+    const { interactive, ...words } = change;
+    for (const [key, value] of Object.entries(words)) setText(doc, ["steps", step, key], value);
+    if (interactive !== undefined) setInteractive(doc, step, interactive);
   });
+}
+
+/** Above its gates, as the templates have it. Without it is no, so that's how no is written. */
+function setInteractive(doc: Document, step: number, on: boolean): void {
+  const map = doc.getIn(["steps", step]);
+  if (!isMap(map)) return;
+  if (!on) map.delete("interactive");
+  else if (map.has("interactive")) map.set("interactive", true);
+  else {
+    const gates = map.items.findIndex((pair) => String(pair.key) === "gates");
+    map.items.splice(gates === -1 ? map.items.length : gates, 0, doc.createPair("interactive", true));
+  }
 }
 
 /** The text with a gate's command, role or prompt changed. */

@@ -1,7 +1,7 @@
 // Every project at once: what needs you, what's running, and what finished lately.
 import { costText } from "@telos/engine/tokens";
 import type { ReactNode } from "react";
-import { useToMerge, type GoalSummary, type ProjectSummary } from "./api.ts";
+import { useToMerge, waitingText, type GoalSummary, type ProjectSummary } from "./api.ts";
 import { formatTokens } from "./rounds.ts";
 import { href } from "./router.ts";
 import { ago, Doing, Ended, Icon, restedAs, Status } from "./ui.tsx";
@@ -113,7 +113,7 @@ function Why({ goal: { waiting, outcome } }: { goal: GoalSummary }) {
   const text = waiting ? (waiting.kind === "question" ? `${waiting.name ?? waiting.agent}: ${waiting.question}` : waiting.summary) : outcome?.message;
   return (
     <Said text={text}>
-      <Status tone={waiting || !outcome ? "waiting" : "error"}>{waiting ? (waiting.kind === "question" ? "A question" : "Your approval") : restedAs(outcome)}</Status>
+      <Status tone={waiting || !outcome ? "waiting" : "error"}>{waiting ? waitingText(waiting) : restedAs(outcome)}</Status>
     </Said>
   );
 }

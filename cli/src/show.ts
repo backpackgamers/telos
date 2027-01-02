@@ -62,7 +62,7 @@ export function progress(print: (text: string) => void, paint: Paint, verbose: b
         return text ? print(paint("dim", indent(`${who(event.agent)}: ${text}`))) : undefined;
       }
       case "agent_paused":
-        return print(`  ${who(event.agent)} has a question (${tokensText(event.tokens)} so far)`);
+        return print(`  ${who(event.agent)} waits for you (${tokensText(event.tokens)} so far)`);
       case "agent_finished": {
         const { status, tokens, denied } = event;
         if (event.sessionLost) return print(`  ${who(event.agent)} couldn't go on in its earlier session, so it starts a new one`);

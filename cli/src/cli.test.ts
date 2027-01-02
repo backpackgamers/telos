@@ -215,6 +215,19 @@ it("pauses when nobody can answer, and asks on resuming", async () => {
   expect(readFileSync(at("worktrees/app-goals-demo/made.txt"), "utf8")).toContain("A person answered: underscore");
 });
 
+it("asks for a reply each time an interactive step's agent finishes, until it's done", async () => {
+  write("goals/demo.yaml", GOAL.replace("    gates:\n      - type: approval\n", "    interactive: true\n"));
+  expect((await run(["check", "goals/demo.yaml"])).output).toContain("build: coder (haiku), with you\n");
+  const paused = await run(["run", "goals/demo.yaml"]);
+  expect(paused.code, paused.output).toBe(3);
+  expect(paused.output).toContain("telos resume goals/demo.yaml");
+  const { code, output } = await run(["resume", "goals/demo.yaml"], { answers: ["", "Shorter.", "Done"] });
+  expect(code, output).toBe(0);
+  expect(output).toContain("which waits for your reply");
+  expect(output).toMatch(/coder finished, and says:\n\n  Built it\.\n\nChanged files, in .*\n  A\tmade\.txt\n\nYour reply, or "done": \nYour reply, or "done": Shorter\./);
+  expect(readFileSync(at("worktrees/app-goals-demo/made.txt"), "utf8")).toContain("A person replied: Shorter.");
+});
+
 it("pauses at an approval when nobody can give it", async () => {
   const { code, output } = await run(["run", "goals/demo.yaml"]);
   expect(code, output).toBe(3);

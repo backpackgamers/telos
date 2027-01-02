@@ -263,6 +263,13 @@ async function handle(board: Board, options: ServerOptions, req: IncomingMessage
       const replied = board.answer(param, text(answer, "answer"), text(to, "to, the id of what it's waiting for,"));
       return send(res, replied.ok ? 200 : 409, replied);
     }
+    case "POST /goals/:/reply": {
+      const { done: isDone, reply, to } = await body(req);
+      if (typeof isDone !== "boolean") throw new HttpError(400, "say whether it's done: { done, reply }");
+      if (!isDone && (typeof reply !== "string" || !reply.trim())) throw new HttpError(400, "say what's next: { done: false, reply }");
+      const replied = board.respond(param, isDone ? { done: true } : { done: false, reply: reply as string }, text(to, "to, the id of what it's waiting for,"));
+      return send(res, replied.ok ? 200 : 409, replied);
+    }
     case "POST /goals/:/approve": {
       const { approved, feedback, to } = await body(req);
       if (typeof approved !== "boolean") throw new HttpError(400, "say whether it's approved: { approved, feedback }");

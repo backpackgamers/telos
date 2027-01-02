@@ -2,10 +2,10 @@
 import { useRef, useState } from "react";
 import { send, type GoalDetail } from "../api.ts";
 import { Errors, Tabs } from "../ui.tsx";
-import { RoundChanges, type RoundProps } from "./parts.tsx";
+import { RoundChanges, ShowMore, type RoundProps } from "./parts.tsx";
 
-/** What you're approving: all the step changed, or only its last round. */
-function ApprovalChanges({ goal, step, round }: RoundProps) {
+/** What you're approving or replying to: all the step changed, or only its last round. */
+function WorkChanges({ goal, step, round }: RoundProps) {
   const [shown, setShown] = useState<"step" | "round">("step");
   return (
     <div className="stack tight">
@@ -24,8 +24,9 @@ export interface LateReply {
   errors: string[];
 }
 
-/** One for each thing a goal waits for, so a reply to one is never offered for the next. */
-const draftKey = (goalId: string, waiting: WaitingFor) => ["reply", goalId, waiting.kind, waiting.step, waiting.round, waiting.kind === "question" ? waiting.question : ""].join(" ");
+/** One for each thing a goal waits for, so a reply to one is never offered for the next. There can be several in a round, unless it's an approval. */
+const draftKey = (goalId: string, waiting: WaitingFor) =>
+  ["reply", goalId, waiting.kind, waiting.step, waiting.round, waiting.kind === "question" ? waiting.question : waiting.kind === "reply" ? waiting.summary : ""].join(" ");
 
 /** What you're writing, kept until it's sent, also when the goal's window is closed or the page is loaded again. */
 function useDraft(key: string): [string, (text: string) => void] {
@@ -80,6 +81,49 @@ export function Waiting({ goal, waiting, onLate }: { goal: GoalDetail; waiting: 
         </div>
       </section>
     );
+  if (waiting.kind === "reply") {
+    const { sentBack } = waiting;
+    const gates = goal.plan?.steps.find((step) => step.id === waiting.step)?.gates ?? [];
+    return (
+      <section className="notice stack" aria-label="Your reply">
+        <div className="spread">
+          <strong>{waiting.name ?? waiting.agent} finished. What's next?</strong>
+          <span className="muted small">
+            {waiting.step} · round {waiting.round}
+          </span>
+        </div>
+        {sentBack && (
+          <div className="stack tight">
+            <h4>The {sentBack.gate} had failed, so it worked on this</h4>
+            <ShowMore>
+              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{sentBack.findings}</p>
+            </ShowMore>
+          </div>
+        )}
+        <div className="stack tight">
+          {sentBack && <h4>What it says now</h4>}
+          <p style={{ fontSize: 15, whiteSpace: "pre-wrap" }}>{waiting.summary}</p>
+        </div>
+        {goal.plan?.branch && <WorkChanges goal={goal} step={waiting.step} round={waiting.round} />}
+        <label className="field">
+          <span>Your reply</span>
+          <textarea className="input" rows={3} placeholder="Ask for more, or ask about it. The agent goes on where it was." value={text} onChange={(e) => setText(e.target.value)} />
+        </label>
+        <Errors errors={errors} />
+        <div className="spread">
+          <span className="hint">{gates.length > 0 ? "Done goes on to the gates" : "Done finishes the step"}, without running the agent again.</span>
+          <div className="row">
+            <button className="btn" disabled={sent || !text.trim()} onClick={() => reply("reply", { done: false, reply: text })}>
+              Reply
+            </button>
+            <button className="btn primary confirm" disabled={sent || text.trim() !== ""} title={text.trim() ? "You're writing a reply: send it, or clear it first" : undefined} onClick={() => reply("reply", { done: true })}>
+              Done
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
   const { maxRounds } = goal.plan?.guardrails ?? {};
   const last = maxRounds !== undefined && waiting.round >= maxRounds;
   return (
@@ -96,7 +140,7 @@ export function Waiting({ goal, waiting, onLate }: { goal: GoalDetail; waiting: 
           <p style={{ whiteSpace: "pre-wrap" }}>{waiting.summary}</p>
         </div>
       )}
-      {goal.plan?.branch && <ApprovalChanges goal={goal} step={waiting.step} round={waiting.round} />}
+      {goal.plan?.branch && <WorkChanges goal={goal} step={waiting.step} round={waiting.round} />}
       <label className="field">
         <span>Feedback, if you send it back</span>
         <textarea className="input" rows={2} placeholder="What to change. The agent gets this in its next round." value={text} onChange={(e) => setText(e.target.value)} />

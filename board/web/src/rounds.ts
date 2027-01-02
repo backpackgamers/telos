@@ -126,11 +126,17 @@ export function timeline(steps: Step[], events: readonly GoalEvent[], live: bool
         if (event.event.type === "tokens") use(part, event.agentRun, { tokens: countedTokens(event.event.tokens) });
         break;
       case "agent_resumed":
-        part.told.push({ what: "After your answer", text: event.prompt });
+        part.told.push({ what: "After you replied", text: event.prompt });
         Object.assign(part, { busy: true }, kind === "work" ? { status: "Working", tone: "working" } : { status: "Reviewing", tone: "reviewing" });
         break;
       case "question_asked":
         Object.assign(part, { status: "Asks you", tone: "waiting", busy: true });
+        break;
+      case "reply_asked":
+        Object.assign(part, { status: "Waits for you", tone: "waiting", busy: true });
+        break;
+      case "reply_given":
+        if (event.done) Object.assign(part, { status: "Done", tone: "success", busy: false });
         break;
       case "agent_paused":
       case "agent_finished": {
@@ -219,6 +225,8 @@ export interface LogLine {
 /** Events as log lines. Tool results that went well are left out: the tool call says what was done. */
 export function logLines(events: readonly GoalEvent[]): LogLine[] {
   const lines: LogLine[] = [];
+  /** In an interactive step, what an agent said comes both when it finishes and when you're asked. */
+  let said: string | undefined;
   const add = (event: GoalEvent, kind: LogLine["kind"], text: string) => text.trim() && lines.push({ at: event.at, kind, text: text.trim() });
   for (const event of events) {
     switch (event.type) {
@@ -235,9 +243,11 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
         add(event, "muted", `Round ${event.round}${event.maxRounds === undefined ? "" : ` of ${event.maxRounds}`} of ${event.step}`);
         break;
       case "agent_started":
+        said = undefined;
         add(event, "muted", `${event.name ?? event.agent} started, with ${event.model}`);
         break;
       case "agent_resumed":
+        said = undefined;
         add(event, "muted", `${event.name ?? event.agent} goes on`);
         break;
       case "agent":
@@ -251,7 +261,7 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
       case "agent_finished":
         if (event.denied.length > 0) add(event, "denied", `Refused: ${event.denied.join(", ")}`);
         if (event.status === "failed") add(event, "error", `Failed${event.error ? `: ${event.error}` : ""}`);
-        else if (event.reply) add(event, "text", event.reply);
+        else if (event.reply && event.reply !== said) add(event, "text", (said = event.reply));
         break;
       case "command_started":
         add(event, "tool", `$ ${event.command}`);
@@ -267,6 +277,13 @@ export function logLines(events: readonly GoalEvent[]): LogLine[] {
         break;
       case "question_answered":
         add(event, "text", `You: ${event.answer}`);
+        break;
+      case "reply_asked":
+        if (event.summary !== said) add(event, "text", (said = event.summary));
+        add(event, "waiting", "Waiting for your reply");
+        break;
+      case "reply_given":
+        add(event, event.done ? "success" : "text", event.done ? "You said it's done" : `You: ${event.reply}`);
         break;
       case "approval_asked":
         add(event, "waiting", "Waiting for your approval");

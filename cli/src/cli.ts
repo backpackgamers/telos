@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { checkSetup, checkStart, costText, expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type QuestionRequest, type ResolvedGoal, type Runner, type Setup } from "@telos/engine";
+import { checkSetup, checkStart, costText, expandHome, parseGoal, resolveGoal, runGoal, type Approval, type ApprovalRequest, type GoalResult, type PersonReply, type QuestionRequest, type ReplyRequest, type ResolvedGoal, type Runner, type Setup } from "@telos/engine";
 import { build } from "./build.ts";
 import { buildErrorText, configFile, libraryDir, readConfig, setLibrary, type Config } from "@telos/builder";
 import { startBoard } from "./board.ts";
@@ -289,7 +289,7 @@ export async function telos(args: string[], terminal: Terminal): Promise<number>
       saveEvent(savedIn, event);
       show(event);
     },
-    ...(ask && { approve: (request) => approve(request, print, ask), answer: (request) => answer(request, print, ask) }),
+    ...(ask && { approve: (request) => approve(request, print, ask), answer: (request) => answer(request, print, ask), respond: (request) => respond(request, print, ask) }),
     ...(terminal.runners && { runners: terminal.runners }),
   });
 
@@ -345,12 +345,12 @@ function describe(goal: ResolvedGoal): string {
   const who = (role: string) => (agents[role]?.name ? `${agents[role].name} as ${role}` : role);
   for (const step of steps) {
     const gates = step.gates.map((g) => (g.type === "check" ? `check (${g.command})` : g.type === "review" ? `review (${who(g.agent)}, ${agents[g.agent]?.model})` : "approval"));
-    lines.push(`  ${step.id}: ${who(step.agent)} (${agents[step.agent]?.model})${gates.map((g) => ` → ${g}`).join("")}`);
+    lines.push(`  ${step.id}: ${who(step.agent)} (${agents[step.agent]?.model})${step.interactive ? ", with you" : ""}${gates.map((g) => ` → ${g}`).join("")}`);
   }
   const { resume } = goal;
   if (resume) {
     const { passedSteps, current } = resume;
-    lines.push(`  going on ${current ? `in step "${current.step}", round ${current.round}` : "with the next step"}${current?.question ? ", which has a question for you" : ""}${passedSteps.length > 0 ? `; passed before: ${passedSteps.join(", ")}` : ""}`);
+    lines.push(`  going on ${current ? `in step "${current.step}", round ${current.round}` : "with the next step"}${current?.question ? (current.question.finished ? ", which waits for your reply" : ", which has a question for you") : ""}${passedSteps.length > 0 ? `; passed before: ${passedSteps.join(", ")}` : ""}`);
   }
   lines.push(`  ${limitsText(guardrails)}`);
   return lines.join("\n");
@@ -406,6 +406,15 @@ async function answer({ agent, name, question, signal }: QuestionRequest, print:
   let given = "";
   while (!given) given = (await ask("Your answer: ", signal)).trim();
   return given;
+}
+
+async function respond({ agent, name, summary, changes, sentBack, path: folder, signal }: ReplyRequest, print: Terminal["print"], ask: NonNullable<Terminal["ask"]>): Promise<PersonReply> {
+  if (sentBack) print(`\nThe ${sentBack.gate} had failed, so it worked on this:\n\n${indent(clean(sentBack.findings))}`);
+  print(`\n${name ?? agent} finished, and says:\n\n${indent(clean(summary))}\n`);
+  if (changes.length > 0) print(`Changed files, in ${folder}:\n${indent(changes.join("\n"))}\n`);
+  let reply = "";
+  while (!reply) reply = (await ask('Your reply, or "done": ', signal)).trim();
+  return reply.toLowerCase() === "done" ? { done: true } : { done: false, reply };
 }
 
 /** `again` is the goal as it was given, for the telos commands that need its branch's base. Without a base, it gives git's. */

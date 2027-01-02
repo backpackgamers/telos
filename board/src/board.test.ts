@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunRequest, RunResult } from "@telos/engine";
 import { asWritten, columnOf, type BranchesView, type Update } from "./board.ts";
-import { fakeRunner, TestBoard, writeAndFinish } from "./testing.ts";
+import { fakeRunner, LIBRARY, TestBoard, writeAndFinish } from "./testing.ts";
 
 /** What the fake agent does each time it runs. By default, writes a file and finishes. */
 let act: (request: RunRequest) => Partial<RunResult>;
@@ -243,6 +243,26 @@ describe("goals", () => {
     expect(t.board.answer(id, "underscore")).toEqual({ ok: true });
     await t.until(id, "waiting");
     expect((await t.board.goal(id))!.waiting).toMatchObject({ kind: "approval" });
+  });
+
+  it("ask a person for a reply each time the agent of an interactive step finishes, until they say it's done", async () => {
+    let n = 0;
+    act = (request) => (writeAndFinish(request), { answer: { reply: `Reply ${++n}.`, outcome: "done" } });
+    t.write("config/loops/build-approve.yaml", LIBRARY["loops/build-approve.yaml"].replace("    gates:", "    interactive: true\n    gates:"));
+    const { id } = await t.goal();
+    await t.board.run(id);
+    await t.until(id, "waiting");
+    const first = (await t.board.goal(id))!.waiting!;
+    expect(first).toEqual({ id: expect.any(String), kind: "reply", step: "build", round: 1, agent: "coder", name: "coder", summary: "Reply 1." });
+    expect(t.board.approve(id, { approved: true })).toMatchObject({ ok: false, errors: ["the goal has moved on: now it's waiting for your reply, on build, round 1"] });
+    expect(t.board.respond(id, { done: false, reply: "More." }, first.id)).toEqual({ ok: true });
+    await t.until(id, "waiting");
+    expect((await t.board.goal(id))!.waiting).toMatchObject({ kind: "reply", round: 1, summary: "Reply 2." });
+    expect(t.board.respond(id, { done: true }, first.id)).toMatchObject({ ok: false, movedOn: true });
+    expect(t.board.respond(id, { done: true })).toEqual({ ok: true });
+    await t.until(id, "waiting");
+    expect((await t.board.goal(id))!.waiting).toMatchObject({ kind: "approval", round: 1, summary: "Reply 2." });
+    expect(n).toBe(2);
   });
 
   it("show what each round changed, or all its step had by then, whenever", async () => {

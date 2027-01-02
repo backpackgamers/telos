@@ -304,7 +304,7 @@ function CardState({ goal }: { goal: GoalSummary }) {
   if (status === "waiting")
     return (
       <div>
-        <Status tone="waiting">{waiting?.kind === "question" ? `${waiting.name ?? waiting.agent} asks a question` : "Waiting for your approval"}</Status>
+        <Status tone="waiting">{waiting?.kind === "question" ? `${waiting.name ?? waiting.agent} asks a question` : waiting?.kind === "reply" ? `${waiting.name ?? waiting.agent} finished, and waits for your reply` : "Waiting for your approval"}</Status>
       </div>
     );
   if (goal.column === "complete")
