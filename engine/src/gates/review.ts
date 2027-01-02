@@ -1,6 +1,6 @@
 import { End } from "../end.ts";
 import type { Gate } from "../goal.ts";
-import { field, historyText, outcomeIn, QUESTION_OUTCOME, QUESTION_REPLY, questionIn, quote, SHARED_RULES } from "../prompt-parts.ts";
+import { field, historyText, outcomeIn, QUESTION_OUTCOME, QUESTION_REPLY, quote, SHARED_RULES } from "../prompt-parts.ts";
 import type { History } from "../state.ts";
 import type { GateKind } from "./gate.ts";
 
@@ -13,7 +13,7 @@ export const review: GateKind<Extract<Gate, { type: "review" }>> = {
     const prompt = reviewPrompt({ objective, workTask: step.prompt, history, reviewer: gate.agent, worker: step.agent, changes, task: gate.prompt });
 
     const head = await worktree?.head();
-    const { result, session } = await run.runAgent(gate.agent, { prompt, rules: REVIEW_RULES, answerSchema: REVIEW_FORM }, `${step.prompt}\n${gate.prompt}`);
+    const { result, question, session } = await run.runAgent(gate.agent, { prompt, rules: REVIEW_RULES, answerSchema: REVIEW_FORM }, `${step.prompt}\n${gate.prompt}`);
     if (worktree && head) {
       const changed = await worktree.changedSince(head);
       await worktree.resetTo(head);
@@ -22,7 +22,6 @@ export const review: GateKind<Extract<Gate, { type: "review" }>> = {
     }
     run.mustBeDone(result, gate.agent);
 
-    const question = questionIn(result);
     if (question) {
       await run.askQuestion(gate.agent, question, session);
       return review.judge(gate, run);

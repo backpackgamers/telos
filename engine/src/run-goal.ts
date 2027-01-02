@@ -7,7 +7,7 @@ import path from "node:path";
 import { End } from "./end.ts";
 import type { EventBody, GoalEvent } from "./events.ts";
 import type { Approval, ApprovalRequest } from "./gates/approval.ts";
-import type { GateRun } from "./gates/gate.ts";
+import type { AgentStop, GateRun } from "./gates/gate.ts";
 import { fromPerson, judge, whatToDo } from "./gates/index.ts";
 import type { Step } from "./goal.ts";
 import { runCommand } from "./process.ts";
@@ -371,8 +371,7 @@ class GoalRun {
       partway,
     });
     const rules = workRules({ committed: this.#worktree !== undefined });
-    const { result, session } = await this.#agent(current, "work", step.agent, { prompt, rules, answerSchema: WORK_FORM }, step.prompt);
-    const question = questionIn(result);
+    const { result, question, session } = await this.#agent(current, "work", step.agent, { prompt, rules, answerSchema: WORK_FORM }, step.prompt);
     const reply = question ? "" : replyIn(result);
     this.#summary = reply;
 
@@ -384,6 +383,11 @@ class GoalRun {
       await this.#ask(current, step.agent, question, session);
       return this.#work(step, current);
     }
+    await this.#workDone(current, reply);
+  }
+
+  /** The round's work is finished, and the gates are next. */
+  async #workDone(current: StepState, reply: string): Promise<void> {
     current.summary = reply;
     current.history = withReply(current.history, reply);
     current.started = false;
@@ -464,7 +468,7 @@ class GoalRun {
   /**
    * Runs an agent: in the session where it asked its question, if that was just
    * answered, and otherwise in a new one. `task` is what the goal file tells it.
-   * Gives the session if the agent has a question now.
+   * Gives the agent's question, if it stopped to ask one, and the session to go on in.
    */
   async #agent(
     current: StepState,
@@ -472,7 +476,7 @@ class GoalRun {
     name: string,
     request: Pick<RunRequest, "prompt" | "rules" | "answerSchema">,
     task: string,
-  ): Promise<{ result: RunResult; session?: Session }> {
+  ): Promise<AgentStop> {
     const agent = this.#goal.agents[name];
     if (!agent) throw new Error(`there's no agent "${name}"`);
     const { step, round, history } = current;
@@ -494,10 +498,10 @@ class GoalRun {
         run = undefined;
       }
     }
-    const { result, paused } = run ?? (await this.#runAgent(current, role, name, agent, request));
-    if (paused) return { result, session: { ...paused, runner: agent.runner, data: result.session, told } };
+    const { result, question, paused } = run ?? (await this.#runAgent(current, role, name, agent, request));
+    if (paused) return { result, question, session: { ...paused, runner: agent.runner, data: result.session, told } };
     if (result.session !== undefined) await this.#forget(agent.runner, result.session);
-    return { result };
+    return { result, question };
   }
 
   #forget(runner: string, session: unknown): Promise<void> {
@@ -565,13 +569,15 @@ class GoalRun {
     }
     if (result.costLimit) this.#stop.abort(tooDear());
     const used = addUsed(result, Math.round(performance.now() - startedAt), earlier?.used);
-    if (result.status === "done" && questionIn(result) && result.session !== undefined) {
+    // Only here: everything else is told whether it has one.
+    const question = questionIn(result);
+    if (result.status === "done" && question && result.session !== undefined) {
       this.#emit({ type: "agent_paused", ...run, ...used });
-      return { result, paused: { agentRun: run.agentRun, used, filesDir } };
+      return { result, question, paused: { agentRun: run.agentRun, used, filesDir } };
     }
     const { text: _, answer: __, session: ___, ...ending } = result;
-    this.#emit({ type: "agent_finished", ...run, model: agent.model, ...ending, ...used, reply: role === "work" && !questionIn(result) ? replyIn(result) : "" });
-    return { result };
+    this.#emit({ type: "agent_finished", ...run, model: agent.model, ...ending, ...used, reply: role === "work" && !question ? replyIn(result) : "" });
+    return { result, question };
   }
 
   #mustBeDone(result: RunResult, agent: string): void {
@@ -599,6 +605,7 @@ class GoalRun {
 /** `paused`: it has a question, and its session can be reopened. */
 interface AgentEnd {
   result: RunResult;
+  question: string | undefined;
   paused?: Pick<Session, "agentRun" | "used" | "filesDir">;
 }
 

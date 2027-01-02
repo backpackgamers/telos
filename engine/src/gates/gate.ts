@@ -20,6 +20,15 @@ export interface Verdict {
   findings: string;
 }
 
+/** How an agent's run ended. */
+export interface AgentStop {
+  result: RunResult;
+  /** What it stopped to ask a person. Missing if it didn't. */
+  question: string | undefined;
+  /** To go on in once that's answered, if the vendor can. */
+  session?: Session;
+}
+
 /** The work a gate judges, and what the engine does for it. */
 export interface GateRun {
   objective: string;
@@ -31,8 +40,8 @@ export interface GateRun {
   worktree: Worktree | undefined;
   /** Runs it in the folder with the work, and puts back what it changes there. */
   runCommand(command: string): Promise<{ ok: boolean; output: string }>;
-  /** `task` is what the goal file tells it. Gives the session if the agent has a question. */
-  runAgent(name: string, request: Pick<RunRequest, "prompt" | "rules" | "answerSchema">, task: string): Promise<{ result: RunResult; session?: Session }>;
+  /** `task` is what the goal file tells it. */
+  runAgent(name: string, request: Pick<RunRequest, "prompt" | "rules" | "answerSchema">, task: string): Promise<AgentStop>;
   /** Ends the goal unless the agent finished. */
   mustBeDone(result: RunResult, name: string): void;
   /** Gets an agent's question answered. Its next `runAgent` then goes on in `session`. */
