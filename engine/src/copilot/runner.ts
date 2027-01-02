@@ -331,6 +331,20 @@ const tokensOf = ({ input, output, cacheRead, cacheWrite }: Used, complete: bool
 /** The tools' inputs that say what they're used on. */
 const DETAILS = ["command", "pattern", "url", "query", "path"];
 
+/**
+ * JSON as an agent meant it, where that's clear: with fullwidth commas and colons between
+ * its values, or line breaks, tabs and single backslashes in its text. The text itself stays as it was.
+ */
+function repaired(json: string): string {
+  return json.replace(/"(?:[^"\\]|\\[^])*"|[，：]/g, (part) => {
+    if (part === "，") return ",";
+    if (part === "：") return ":";
+    return part
+      .replace(/\\(["\\/bfnrt]|u[\da-fA-F]{4})?/g, (escape, known) => (known ? escape : "\\\\"))
+      .replace(/[\n\r\t]/g, (c) => JSON.stringify(c).slice(1, -1));
+  });
+}
+
 /** Reads the CLI's JSON output, a line at a time. */
 class OutputReader {
   readonly #schema: z.ZodType | undefined;
@@ -434,12 +448,14 @@ class OutputReader {
     const plain = text.replace(/\n?```\s*$/, "").trimEnd();
     const line = plain.lastIndexOf("\n") + 1;
     const start = plain.indexOf("{");
-    for (const from of [line, start]) {
-      try {
-        const parsed = this.#schema.safeParse(JSON.parse(plain.slice(from)));
-        if (parsed.success) return { answer: parsed.data, before: plain.slice(0, from).replace(/```\w*\s*$/, "").trim() };
-      } catch {
-        // not JSON from there
+    for (const json of [(text: string) => text, repaired]) {
+      for (const from of [line, start]) {
+        try {
+          const parsed = this.#schema.safeParse(JSON.parse(json(plain.slice(from))));
+          if (parsed.success) return { answer: parsed.data, before: plain.slice(0, from).replace(/```\w*\s*$/, "").trim() };
+        } catch {
+          // not JSON from there
+        }
       }
     }
     return { before: text };

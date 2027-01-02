@@ -294,7 +294,10 @@ matching its schema. 12 were on 1.0.129 and 6 on 1.0.126; 15 with `claude-sonnet
   9 of 9 runs, Luna in one of two (the other missed two). The 100-word rule comes and
   goes: no 1.0.129 session had it, and four of the six on 1.0.126 did, all reviews. Those
   were as thorough.
-- **The answer could be read** in 18 of 18: valid JSON on the last line.
+- **The answer could be read** in 18 of 18: valid JSON on the last line. In real work one
+  couldn't (2027-01-02), probably for a fullwidth comma between its fields, so the person saw the JSON.
+  The runner now reads that, and line breaks or single backslashes in the text. Not unescaped
+  quotes, nor anything after the JSON: those still show as they came, and a review like that has no verdict.
 - **Ask for only the JSON.** Asked to end its reply with it, Sonnet wrote a full review
   and then a shorter copy in the JSON, the only part telos passes on: about 230 to 290
   words, for $0.036 to $0.043. Told that its final reply must be only the JSON, with

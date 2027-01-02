@@ -141,6 +141,18 @@ describe("copilotRunner", () => {
     expect((await say('{"passed":true}', {})).answer).toBeUndefined();
   });
 
+  it("reads an answer whose JSON is only slightly wrong, and keeps its text as it was", async () => {
+    const answerSchema = { type: "object", properties: { reply: { type: "string" }, outcome: { enum: ["done", "question"] } }, required: ["reply", "outcome"], additionalProperties: false };
+    const answer = async (text: string) => (await run(`say ${JSON.stringify(text)}`, { answerSchema })).answer;
+    // Fullwidth punctuation between the fields, which a model wrote once. In the text it stays.
+    expect(await answer('{"reply":"你好，\\"x\\"：y"，"outcome"："done"}')).toEqual({ reply: '你好，"x"：y', outcome: "done" });
+    expect(await answer('{"reply":"Did it.\n\n\t- a","outcome":"done"}')).toEqual({ reply: "Did it.\n\n\t- a", outcome: "done" });
+    expect(await answer(String.raw`{"reply":"See src\main.ts, D:\\x and \u0041.","outcome":"done"}`)).toEqual({ reply: String.raw`See src\main.ts, D:\x and A.`, outcome: "done" });
+    for (const text of ['{"reply":"Added "x".","outcome":"done"}', '{"reply":"Did it."，"outcome":"maybe"}', '{"reply":"Did it."，"outcome":"done"} I think']) {
+      expect(await answer(text), text).toBeUndefined();
+    }
+  });
+
   it("keeps a session only when asked to, reopens it, and counts only the new run", async () => {
     const first = await run("work", { keepSession: true });
     expect(first.session).toMatchObject({ home: path.join(root, "copilot-home"), used: { ...twice, nanoAiu: 5e10 } });
