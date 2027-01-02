@@ -576,7 +576,10 @@ database is big: it was 3.4 MB on 2026-12-31.
 
 **Not tried yet:**
 
-- An `interactive` step with a real agent. It's been tested with stand-in agents.
+- An `interactive` step in real work, or from the board with a real agent. `work-together` ran once on
+  each vendor in a tiny repo (Haiku, and GPT-6 Luna on Copilot, 2027-01-01), straight from the engine:
+  both answered a question without changing files, added more when asked, came back after a failed
+  check, and never asked if there was anything else.
 - A real goal with an agent or a loop saved from its form, or in a project made with the new
   form. They've been tested with stand-in agents.
 - Browse, and opening a goal's folder or a terminal, on a Mac or Linux. The rest of the board
